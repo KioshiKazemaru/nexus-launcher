@@ -374,10 +374,16 @@ class PresenceService {
     }
     this.ctx.overlay?.event({ kind: 'friend', entry });
     if (ev.type === 'online' && s.notifyFriendOnline === true)
-      this.notify(entry.name, t('Теперь в сети'), () => this.ctx.social?.openChat(entry.conv));
+      this.notify(entry.name, t('Теперь в сети'), () => this.ctx.social?.openChat(entry.conv), {
+        avatar: entry.avatar,
+        kind: 'online',
+      });
     if (ev.type === 'game' && s.notifyFriendGame !== false)
-      this.notify(entry.name, t('Играет в {0}', [entry.game || t('игру')]), () =>
-        this.ctx.social?.openChat(entry.conv)
+      this.notify(
+        entry.name,
+        t('Играет в {0}', [entry.game || t('игру')]),
+        () => this.ctx.social?.openChat(entry.conv),
+        { avatar: entry.avatar, kind: 'game' }
       );
   }
   feed() {
@@ -390,8 +396,9 @@ class PresenceService {
     this.file.schedule(() => JSON.stringify(this.activity));
     return [];
   }
-  notify(title, body, onClick) {
+  notify(title, body, onClick, { avatar = '', kind = 'info' } = {}) {
     if (this.ctx.social?.chatFocused?.()) return;
+    if (this.ctx.popup?.({ title, body, avatar, kind, onClick })) return;
     const { Notification } = electron;
     if (!Notification.isSupported?.()) return;
     const n = new Notification({

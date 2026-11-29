@@ -16,11 +16,13 @@ test('release notes: the CHANGELOG section of the version', () => {
   assert.match(real, new RegExp(`^## Что нового в ${pkg.version.replace(/\./g, '\.')}`));
 });
 
-test('release: 11 files are picked from the artifact folders, a wrong tag or a missing file stops it', () => {
+test('release: 11 files (14 for a beta) are picked from the artifact folders, a wrong tag or a missing file stops it', () => {
+  // A beta (0.17.1-beta.1) also carries beta.yml, beta-mac.yml and beta-linux.yml.
+  const count = pkg.version.includes('-') ? 14 : 11;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-release-'));
   try {
     const files = releaseFiles(pkg.version);
-    assert.equal(files.length, 11);
+    assert.equal(files.length, count);
     files.forEach((f, i) => {
       const sub = path.join(
         dir,
@@ -32,8 +34,8 @@ test('release: 11 files are picked from the artifact folders, a wrong tag or a m
     });
     assert.throws(() => prepare(path.join(dir, 'a'), path.join(dir, 'o'), 'v0.0.1'), /does not match/);
     const r = prepare(path.join(dir, 'a'), path.join(dir, 'o'), `v${pkg.version}`);
-    assert.equal(r.files.length, 11);
-    assert.equal(fs.readdirSync(path.join(dir, 'o')).length, 12);
+    assert.equal(r.files.length, count);
+    assert.equal(fs.readdirSync(path.join(dir, 'o')).length, count + 1);
     fs.rmSync(path.join(dir, 'a', 'nexus-macos-latest'), { recursive: true });
     assert.throws(() => prepare(path.join(dir, 'a'), path.join(dir, 'p'), ''), /missing files/);
   } finally {

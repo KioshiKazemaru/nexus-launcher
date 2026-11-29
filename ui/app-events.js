@@ -384,7 +384,9 @@ const CLICK_BY_DATA = [
             ? t('Действие отменено.')
             : res.result?.viaLibrary
               ? t('Открыта библиотека Epic Games: удалите игру там.')
-              : t('Запрос на удаление передан клиенту — подтвердите его там.')
+              : el.dataset.uninstall === 'steam'
+                ? t('Steam удалит игру сам — подтвердите удаление в окне Steam.')
+                : t('Запрос на удаление передан клиенту — подтвердите его там.')
         );
     },
   ],
@@ -758,17 +760,16 @@ for (const id of ['scan', 'empty-scan'])
       demo = false;
       render();
       toast(t('Найдено игр: {0}', [state.games.length]));
+      // Games outside Steam and Epic that are not in Nexus yet: the user picks.
+      if (api?.findOtherGames) {
+        const others = await call('findOtherGames').catch(() => []);
+        if (others?.length) await otherGamesDialog(others);
+      }
     } finally {
       el.disabled = false;
     }
   };
-for (const id of ['add-game', 'footer-add'])
-  CLICK_BY_ID[id] = async el => {
-    state = await call('add');
-    demo = false;
-    page = 'library';
-    render();
-  };
+for (const id of ['add-game', 'footer-add']) CLICK_BY_ID[id] = () => addGameMenu();
 CLICK_BY_ID['demo'] = async el => {
   demo = true;
   page = 'library';
@@ -1082,14 +1083,21 @@ const MENU_ACTIONS = {
   settings: () => openSettings(),
   quit: () => call('quitApp'),
   friends: () => call('openFriendsWindow'),
+  // «Значки»: the badges of my Steam profile inside Nexus; the site when no account is known.
+  'my-badges': () => {
+    const id =
+      profileState.data?.steamProfile?.id ||
+      (state.accountList || []).find(a => a.provider === 'steam' && a.status === 'connected')?.id;
+    if (!id) return call('openLink', 'https://steamcommunity.com/my/badges/');
+    profileTab = 'steam';
+    profileView = { kind: 'badges', id };
+    setPage('profile');
+    $('#main').scrollTop = 0;
+  },
   // Обсуждения, Мастерская, Торговая площадка: a Nexus window signed in to Steam.
   community: el => openCommunity(el.dataset.section),
   'big-picture': () => globalThis.bigPicture?.enter(),
-  'add-game': async () => {
-    state = await call('add');
-    demo = false;
-    await setPage('library');
-  },
+  'add-game': () => addGameMenu(),
   'hidden-games': async () => {
     // Hidden games are among «Имеющиеся» (owned), not only the installed ones.
     showHidden = true;

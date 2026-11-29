@@ -369,7 +369,9 @@ test('Steam chat: sends through the chat servers with the web chat token; live m
   assert.deepEqual(msg, { from: 'me', text: 'привет [b]', at: 1700000000000 });
   const u = FakeSteamUser.last;
   // Signed in like steamcommunity.com/chat; steam-user writes nothing to disk.
-  assert.deepEqual(u.details, { accountName: 'me_login', webLogonToken: 'web-token', steamID: ME });
+  const { logonID, ...details } = u.details;
+  assert.deepEqual(details, { accountName: 'me_login', webLogonToken: 'web-token', steamID: ME });
+  assert.ok(Number.isInteger(logonID) && logonID > 0, 'its own logon id: another Nexus is not replaced');
   assert.equal(u.options.dataDirectory, null);
   assert.equal(u.options.protocol, 2);
   assert.ok(

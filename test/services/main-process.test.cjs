@@ -232,7 +232,7 @@ test(
   () => {
     const details = mainWindow.appDetails;
     assert.ok(details, 'setAppDetails was called');
-    assert.equal(details.appId, 'nexus.launcher');
+    assert.equal(details.appId, 'nexus.launcher.dev', 'a source run never shares the installed app id');
     assert.match(details.appIconPath, /ui.assets.nexus\.ico$/);
     assert.ok(
       T.windows.filter(w => !w.destroyed).every(w => w.appDetails?.appIconPath === details.appIconPath)

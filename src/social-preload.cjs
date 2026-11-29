@@ -15,6 +15,7 @@ const channels = [
   'friendInfo',
   'chatMessages',
   'chatSend',
+  'chatSendImage',
   'chatRetry',
   'chatImage',
   'chatOpenLink',

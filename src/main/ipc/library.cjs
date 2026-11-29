@@ -9,6 +9,73 @@ const crypto = require('node:crypto');
 const { dialog, shell } = require('electron');
 const { gameId, wrappers } = require('./helpers.cjs');
 
+// «Другие игры»: games on this PC outside Steam and Epic, for the user to pick.
+function registerOtherGamesIpc(register, ctx) {
+  const { library, settings, storage } = ctx;
+  const { withState } = wrappers(ctx);
+  const otherGames = () => {
+    const offers = library.local?.offers || [];
+    return require('../../other-games.cjs').findOtherGames({
+      folders: settings.gameFolders || [],
+      ignored: settings.otherIgnored || [],
+      known: {
+        exes: settings.custom.map(x => x.exe),
+        dirs: [
+          ...offers.map(o => o.installDir || o.installLocation || ''),
+          ...offers.filter(o => o.manifestFile).map(o => path.dirname(o.manifestFile)),
+          ...settings.custom.map(x => x.dir || path.dirname(x.exe)),
+        ],
+      },
+    });
+  };
+  register('findOtherGames', () => otherGames(), { quiet: true });
+  register('addGamesFolder', async () => {
+    const { canceled, filePaths } = await dialog.showOpenDialog(ctx.mainWindow(), {
+      title: t('Папка с играми'),
+      properties: ['openDirectory'],
+    });
+    if (canceled || !filePaths[0]) return null;
+    const dir = path.resolve(filePaths[0]);
+    if (
+      path.parse(dir).root === dir ||
+      system.protectedDirs().some(p => path.resolve(p).toLowerCase() === dir.toLowerCase())
+    )
+      throw Error(t('Эту папку нельзя выбрать'));
+    settings.gameFolders = [...new Set([...(settings.gameFolders || []), dir])].slice(-20);
+    storage.saveSettings();
+    return otherGames();
+  });
+  register(
+    'addOtherGames',
+    withState(async list => {
+      if (!Array.isArray(list) || list.length > 500) throw Error(t('Некорректный список'));
+      const rule = system.customGame();
+      const known = new Set(settings.custom.map(x => x.exe.toLowerCase()));
+      for (const item of list) {
+        const exe = String(item?.exe || '');
+        if (!rule.accepts(exe) || !rule.absolute(exe) || known.has(exe.toLowerCase())) continue;
+        if (!fs.existsSync(exe)) continue;
+        const name =
+          String(item.name || '')
+            .trim()
+            .slice(0, 120) || rule.title(exe);
+        settings.custom.push({ id: crypto.randomUUID(), name, exe, dir: path.dirname(exe), source: 'scan' });
+        known.add(exe.toLowerCase());
+      }
+      storage.saveSettings();
+      await library.scanLocal();
+    })
+  );
+  register('ignoreOtherGames', dirs => {
+    if (!Array.isArray(dirs)) throw Error(t('Некорректный список'));
+    const next = new Set(settings.otherIgnored || []);
+    for (const d of dirs) if (typeof d === 'string' && d.length < 1000) next.add(d);
+    settings.otherIgnored = [...next].slice(-1000);
+    storage.saveSettings();
+    return true;
+  });
+}
+
 function registerLibraryIpc(register, ctx) {
   const { library, settings, storage, actions } = ctx;
   const { withState, save } = wrappers(ctx);
@@ -88,6 +155,7 @@ function registerLibraryIpc(register, ctx) {
       await library.scanLocal();
     })
   );
+  registerOtherGamesIpc(register, ctx);
   register(
     'steamRoot',
     withState(async () => {

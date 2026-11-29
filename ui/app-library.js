@@ -47,11 +47,17 @@ function progressLine(g) {
   const store = names[p.provider] || t('клиенте');
   return `<div class="install-progress ${esc(p.state || '')}" title="${t('{0} в {1}', [esc(PROGRESS_LABELS[p.state] || t('Загрузка')), esc(store)])}"><span>${esc(progressText(p))}</span>${Number.isFinite(p.percent) ? `<i style="width:${p.percent}%"></i>` : '<i class="indeterminate"></i>'}</div>`;
 }
+// A download keyed by its store id ("epic:AppName") of a game merged under another id.
+function gameByOffer(key) {
+  return activeGames().find(g => g.offers?.some(o => `${o.provider}:${o.appId}` === key)) || null;
+}
 function downloadsPage() {
   const list = Object.entries(state.progress || {});
   const rows = list
     .map(([id, p]) => {
-      const found = game(id) || game(p.dlc ? id.split('#')[0] : '') || { id, name: p.title || t('Игра') };
+      const found = game(id) ||
+        game(p.dlc ? id.split('#')[0] : '') ||
+        gameByOffer(id) || { id, name: p.title || t('Игра') };
       // A DLC row: the main game's picture with the DLC's own title.
       const g = p.dlc ? { ...found, name: p.title || found.name } : found;
       // Epic: download size (compressed), plus the size on disk after installation.
@@ -280,7 +286,14 @@ function libraryGamePage() {
   if (!g || !owned) return library();
   const preferred = selectedLibraryOffer(owned);
   const played = lastPlayedAt(owned);
-  return `<div class="library-game-page" data-price-game="${esc(g.id)}">${libraryGameHero(g)}${libraryGameActions(g, owned, preferred, played)}<div class="library-game-links"><button data-library-back>← ${t('Все игры')}</button><button id="library-store">${t('Страница в магазине')}</button><button data-page="tracking">${t('Отслеживание скидок')}</button></div><div class="library-game-columns">${libraryGameAbout(g, owned, preferred)}${libraryGameActivity(g, owned, played)}</div></div>`;
+  return `<div class="library-game-page" data-price-game="${esc(g.id)}">${libraryGameHero(g)}${libraryGameActions(g, owned, preferred, played)}<div class="library-game-links"><button data-library-back>← ${t('Все игры')}</button><button id="library-store">${t('Страница в магазине')}</button><button data-page="tracking">${t('Отслеживание скидок')}</button>${workshopLink(owned)}</div><div class="library-game-columns">${libraryGameAbout(g, owned, preferred)}${libraryGameActivity(g, owned, played)}</div></div>`;
+}
+// «Мастерская» next to the game's links, for Steam games that have one.
+function workshopLink(owned) {
+  const w = workshopState.get(owned.id);
+  return w?.available && w.appId
+    ? `<button data-workshop-app="${esc(w.appId)}">${t('Мастерская')}</button>`
+    : '';
 }
 // The Steam library hero (the store art when it is missing) with the title on it.
 function libraryGameHero(g) {
@@ -397,6 +410,46 @@ const treeCollapsed = new Set(
     }
   })()
 );
+// ◷ in the panel: the list by last launch, in groups «Сегодня», «На этой неделе»…
+const TREE_RECENT_KEY = 'nexus.treeRecent';
+let treeRecent = (() => {
+  try {
+    return localStorage.getItem(TREE_RECENT_KEY) === '1';
+  } catch {
+    return false;
+  }
+})();
+function toggleTreeRecent() {
+  treeRecent = !treeRecent;
+  try {
+    localStorage.setItem(TREE_RECENT_KEY, treeRecent ? '1' : '0');
+  } catch {}
+  treeHtml = null;
+  renderLibraryTree();
+}
+function recentTreeGroups() {
+  const now = new Date();
+  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const day = 86400000;
+  const bounds = [
+    ['r:today', t('Сегодня'), today],
+    ['r:yesterday', t('Вчера'), today - day],
+    ['r:week', t('На этой неделе'), today - 7 * day],
+    ['r:month', t('В этом месяце'), today - 30 * day],
+    ['r:year', t('В этом году'), today - 365 * day],
+    ['r:older', t('Раньше'), 1],
+  ];
+  const groups = bounds.map(([id, name, from], i) => ({
+    id,
+    name,
+    has: g => {
+      const at = lastPlayedAt(g);
+      return at >= from && (i === 0 || at < bounds[i - 1][2]);
+    },
+  }));
+  groups.push({ id: 'r:never', name: t('Не запускались'), has: g => !lastPlayedAt(g) });
+  return groups;
+}
 function toggleTreeGroup(id) {
   if (treeCollapsed.has(id)) treeCollapsed.delete(id);
   else treeCollapsed.add(id);
@@ -466,10 +519,17 @@ function renderLibraryTree() {
   }
   const sort = $('#side-sort');
   if (sort) sort.title = t('Порядок:') + ' ' + SORT_NAMES[librarySort];
+  const recentButton = $('#side-recent');
+  if (recentButton) {
+    recentButton.classList.toggle('active', treeRecent);
+    recentButton.setAttribute('aria-pressed', String(treeRecent));
+    recentButton.title = treeRecent ? t('Недавние сверху · вернуть категории') : t('Недавние сверху');
+  }
   // The panel is hidden on these pages: it is built when it is shown again.
   if (TREE_HIDDEN.includes(page)) return;
   const q = treeQuery.trim().toLowerCase();
-  const shown = filteredLibrary().filter(g => !q || g.name.toLowerCase().includes(q));
+  let shown = filteredLibrary().filter(g => !q || g.name.toLowerCase().includes(q));
+  if (treeRecent) shown = [...shown].sort((a, b) => lastPlayedAt(b) - lastPlayedAt(a));
   // Totals like Steam's "(30/386)": every game of the account, installed or not.
   const everything = activeGames().filter(
     g => !g.hidden && g.offers?.some(o => offerMatchesFilter(o) && inAccountLibrary(o))
@@ -488,6 +548,7 @@ function renderLibraryTree() {
   ];
   for (const x of groups) for (const g of everything) if (x.has(g)) sorted.add(g.id);
   groups.push({ id: 'none', name: t('Без категории'), has: g => !sorted.has(g.id), always: true });
+  if (treeRecent) groups.splice(0, groups.length, ...recentTreeGroups());
   const playing = friendsPlaying();
   let rows = 0;
   const html = groups
@@ -519,8 +580,9 @@ function renderLibraryTree() {
   el.innerHTML = next;
 }
 document.addEventListener('click', event => {
-  const el = event.target.closest('#library-tree [data-tree-group], #side-sort');
+  const el = event.target.closest('#library-tree [data-tree-group], #side-sort, #side-recent');
   if (!el) return;
+  if (el.id === 'side-recent') return toggleTreeRecent();
   if (el.id === 'side-sort') {
     const order = Object.keys(SORT_NAMES);
     librarySort = order[(order.indexOf(librarySort) + 1) % order.length];
@@ -1481,10 +1543,24 @@ function sgPlatforms(p, sp) {
 const viewHistory = [];
 let viewIndex = -1,
   restoringView = false;
+// The part of a page that is a step of its own: a section of my profile
+// («Загрузки», «Библиотека», значки…) or of a friend's profile.
+function viewSub() {
+  if (page === 'profile') return JSON.stringify([profileTab, profileView || null]);
+  if (page === 'friend') return JSON.stringify([friendState.id, friendState.view || '']);
+  return '';
+}
 function rememberView() {
-  const view = { page, game: page === 'library' ? librarySelection : page === 'game' ? detailId : null };
+  const view = {
+    page,
+    game: page === 'library' ? librarySelection : page === 'game' ? detailId : null,
+    sub: viewSub(),
+  };
   const current = viewHistory[viewIndex];
-  if (!restoringView && !(current && current.page === view.page && current.game === view.game)) {
+  if (
+    !restoringView &&
+    !(current && current.page === view.page && current.game === view.game && current.sub === view.sub)
+  ) {
     viewHistory.splice(viewIndex + 1);
     viewHistory.push(view);
     if (viewHistory.length > 50) viewHistory.shift();
@@ -1504,12 +1580,29 @@ function goHistory(step) {
   page = view.page;
   librarySelection =
     view.page === 'library' && view.game && activeGames().some(g => g.id === view.game) ? view.game : null;
+  restoreViewSub(view);
   if (view.page === 'game') {
     if (!game(view.game)) page = 'store';
     else return (openGamePage(view.game), ($('#main').scrollTop = 0));
   }
   render();
   $('#main').scrollTop = 0;
+}
+function restoreViewSub(view) {
+  if (!view.sub) return;
+  try {
+    const [a, b] = JSON.parse(view.sub);
+    if (view.page === 'profile') {
+      profileTab = a || profileTab;
+      profileView = b || null;
+    } else if (view.page === 'friend' && a) {
+      if (friendState.id !== a) {
+        friendState = { id: a, loading: false, data: null, error: '' };
+        loadFriend();
+      }
+      friendState = { ...friendState, view: b || '' };
+    }
+  } catch {}
 }
 // Bottom bar like the Steam client: "ЗАГРУЗКИ" with the running downloads.
 function renderDownloads() {
@@ -1605,3 +1698,85 @@ document.addEventListener('mouseout', event => {
   const group = event.target.closest?.('.nav-group.closed');
   if (group && !group.contains(event.relatedTarget)) group.classList.remove('closed');
 });
+
+// ---- «Добавить игру»: a file, a folder of games, or a search of this PC ----------
+const isWindowsUi = () => /Windows/i.test(navigator.userAgent);
+async function addGameFile() {
+  state = await call('add');
+  demo = false;
+  await setPage('library');
+}
+function addGameMenu() {
+  if (!isWindowsUi() || !api?.findOtherGames) return addGameFile();
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'nx-dialog add-game-dialog';
+    d.innerHTML = `<form method="dialog"><h2>${t('Добавить игру')}</h2><div class="add-game-choices"><button value="file"><strong>${t('Файл игры (.exe)')}</strong><small>${t('Одна игра: выберите её .exe')}</small></button><button value="folder"><strong>${t('Папка с играми')}</strong><small>${t('Например, D:\\Games: каждая подпапка — игра. Nexus запомнит папку')}</small></button><button value="scan"><strong>${t('Найти игры на компьютере')}</strong><small>${t('GOG, другие лаунчеры и папки Games — всё, что не Steam и не Epic')}</small></button></div><div class="nx-dialog-actions"><button value="cancel" class="secondary">${t('Отмена')}</button></div></form>`;
+    document.body.append(d);
+    d.addEventListener('click', e => {
+      if (e.target === d) d.close('cancel');
+    });
+    d.addEventListener('close', () => {
+      const choice = d.returnValue;
+      d.remove();
+      resolve(
+        run(async () => {
+          if (choice === 'file') return addGameFile();
+          if (choice === 'folder') {
+            const list = await call('addGamesFolder');
+            if (list) return otherGamesDialog(list, true);
+          }
+          if (choice === 'scan') {
+            toast(t('Ищем игры на компьютере…'));
+            return otherGamesDialog(await call('findOtherGames'), true);
+          }
+        })
+      );
+    });
+    d.showModal();
+    d.querySelector('button[value=file]').focus();
+  });
+}
+// The found games with ticks: the ticked ones are added; unticked ones are not
+// offered again. «Не сейчас» changes nothing.
+const OTHER_SOURCES = { gog: 'GOG', programs: t('Программы Windows'), folder: t('Папка') };
+function otherGamesDialog(list, asked = false) {
+  if (!list?.length) {
+    if (asked) toast(t('Новых игр вне Steam и Epic не найдено'));
+    return Promise.resolve();
+  }
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'nx-dialog other-games-dialog';
+    d.innerHTML = `<form method="dialog"><h2>${t('Найдено игр вне Steam и Epic: {0}', [list.length])}</h2><p>${t('Отметьте, какие добавить в «Другие игры». Неотмеченные Nexus больше не предложит.')}</p><div class="other-games-list">${list
+      .map(
+        (g, i) =>
+          `<label class="other-game"><input type="checkbox" data-other="${i}" checked><span><strong>${esc(g.name)}</strong><small>${esc(OTHER_SOURCES[g.source] || '')} · ${esc(g.exe)}</small></span></label>`
+      )
+      .join(
+        ''
+      )}</div><div class="nx-dialog-actions"><button value="later" class="secondary">${t('Не сейчас')}</button><button value="ok" class="primary">${t('Добавить отмеченные')}</button></div></form>`;
+    document.body.append(d);
+    d.addEventListener('close', () => {
+      const ok = d.returnValue === 'ok';
+      const picked = [...d.querySelectorAll('[data-other]')].map(el => [list[el.dataset.other], el.checked]);
+      d.remove();
+      resolve(
+        run(async () => {
+          if (!ok) return;
+          const add = picked.filter(([, on]) => on).map(([g]) => ({ name: g.name, exe: g.exe }));
+          const skip = picked.filter(([, on]) => !on).map(([g]) => g.dir);
+          if (skip.length) await call('ignoreOtherGames', skip);
+          if (add.length) {
+            state = await call('addOtherGames', add);
+            demo = false;
+            filter = 'custom';
+            await setPage('library');
+            toast(t('Добавлено в «Другие игры»: {0}', [add.length]));
+          }
+        })
+      );
+    });
+    d.showModal();
+  });
+}

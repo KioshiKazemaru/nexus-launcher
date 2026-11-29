@@ -51,7 +51,7 @@ function activityRow(x) {
       ? timeText(x.at)
       : when.toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }) + ', ' + timeText(x.at);
   const game = x.type === 'online' ? '' : ` <b>${esc(x.game || t('игру'))}</b>`;
-  return `<div class="activity-row"><button class="friend-open" ${x.provider === 'steam' ? `data-chat="${esc(x.conv)}"` : 'aria-disabled="true"'}>${avatarTag({ name: x.name, avatar: x.avatar, status: x.type === 'game' ? 'ingame' : 'online' })}<span class="friend-text"><strong>${esc(x.name)}</strong><small>${esc(ACTIVITY_TEXT[x.type] || '')}${game}</small></span><time>${esc(time)}</time></button></div>`;
+  return `<div class="activity-row ${x.type === 'game' ? 'game' : ''}"><button class="friend-open" ${x.provider === 'steam' ? `data-chat="${esc(x.conv)}"` : 'aria-disabled="true"'}>${avatarTag({ name: x.name, avatar: x.avatar, status: x.type === 'game' ? 'ingame' : 'online' })}<span class="friend-text"><strong>${esc(x.name)}</strong><small>${esc(ACTIVITY_TEXT[x.type] || '')}${game}</small></span><time>${esc(time)}</time></button></div>`;
 }
 async function loadActivity() {
   try {
@@ -69,15 +69,19 @@ function renderActivity() {
       x.name.toLowerCase().includes(query.trim().toLowerCase()) ||
       (x.game || '').toLowerCase().includes(query.trim().toLowerCase())
   );
+  const intro = `<p class="activity-intro">${t('Кто из друзей зашёл в сеть, начал или закончил играть — новые сверху.')}</p>`;
   $('#list').innerHTML = !activity
     ? `<p class="empty">${t('Загружаем…')}</p>`
     : list.length
-      ? list.map(activityRow).join('')
+      ? intro + list.map(activityRow).join('')
       : `<p class="empty">${t('Пока ничего не произошло. Nexus записывает, кто из друзей заходит в сеть и во что играет, пока он запущен; записи хранятся неделю.')}</p>`;
   $('#note').innerHTML = '';
 }
 function render() {
   document.querySelectorAll('[data-tab]').forEach(b => b.classList.toggle('active', b.dataset.tab === tab));
+  const placeholder = tab === 'activity' ? t('Поиск по событиям') : t('Поиск друзей');
+  $('#search').placeholder = placeholder;
+  $('#search').setAttribute('aria-label', placeholder);
   if (data?.myStatus) $('#my-status').value = data.myStatus;
   if (tab === 'activity') return renderActivity();
   const me = data?.me || [];

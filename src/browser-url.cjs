@@ -5,8 +5,8 @@
 const SEARCH = 'https://duckduckgo.com/?q=';
 // Links that start a program instead of a page: Steam, Epic, Heroic, mail.
 const APP_PROTOCOLS = new Set(['steam:', 'com.epicgames.launcher:', 'heroic:', 'mailto:']);
-// Pages that need the Steam sign-in of Nexus (Workshop, profiles, discussions).
-const STEAM_COMMUNITY = /(^|\.)steamcommunity\.com$/;
+// Steam's sites that know the signed-in account: Community, store, help (support), checkout.
+const STEAM_COMMUNITY = /(^|\.)(steamcommunity\.com|steampowered\.com)$/;
 
 function parse(value) {
   try {
@@ -48,4 +48,15 @@ function siteKind(value) {
   return u && u.protocol === 'https:' && STEAM_COMMUNITY.test(u.hostname) ? 'steam' : '';
 }
 
-module.exports = { webUrl, appUrl, addressInput, siteKind, SEARCH };
+// steamcommunity.com/my/screenshots/ redirects to …/id/<name>/screenshots without the
+// last «/»; the page's «load more» form posts to a relative address and then hits a
+// 404 — the endless «Загрузка» at the bottom. The address gets its «/» back.
+function steamProfileSlash(value) {
+  const u = parse(value);
+  if (!u || u.protocol !== 'https:' || !/(^|\.)steamcommunity\.com$/.test(u.hostname)) return '';
+  if (!/^\/(id|profiles)\/[^/]+\/[A-Za-z]+$/.test(u.pathname)) return '';
+  u.pathname += '/';
+  return u.href;
+}
+
+module.exports = { webUrl, appUrl, addressInput, siteKind, steamProfileSlash, SEARCH };

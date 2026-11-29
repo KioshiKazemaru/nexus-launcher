@@ -7,6 +7,8 @@
 //     its session is the Steam account's own partition, set here, not by the page;
 //   - other sites and new windows open in the browser.
 
+const { steamProfileSlash } = require('../browser-url.cjs');
+
 const COMMUNITY = {
   discussions: 'https://steamcommunity.com/discussions/',
   workshop: 'https://steamcommunity.com/workshop/',
@@ -55,6 +57,12 @@ function guardCommunityViews(mainContents, { partition, log, openUrl = () => {} 
       return { action: 'deny' };
     });
     const keep = (event, url) => {
+      const fixed = steamProfileSlash(url);
+      if (fixed) {
+        event.preventDefault();
+        guest.loadURL(fixed).catch(() => {});
+        return;
+      }
       if (steamUrl(url)) return;
       event.preventDefault();
       openOutside(url);

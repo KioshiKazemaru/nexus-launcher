@@ -13,7 +13,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { app, BrowserWindow, WebContentsView, ipcMain, session, shell } = require('electron');
-const { webUrl, appUrl, addressInput, siteKind } = require('../browser-url.cjs');
+const { webUrl, appUrl, addressInput, siteKind, steamProfileSlash } = require('../browser-url.cjs');
 
 const PAGE = pathToFileURL(path.join(__dirname, '../../ui/browser.html')).href;
 const PARTITION = 'persist:nexus-browser';
@@ -177,6 +177,13 @@ class NexusBrowser {
         e.preventDefault();
         this.addTab(href);
       }
+    });
+    // Steam's /my/… redirect drops the last «/» of a profile page (see steamProfileSlash).
+    wc.on('will-redirect', (e, url, _inPlace, isMainFrame) => {
+      const fixed = isMainFrame !== false && steamProfileSlash(url);
+      if (!fixed) return;
+      e.preventDefault();
+      wc.loadURL(fixed).catch(() => {});
     });
     wc.on('will-frame-navigate', e => {
       if (!e.isMainFrame && !webUrl(e.url) && !/^(about|data|blob):/.test(e.url)) e.preventDefault();

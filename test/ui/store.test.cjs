@@ -560,7 +560,12 @@ test(
       assert.equal(await p.locator('#nav-forward').isDisabled(), true);
       // Bottom bar: "Добавить игру" is the same action as in the side panel.
       await p.click('#footer-add');
-      assert.ok(await p.evaluate(() => window.__calls.some(c => c[0] === 'add')));
+      // On Windows a small menu first: a file, a folder of games, or a search of the PC.
+      if (await p.locator('.add-game-dialog').count()) {
+        assert.equal(await p.locator('.add-game-choices button').count(), 3);
+        await p.click('.add-game-choices button[value=file]');
+      }
+      await p.waitForFunction(() => window.__calls.some(c => c[0] === 'add'));
       assert.equal(await p.locator('#footer-downloads').textContent(), 'Нет активных загрузок');
       assert.deepEqual(errors, []);
     } finally {
@@ -701,7 +706,9 @@ test(
       assert.equal(await panel.locator('.preview-images > img').count(), 4);
       const boxes = await panel
         .locator('.preview-images > img')
-        .evaluateAll(list => list.map(i => i.getBoundingClientRect().left));
+        .evaluateAll(list => list.filter(i => i.offsetParent).map(i => i.getBoundingClientRect().left));
+      // Up to three are shown: the preview is never taller than the list beside it.
+      assert.ok(boxes.length >= 1 && boxes.length <= 3, 'up to three screenshots shown');
       assert.equal(new Set(boxes.map(Math.round)).size, 1, 'screenshots one under another');
       // Epic game without a gallery: no placeholder tags, the cover keeps its own space.
       await p.hover('.store-list-row[data-list-preview="epic:e3"]');

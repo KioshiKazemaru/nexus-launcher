@@ -172,16 +172,25 @@ document.addEventListener('mouseout', event => {
   if (libraryEl && !libraryEl.contains(event.relatedTarget)) hideLibraryHover();
 });
 let priceScrollTimer;
+// «↑ Наверх»: shown once the page is scrolled down more than a screen.
+function updateToTop() {
+  const main = $('#main'),
+    button = $('#to-top');
+  if (button) button.hidden = !(main.scrollTop > main.clientHeight);
+}
+function scrollToTop() {
+  $('#main').scrollTo({ top: 0, behavior: 'smooth' });
+}
+$('#to-top')?.addEventListener('click', scrollToTop);
 $('#main').addEventListener('scroll', () => {
+  updateToTop();
   clearTimeout(priceScrollTimer);
   priceScrollTimer = setTimeout(requestVisiblePrices, 200);
 });
 document.addEventListener(
   'wheel',
   event => {
-    const rail = event.target.closest?.(
-      '.sale-rail,.dlc-rail,.rec-rail,.recent-shelf,.store-list-tabs,.library-game-links'
-    );
+    const rail = event.target.closest?.('.recent-shelf,.store-list-tabs,.library-game-links');
     if (!rail || rail.scrollWidth <= rail.clientWidth + 1 || Math.abs(event.deltaY) <= Math.abs(event.deltaX))
       return;
     const delta = event.deltaY * (event.deltaMode === 1 ? 20 : event.deltaMode === 2 ? rail.clientWidth : 1);
@@ -230,6 +239,17 @@ document.addEventListener('keydown', e => {
   }
   // Single keys only outside text fields and open dialogs.
   const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (
+    !typing &&
+    !mod &&
+    !document.querySelector('dialog[open]') &&
+    e.key === 'Home' &&
+    page !== 'community'
+  ) {
+    e.preventDefault();
+    scrollToTop();
+    return;
+  }
   if (!typing && !document.querySelector('dialog[open]') && (e.key === '?' || e.key === 'F1')) {
     e.preventDefault();
     showHotkeys();

@@ -56,8 +56,14 @@ async function requestNews(id) {
 function newsDate(t) {
   return new Date(t).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 }
+// A post without its own picture (news from other sites) shows the game's Steam header.
+function newsImage(x) {
+  return (
+    safeImage(x.image) || (/^\d+$/.test(String(x.appId || '')) ? `nexus-art://steam/${x.appId}/header` : '')
+  );
+}
 function newsItem(x, withGame = false) {
-  const img = safeImage(x.image);
+  const img = newsImage(x);
   return `<article class="news-item ${x.patch ? 'patch' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div><small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${withGame && x.game ? `<button class="link" data-detail="${esc(x.gameId)}">${esc(x.game)}</button> · ` : ''}${esc(newsDate(x.date))}${x.source ? ' · ' + esc(x.source) : ''}</small><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.url ? `<button class="link" data-open-link="${esc(x.url)}">${t('Читать полностью')} ↗</button>` : ''}</div></article>`;
 }
 function newsBox(g) {
@@ -215,7 +221,7 @@ function newsShelf() {
   return `<div class="shelf-title"><h2>${t('Что нового')}</h2><button class="link" data-page="news">${t('Все новости')} →</button></div><div class="news-shelf">${list
     .map(
       x =>
-        `<button class="news-card" data-open-link="${esc(x.url)}">${safeImage(x.image) ? `<img src="${esc(safeImage(x.image))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="news-card-game">${esc(x.game)}</span>`}<small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${esc(x.game)} · ${esc(new Date(x.date).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }))}</small><strong>${esc(x.title)}</strong></button>`
+        `<button class="news-card" data-open-link="${esc(x.url)}">${newsImage(x) ? `<img src="${esc(newsImage(x))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="news-card-game">${esc(x.game)}</span>`}<small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${esc(x.game)} · ${esc(new Date(x.date).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }))}</small><strong>${esc(x.title)}</strong></button>`
     )
     .join('')}</div>`;
 }
@@ -906,9 +912,9 @@ async function loadFriend(force = false) {
   friendState = { ...friendState, loading: true, error: '' };
   try {
     const data = await call('friendProfile', id);
-    if (friendState.id === id) friendState = { id, loading: false, data, error: '' };
+    if (friendState.id === id) friendState = { ...friendState, loading: false, data, error: '' };
   } catch (e) {
-    if (friendState.id === id) friendState = { id, loading: false, data: null, error: e.message };
+    if (friendState.id === id) friendState = { ...friendState, loading: false, data: null, error: e.message };
   }
   if (page === 'friend') render();
 }
@@ -1085,6 +1091,11 @@ function statusCard() {
     presenceCheck('notifyFriendGame', t('Уведомлять, когда друг начинает играть')),
     presenceCheck('notifyFriendOnline', t('Уведомлять, когда друг заходит в сеть'), false),
     presenceCheck('notifyAchievements', t('Уведомлять о новых достижениях во время игры')),
+    presenceCheck(
+      'nativeNotifications',
+      t('Системные уведомления Windows вместо маленьких окошек Nexus в углу экрана'),
+      false
+    ),
   ].join('')}</section>`;
 }
 function trayCard() {

@@ -166,6 +166,17 @@ function steamProgress(v) {
     };
   return {};
 }
+// Steam writes BytesDownloaded into the manifest only now and then (pause, stop,
+// a new stage): while it downloads, the chunks land in steamapps\downloading\<appid>.
+// Their size is the live progress, as the Steam client shows it.
+async function steamLiveProgress(root, appId, found) {
+  const p = found.progress;
+  if (!p || !['downloading', 'updating', 'paused'].includes(p.state) || !p.total) return found;
+  const bytes = await folderBytes(path.join(root, 'steamapps', 'downloading', String(appId)), 50000);
+  if (bytes <= (p.done || 0)) return found;
+  const done = Math.min(bytes, p.total);
+  return { progress: { ...p, done, percent: Math.min(99, Math.floor((done / p.total) * 100)), live: true } };
+}
 // Bytes in a folder (the files a running Epic installation has written so far).
 async function folderBytes(dir, limit = 200000) {
   let bytes = 0,
@@ -315,7 +326,7 @@ async function scanSteam(roots) {
             ...(typeof v.installdir === 'string' && v.installdir && !/[\\/]|\.\./.test(v.installdir)
               ? { installDir: path.join(root, 'steamapps', 'common', v.installdir) }
               : {}),
-            ...steamProgress(v),
+            ...(await steamLiveProgress(root, v.appid, steamProgress(v))),
           });
         }
       } catch {

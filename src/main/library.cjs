@@ -269,7 +269,13 @@ class LibraryService {
       if (!o.progress) continue;
       const key = `${o.provider}:${o.appId}`;
       const p = { ...o.progress, provider: o.provider, at: now };
+      // The name for the «Загрузки» row, also for a game not in the library yet.
+      if (!p.title && o.name) p.title = o.name;
       const old = previous[key];
+      // Steam's manifest may still say «paused» for a download that runs: the
+      // files growing since the last scan say otherwise.
+      if (p.state === 'paused' && p.live && old && Number.isFinite(old.done) && p.done > old.done)
+        p.state = 'downloading';
       if (
         old &&
         old.state === p.state &&
@@ -943,7 +949,7 @@ class LibraryService {
     if (community) return community;
     if (licences) return this.nameSteam(licences.map(o => ({ ...o, typeUnknown: true })));
     throw Error(
-      (t('Steam не отдал библиотеку:') + ' ') + ([...new Set(errors)].slice(0, 2).join('; ') || t('нет ответа'))
+      t('Steam не отдал библиотеку:') + ' ' + ([...new Set(errors)].slice(0, 2).join('; ') || t('нет ответа'))
     );
   }
   // Every licence of a Steam account (games, DLC, soundtracks): the app ids from the
@@ -1178,9 +1184,12 @@ class LibraryService {
   async importSteamApi({ steamId, key }) {
     const account = this.ctx.accounts.connected('steam').find(a => a.id === steamId);
     if (!account)
-      throw Error(t('Сначала войдите в этот аккаунт Steam. Импорт должен относиться к подключённому аккаунту.'));
+      throw Error(
+        t('Сначала войдите в этот аккаунт Steam. Импорт должен относиться к подключённому аккаунту.')
+      );
     const apiKey = key || this.ctx.vault.keys?.steamWebApi;
-    if (!/^[A-Fa-f0-9]{32}$/.test(apiKey || '')) throw Error(t('Укажите личный Steam Web API key (32 символа)'));
+    if (!/^[A-Fa-f0-9]{32}$/.test(apiKey || ''))
+      throw Error(t('Укажите личный Steam Web API key (32 символа)'));
     const u = new URL('https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/');
     u.search = new URLSearchParams({
       key: apiKey,
@@ -1221,7 +1230,8 @@ class LibraryService {
   async importSteamCollections() {
     const accounts = this.ctx.accounts.connected('steam');
     if (!accounts.length) throw Error(t('Сначала войдите в аккаунт Steam'));
-    if (!this.local.steamRoots.length) throw Error(t('Папка Steam не найдена. Укажите её в «Настройках» → «Загрузки и диски».'));
+    if (!this.local.steamRoots.length)
+      throw Error(t('Папка Steam не найдена. Укажите её в «Настройках» → «Загрузки и диски».'));
     const total = { collections: 0, games: 0, hidden: 0, favorites: 0, dynamic: 0, accounts: 0 };
     const errors = [];
     for (const a of accounts) {
@@ -1242,7 +1252,10 @@ class LibraryService {
         total.accounts++;
         if (report.dynamicSkipped)
           errors.push(
-            t('{0}: динамических коллекций без состава: {1}. Их игры знает только клиент Steam: запустите его под этим аккаунтом и повторите импорт', [a.name, report.dynamicSkipped])
+            t(
+              '{0}: динамических коллекций без состава: {1}. Их игры знает только клиент Steam: запустите его под этим аккаунтом и повторите импорт',
+              [a.name, report.dynamicSkipped]
+            )
           );
       };
       let found = false;
@@ -1271,7 +1284,9 @@ class LibraryService {
       }
       if (!found && clientList?.length) apply([]);
       else if (!found)
-        errors.push(t('{0}: коллекции не найдены — откройте библиотеку в клиенте Steam хотя бы раз', [a.name]));
+        errors.push(
+          t('{0}: коллекции не найдены — откройте библиотеку в клиенте Steam хотя бы раз', [a.name])
+        );
     }
     this.ctx.storage.saveSettings();
     this.rebuild();
@@ -1286,12 +1301,16 @@ class LibraryService {
     const offer = g?.offers.find(o => o.provider === 'steam');
     if (!offer) {
       if (g?.offers.some(o => o.provider === 'epic'))
-        return { available: false, reason: t('Epic Games не даёт сторонним программам доступ к достижениям.') };
+        return {
+          available: false,
+          reason: t('Epic Games не даёт сторонним программам доступ к достижениям.'),
+        };
       throw Error(t('Игра не найдена'));
     }
     const accounts = this.ctx.accounts.connected('steam');
     const account = accounts.find(a => offer.accountIds?.includes(a.id)) || accounts[0];
-    if (!account) return { available: false, reason: t('Войдите в аккаунт Steam, чтобы увидеть достижения.') };
+    if (!account)
+      return { available: false, reason: t('Войдите в аккаунт Steam, чтобы увидеть достижения.') };
     const key = `${account.id}:${offer.appId}`;
     const cached = this.achievementCache.get(key);
     if (!force && cached && Date.now() - cached.at < 10 * 60 * 1000) return cached.value;
@@ -1349,7 +1368,9 @@ class LibraryService {
           reason:
             api || xml || client
               ? t('У этой игры нет достижений.')
-              : t('Steam не отдал достижения. Если игра отмечена в Steam как приватная, запустите клиент Steam: Nexus возьмёт их у него.'),
+              : t(
+                  'Steam не отдал достижения. Если игра отмечена в Steam как приватная, запустите клиент Steam: Nexus возьмёт их у него.'
+                ),
         };
     this.achievementCache.set(key, { at: Date.now(), value });
     return value;

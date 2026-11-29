@@ -197,7 +197,7 @@ class SteamInstaller {
       cancelId: buttons.length - 1,
       title: t('Установка игры'),
       message: t('Установить «{0}»? Выберите библиотеку Steam', [name]),
-      detail: `${need ? t('На диске: около {0} ГБ', [gb(need)]) + (info.download ? ` · ${t('скачать: {0} ГБ', [gb(info.download)])}` : '') + '\n' : ''}${t('Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».')}${steamOpen ? '\n\n' + t('Steam сейчас открыт: Nexus перезапустит его в фоне, чтобы он увидел новую игру.') : ''}`,
+      detail: `${need ? t('На диске: около {0} ГБ', [gb(need)]) + (info.download ? ` · ${t('скачать: {0} ГБ', [gb(info.download)])}` : '') + '\n' : ''}${t('Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».')}${steamOpen ? '\n\n' + t('Steam сейчас открыт: Nexus перезапустит его в фоне, чтобы он увидел новую игру. Если в Steam включён выбор аккаунта при запуске, он спросит, какой аккаунт использовать — тогда лучше «Через окно Steam».') : ''}`,
     });
     if (response === buttons.length - 1) return { how: 'canceled' };
     if (response === buttons.length - 2) return { how: 'client' };

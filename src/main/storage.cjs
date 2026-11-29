@@ -37,6 +37,11 @@ const defaults = () => ({
   // Desktop shortcuts Nexus made: { game id: file name } (main/shortcuts.cjs).
   shortcuts: {},
   custom: [],
+  // «Другие игры»: folders with games the user added, and found games they turned down.
+  gameFolders: [],
+  otherIgnored: [],
+  // Friend and chat notifications as Windows notifications instead of the Nexus popup.
+  nativeNotifications: false,
   steamRoot: '',
   autoStart: false,
   storeCountry: 'US',

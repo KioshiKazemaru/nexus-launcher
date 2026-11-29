@@ -800,6 +800,9 @@ function library() {
    ['all', t('Все')],
    ['steam', 'Steam'],
    ['epic', 'Epic Games'],
+   ...(activeGames().some(g => g.offers?.some(o => o.provider === 'custom'))
+     ? [['custom', t('Другие игры')]]
+     : []),
  ]
    .map(([p, n]) => `<button class="${filter === p ? 'active' : ''}" data-list-filter="${p}">${n}</button>`)
    .join('')}${sortControl()}</div></div>
@@ -817,3 +820,94 @@ function selectedLibraryOffer(g) {
     offers[0]
   );
 }
+
+// ---- store shelves as Steam pages them: ‹ › on the sides, dots under, auto-turn ----
+// No scrollbar and no wheel scrolling sideways: the wheel always scrolls the page.
+const RAIL_SELECTOR = '#content :is(.sale-rail,.dlc-rail,.rec-rail,.free-rail)';
+const RAIL_TURN_MS = 7000;
+function railPages(rail) {
+  const width = rail.clientWidth || 1;
+  return Math.max(1, Math.ceil((rail.scrollWidth - 2) / width));
+}
+function railPage(rail) {
+  const max = rail.scrollWidth - rail.clientWidth;
+  if (max > 0 && rail.scrollLeft >= max - 2) return railPages(rail) - 1;
+  return Math.round(rail.scrollLeft / (rail.clientWidth || 1));
+}
+function railGo(rail, index) {
+  const pages = railPages(rail);
+  const next = ((index % pages) + pages) % pages;
+  rail.scrollTo({ left: next * rail.clientWidth, behavior: 'smooth' });
+}
+function railUpdate(wrap) {
+  const rail = wrap.querySelector(':scope > .rail-track');
+  if (!rail) return;
+  const pages = railPages(rail),
+    current = railPage(rail);
+  wrap.classList.toggle('single', pages <= 1);
+  const dots = wrap.querySelector(':scope > .rail-dots');
+  if (dots.childElementCount !== pages)
+    dots.innerHTML = Array.from(
+      { length: pages },
+      (_, i) => `<button data-rail-dot="${i}" aria-label="${t('Страница {0}', [i + 1])}"></button>`
+    ).join('');
+  [...dots.children].forEach((d, i) => {
+    d.classList.toggle('active', i === current);
+    d.setAttribute('aria-pressed', String(i === current));
+  });
+  wrap.querySelector(':scope > .rail-arrow.left').disabled = current <= 0;
+  wrap.querySelector(':scope > .rail-arrow.right').disabled = current >= pages - 1;
+}
+function enhanceRails() {
+  for (const rail of document.querySelectorAll(RAIL_SELECTOR)) {
+    if (rail.parentElement?.classList.contains('rail-wrap')) {
+      railUpdate(rail.parentElement);
+      continue;
+    }
+    const wrap = document.createElement('div');
+    wrap.className = 'rail-wrap';
+    rail.before(wrap);
+    rail.classList.add('rail-track');
+    wrap.innerHTML = `<button class="rail-arrow left" data-rail-step="-1" aria-label="${t('Назад')}">‹</button><button class="rail-arrow right" data-rail-step="1" aria-label="${t('Вперёд')}">›</button><div class="rail-dots"></div>`;
+    wrap.insertBefore(rail, wrap.querySelector('.rail-dots'));
+    let pending = 0;
+    rail.addEventListener(
+      'scroll',
+      () => {
+        cancelAnimationFrame(pending);
+        pending = requestAnimationFrame(() => railUpdate(wrap));
+      },
+      { passive: true }
+    );
+    railUpdate(wrap);
+  }
+}
+document.addEventListener('click', event => {
+  const el = event.target.closest('.rail-wrap > .rail-arrow, .rail-dots > [data-rail-dot]');
+  if (!el) return;
+  const wrap = el.closest('.rail-wrap'),
+    rail = wrap.querySelector(':scope > .rail-track');
+  if (el.dataset.railStep) railGo(rail, railPage(rail) + Number(el.dataset.railStep));
+  else railGo(rail, Number(el.dataset.railDot));
+  wrap.dataset.touched = String(Date.now());
+});
+{
+  let queued = 0;
+  new MutationObserver(() => {
+    cancelAnimationFrame(queued);
+    queued = requestAnimationFrame(enhanceRails);
+  }).observe($('#content'), { childList: true, subtree: true });
+  window.addEventListener('resize', () => document.querySelectorAll('.rail-wrap').forEach(railUpdate));
+}
+// Auto-turn: a shelf in view, not under the pointer, not just turned by hand.
+setInterval(() => {
+  if (document.hidden || page !== 'store') return;
+  const view = $('#main').getBoundingClientRect();
+  for (const wrap of document.querySelectorAll('.rail-wrap:not(.single)')) {
+    if (wrap.matches(':hover') || Date.now() - Number(wrap.dataset.touched || 0) < RAIL_TURN_MS * 2) continue;
+    const box = wrap.getBoundingClientRect();
+    if (box.bottom < view.top || box.top > view.bottom) continue;
+    const rail = wrap.querySelector(':scope > .rail-track');
+    railGo(rail, railPage(rail) + 1);
+  }
+}, RAIL_TURN_MS);

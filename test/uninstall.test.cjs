@@ -94,12 +94,12 @@ test('Steam: deletes the game folder, its manifest, workshop and shader cache; o
     { id: 'steam:10', name: 'Game', offers: [offer('10', 'Game')] },
     { id: 'steam:20', name: 'Other', offers: [offer('20', 'Other')] },
   ];
-  // Steam is open and idle: restarted in the tray so it rereads its library.
+  // Steam is closed: Nexus removes the files itself and never starts Steam.
   const steamCalls = [];
   const { u, toasts, scans } = setup(games, {
     actions: {
       steamExe: () => 'C:\\Steam\\steam.exe',
-      processRunning: async () => true,
+      processRunning: async () => false,
       runningSteamApp: async () => '0',
     },
     steamInstall: {
@@ -114,7 +114,7 @@ test('Steam: deletes the game folder, its manifest, workshop and shader cache; o
   // Pressed again while it runs.
   assert.deepEqual(await u.uninstall('steam:10', 'steam'), { how: 'running' });
   await finished(u);
-  assert.deepEqual(steamCalls, ['stop', 'start']);
+  assert.deepEqual(steamCalls, [], 'Steam is not restarted');
   assert.equal(exists(dir), false);
   assert.equal(exists(path.join(steamapps, 'appmanifest_10.acf')), false);
   assert.equal(exists(path.join(steamapps, 'appworkshop_10.acf')), false);
@@ -126,6 +126,37 @@ test('Steam: deletes the game folder, its manifest, workshop and shader cache; o
   assert.match(toasts.at(-1), /«Game» удалена/);
   assert.deepEqual(u.progress(), {});
 });
+
+test(
+  "Steam is open: the game goes to Steam's own uninstall, files stay and Steam is not restarted",
+  { skip: process.platform !== 'win32' && 'Windows only' },
+  async () => {
+    const lib = tmp();
+    const steamapps = path.join(lib, 'steamapps');
+    const dir = path.join(steamapps, 'common', 'Game');
+    write(path.join(dir, 'game.exe'), 'a'.repeat(100));
+    write(path.join(steamapps, 'appmanifest_10.acf'));
+    const offer = {
+      provider: 'steam',
+      appId: '10',
+      installed: true,
+      installDir: dir,
+      manifestFile: path.join(steamapps, 'appmanifest_10.acf'),
+    };
+    const steamCalls = [];
+    const { u } = setup([{ id: 'steam:10', name: 'Game', offers: [offer] }], {
+      actions: { steamExe: () => 'steam.exe', processRunning: async () => true },
+      steamInstall: {
+        stopSteam: async () => steamCalls.push('stop'),
+        startSteam: () => steamCalls.push('start'),
+      },
+    });
+    assert.deepEqual(await u.uninstall('steam:10', 'steam'), { how: 'client' });
+    assert.deepEqual(steamCalls, []);
+    assert.equal(exists(path.join(dir, 'game.exe')), true);
+    assert.deepEqual(u.progress(), {});
+  }
+);
 
 test('Epic: deletes the folder, the .item manifest and the LauncherInstalled.dat entry', async () => {
   const root = tmp();

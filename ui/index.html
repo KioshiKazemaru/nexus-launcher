@@ -123,7 +123,7 @@
         <button data-menu-action="friends">Друзья</button>
         <button data-open-link="https://steamcommunity.com/my/groups/">Группы</button>
         <button data-open-link="https://steamcommunity.com/my/screenshots/">Контент</button>
-        <button data-open-link="https://steamcommunity.com/my/badges/">Значки</button>
+        <button data-menu-action="my-badges">Значки</button>
         <button data-open-link="https://steamcommunity.com/my/inventory/">Инвентарь</button>
         <button data-page="review">Итоги Nexus</button>
       </span>
@@ -132,7 +132,7 @@
     <button class="nav nav-settings" data-page="accounts">АККАУНТЫ</button>
   </nav>
 </header>
-<div class="layout"><aside><div class="side-head"><button class="library-home" data-page="library">Библиотека <span id="lib-count" hidden>0</span></button><button class="side-icon" data-page="library" title="Все игры сеткой" aria-label="Все игры сеткой">▦</button></div><div class="side-tools"><select id="side-source" aria-label="Какие игры показывать"><option value="all">Игры и программы</option><option value="steam">Steam</option><option value="epic">Epic Games</option><option value="family">Семейная библиотека</option></select><button class="side-icon" data-page="recent" title="Недавние" aria-label="Недавние">◷</button><button class="side-icon" id="side-ready" title="Только установленные" aria-label="Только установленные">▶</button></div><div class="side-search"><span aria-hidden="true">⌕</span><input id="side-search" type="search" placeholder="Поиск" aria-label="Поиск в списке игр" autocomplete="off"><button class="side-icon" id="side-sort" title="Порядок: по названию" aria-label="Порядок">☰</button></div><div id="library-tree"></div></aside>
+<div class="layout"><aside><div class="side-head"><button class="library-home" data-page="library">Библиотека <span id="lib-count" hidden>0</span></button><button class="side-icon" data-page="library" title="Все игры сеткой" aria-label="Все игры сеткой">▦</button></div><div class="side-tools"><select id="side-source" aria-label="Какие игры показывать"><option value="all">Игры и программы</option><option value="steam">Steam</option><option value="epic">Epic Games</option><option value="family">Семейная библиотека</option><option value="custom">Другие игры</option></select><button class="side-icon" id="side-recent" title="Недавние сверху" aria-label="Недавние сверху" aria-pressed="false">◷</button><button class="side-icon" id="side-ready" title="Только установленные" aria-label="Только установленные">▶</button></div><div class="side-search"><span aria-hidden="true">⌕</span><input id="side-search" type="search" placeholder="Поиск" aria-label="Поиск в списке игр" autocomplete="off"><button class="side-icon" id="side-sort" title="Порядок: по названию" aria-label="Порядок">☰</button></div><div id="library-tree"></div></aside>
 <main id="main">
   <div class="toolbar">
     <div id="breadcrumb"></div>
@@ -150,7 +150,7 @@
   <section id="community" class="community" hidden>
     <span id="community-status" class="community-status" aria-live="polite"></span>
   </section>
-</main></div>
+<button id="to-top" class="to-top" title="Наверх (Home)" aria-label="Наверх" hidden>↑</button></main></div>
 <footer>
   <div class="footer-left">
     <button id="footer-add" class="footer-add"><span class="footer-add-icon" aria-hidden="true">+</span> Добавить игру</button>

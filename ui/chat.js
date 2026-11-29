@@ -6,7 +6,8 @@
 const tabs = []; // { conv, provider, id, name, avatar, status, game, unread }
 const conversations = new Map(); // conv → { messages, warning, state, loaded, draft, error }
 let active = null,
-  sending = false;
+  sending = false,
+  attached = null; // a pasted / dropped picture waiting to be sent: { conv, name, type, data, width, height, url }
 
 const conversation = conv => {
   if (!conversations.has(conv))
@@ -156,7 +157,7 @@ function render() {
   const fresh = root.dataset.conv !== tab.conv;
   if (fresh) {
     root.dataset.conv = tab.conv;
-    root.innerHTML = `<div id="chat-head" class="chat-head"></div><p id="chat-note" class="chat-note" hidden></p><div id="messages" class="messages"></div><p id="chat-error" class="chat-error" role="alert" hidden></p><form id="composer" class="composer"><textarea id="input" rows="2" maxlength="2000" aria-label="${t('Сообщение')}"></textarea><button type="submit" id="send" aria-label="${t('Отправить')}">➤</button></form>`;
+    root.innerHTML = `<div id="chat-head" class="chat-head"></div><p id="chat-note" class="chat-note" hidden></p><div id="messages" class="messages"></div><p id="chat-error" class="chat-error" role="alert" hidden></p><div id="attach" class="attach" hidden></div><form id="composer" class="composer"><textarea id="input" rows="2" maxlength="2000" aria-label="${t('Сообщение')}"></textarea><button type="submit" id="send" aria-label="${t('Отправить')}">➤</button></form>`;
     $('#input').value = c.draft || '';
   }
   $('#chat-head').innerHTML =
@@ -187,7 +188,87 @@ function render() {
       ? t('Подключаемся к чату Steam…')
       : t('Сообщение для') + ' ' + tab.name;
   $('#send').disabled = sending || !!c.readonly;
+  renderAttach(tab);
 }
+// ---- pictures: Ctrl+V or drag and drop, a preview, then «➤» -------------------------
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp'];
+function renderAttach(tab) {
+  const box = $('#attach');
+  if (!box) return;
+  const show = attached && attached.conv === tab.conv;
+  box.hidden = !show;
+  box.innerHTML = show
+    ? `<img src="${esc(attached.url)}" alt=""><span>${esc(attached.name)} · ${t('{0} КБ', [Math.max(1, Math.round(attached.data.length / 1024))])}</span><button type="button" class="ghost" data-attach-remove aria-label="${t('Убрать картинку')}">×</button>`
+    : '';
+}
+function dropAttach() {
+  if (attached?.url) URL.revokeObjectURL(attached.url);
+  attached = null;
+}
+async function attachFile(file) {
+  const tab = tabs.find(x => x.conv === active);
+  if (!file || !tab) return false;
+  const c = conversation(tab.conv);
+  if (tab.provider !== 'steam' || c.readonly) {
+    c.error = t('Картинки можно отправлять только друзьям Steam');
+    render();
+    return true;
+  }
+  if (!IMAGE_TYPES.includes(file.type)) {
+    c.error = t('Можно отправить PNG, JPG, GIF или WebP');
+    render();
+    return true;
+  }
+  if (file.size > 10 * 1024 * 1024) {
+    c.error = t('Картинка больше 10 МБ');
+    render();
+    return true;
+  }
+  const url = URL.createObjectURL(file);
+  const size = await new Promise(resolve => {
+    const img = new Image();
+    img.onload = () => resolve({ width: img.naturalWidth, height: img.naturalHeight });
+    img.onerror = () => resolve(null);
+    img.src = url;
+  });
+  if (!size) {
+    URL.revokeObjectURL(url);
+    c.error = t('Не удалось прочитать картинку');
+    render();
+    return true;
+  }
+  dropAttach();
+  attached = {
+    conv: tab.conv,
+    name: file.name || 'image.' + file.type.split('/')[1],
+    type: file.type,
+    data: new Uint8Array(await file.arrayBuffer()),
+    ...size,
+    url,
+  };
+  c.error = '';
+  render();
+  $('#input')?.focus();
+  return true;
+}
+document.addEventListener('paste', e => {
+  if (!active) return;
+  const file = [...(e.clipboardData?.items || [])]
+    .find(i => i.kind === 'file' && i.type.startsWith('image/'))
+    ?.getAsFile();
+  if (!file) return;
+  e.preventDefault();
+  attachFile(file);
+});
+document.addEventListener('dragover', e => {
+  if (active && [...(e.dataTransfer?.items || [])].some(i => i.kind === 'file')) e.preventDefault();
+});
+document.addEventListener('drop', e => {
+  const file = [...(e.dataTransfer?.files || [])].find(f => f.type.startsWith('image/'));
+  if (!active || !file) return;
+  e.preventDefault();
+  attachFile(file);
+});
 function addMessage(conv, msg) {
   const c = conversation(conv);
   if (c.messages.some(m => m.from === msg.from && m.text === msg.text && Math.abs(m.at - msg.at) < 60000))
@@ -199,11 +280,33 @@ function addMessage(conv, msg) {
 async function send() {
   const input = $('#input');
   const text = input?.value.trim();
-  if (!active || !text || sending) return;
+  const picture = attached && attached.conv === active ? attached : null;
+  if (!active || (!text && !picture) || sending) return;
   const conv = active;
   sending = true;
   conversation(conv).error = '';
   $('#send').disabled = true;
+  if (picture) {
+    try {
+      const { name, type, data, width, height } = picture;
+      const msg = await api.chatSendImage({ conv, name, type, data, width, height });
+      addMessage(conv, msg);
+      if (attached === picture) dropAttach();
+    } catch (e) {
+      conversation(conv).error = t('Картинка не отправлена:') + ' ' + e.message;
+      sending = false;
+      if (conv === active) render();
+      return;
+    }
+    if (!text) {
+      sending = false;
+      if (conv === active) {
+        render();
+        $('#input')?.focus();
+      }
+      return;
+    }
+  }
   try {
     const msg = await api.chatSend({ conv, text });
     addMessage(conv, msg);
@@ -227,7 +330,10 @@ document.addEventListener('click', e => {
   if (el.dataset.img) openViewer(el.dataset.img, el.dataset.link);
   else if (el.dataset.link) api.chatOpenLink(el.dataset.link).catch(() => {});
   else if (el.dataset.viewerClose !== undefined) closeViewer();
-  else if (el.dataset.retry && active) {
+  else if (el.dataset.attachRemove !== undefined) {
+    dropAttach();
+    render();
+  } else if (el.dataset.retry && active) {
     const conv = active;
     api
       .chatRetry({ conv, id: el.dataset.retry, drop: el.dataset.drop === '1' })

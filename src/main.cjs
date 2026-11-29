@@ -96,6 +96,7 @@ const { Notices } = require('./main/notices.cjs');
 const { guardCommunityViews } = require('./main/community-view.cjs');
 const { RunningGames } = require('./main/running.cjs');
 const { Uninstaller } = require('./main/uninstall.cjs');
+const { Popups } = require('./main/popups.cjs');
 const { SocialWindows } = require('./main/social.cjs');
 const { NexusBrowser } = require('./main/browser.cjs');
 const { ChatService } = require('./main/chat.cjs');
@@ -127,7 +128,10 @@ app.commandLine?.appendSwitch('disk-cache-size', String(150 * 1024 * 1024));
 protocol.registerSchemesAsPrivileged([
   { scheme: 'nexus-art', privileges: { standard: true, secure: true, supportFetchAPI: false } },
 ]);
-if (process.platform === 'win32') app.setAppUserModelId('nexus.launcher');
+// Started from source, Nexus gets its own app id: Windows would otherwise remember
+// electron.exe's icon for the installed app's taskbar button (same id) too.
+const APP_USER_MODEL_ID = app.isPackaged ? 'nexus.launcher' : 'nexus.launcher.dev';
+if (process.platform === 'win32') app.setAppUserModelId(APP_USER_MODEL_ID);
 
 const uiUrl = pathToFileURL(path.join(__dirname, '../ui/index.html')).href;
 const icon = path.join(
@@ -140,7 +144,7 @@ const icon = path.join(
 if (process.platform === 'win32' && !app.isPackaged)
   app.on('browser-window-created', (_e, w) =>
     w.setAppDetails?.({
-      appId: 'nexus.launcher',
+      appId: APP_USER_MODEL_ID,
       appIconPath: icon,
       appIconIndex: 0,
       relaunchDisplayName: 'Nexus',
@@ -510,6 +514,10 @@ function createServices() {
   ctx.workshop = new WorkshopService(ctx);
   ctx.profile = new ProfileService(ctx);
   ctx.overlay = new Overlay(ctx);
+  ctx.popups = new Popups(ctx);
+  // A friend / chat notification: the small Nexus popup in the corner, or the
+  // Windows notification when «Системные уведомления» is on. True when shown.
+  ctx.popup = opts => (ctx.settings.nativeNotifications === true ? false : ctx.popups.show(opts));
   ctx.tray = new NexusTray(ctx, { icon });
   ctx.artwork = new ArtworkCache(ctx.storage.file('covers'), ctx.publicFetch);
   ctx.artwork.prune().catch(e => ctx.log.warn('art', e.message));

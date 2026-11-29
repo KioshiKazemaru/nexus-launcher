@@ -26,6 +26,11 @@ const POLL_OPEN_MS = 4000;
 const POLL_IDLE_MS = 20000;
 const TOKEN_MS = 5 * 60000;
 const BRIEF_MS = 60000; // a short chat sign-in (mid-game) is kept this long for the next message
+// Steam replaces a session that signs in with the same logon id (LogonSessionReplaced):
+// with steam-user's default 0, two Nexus processes of one account (an installed one and
+// one started from source, or two PCs) knocked each other's chat and friends offline
+// every minute. Each process gets its own id, as each Steam client has its own.
+const LOGON_ID = crypto.randomInt(1, 0x7fffffff);
 const QUEUE_MS = 15000; // how often a waiting message checks whether the game is over
 const EPIC_NO_SEND = mark(
   'Epic Games не даёт писать друзьям из сторонних программ: сервер чата Epic отклоняет личные сообщения. Написать можно в Epic Games Launcher или в игре.'
@@ -101,7 +106,7 @@ class SteamCm extends EventEmitter {
       const timer = setTimeout(() => reject(Error(t('чат Steam не ответил'))), 30000);
       client.once('loggedOn', () => (clearTimeout(timer), resolve()));
       client.once('error', e => (clearTimeout(timer), reject(Error(steamError(e)))));
-      client.logOn({ accountName, webLogonToken: token, steamID: steamId });
+      client.logOn({ accountName, webLogonToken: token, steamID: steamId, logonID: LOGON_ID });
     });
     const msg = from => m =>
       this.emit('message', {
@@ -593,6 +598,29 @@ class ChatService {
     this.emit({ type: 'message', conv: k.key, message: msg });
     return msg;
   }
+  // A picture from the chat window (pasted or dropped) into a Steam conversation.
+  async sendImage(key, image) {
+    const k = this.conv(key);
+    if (k.provider !== 'steam') throw Error(t(EPIC_NO_SEND));
+    const account = this.account('steam', k.accountId);
+    const s = this.ctx.accounts.session(account.key);
+    if (!s) throw Error(t('Нет сессии Steam — войдите в аккаунт Steam заново'));
+    const [cookie] = await s.cookies.get({ url: 'https://steamcommunity.com', name: 'sessionid' });
+    const { url } = await require('../steam-chat-upload.cjs').uploadChatImage({
+      sessionFetch: (u, o) => s.fetch(u, o),
+      sessionId: cookie?.value,
+      friendId: k.friendId,
+      image,
+      language: require('../../ui/i18n.js').lang?.() === 'en' ? 'english' : 'russian',
+    });
+    const msg = { from: 'me', text: url, at: Date.now() };
+    const seen = this.steamSeen.get(account.id);
+    if (seen) seen.set(k.friendId, Math.max(seen.get(k.friendId) || 0, msg.at));
+    this.store(k.key, c.addToHistory(this.history[k.key], msg));
+    this.emit({ type: 'message', conv: k.key, message: msg });
+    this.ctx.log.info('chat', `steam: picture sent (${image.type}, ${image.data.length} bytes)`);
+    return msg;
+  }
   async steamSend(account, friendId, text) {
     let at;
     try {
@@ -862,6 +890,13 @@ class ChatService {
   emitUnread() {
     this.emit({ type: 'unread', unread: this.unreadMap() });
   }
+  friendAvatar(provider, friendId) {
+    for (const group of this.ctx.friends?.cache?.[provider] || []) {
+      const f = group.friends.find(x => x.id === friendId);
+      if (f) return f.avatar || '';
+    }
+    return '';
+  }
   friendName(provider, friendId) {
     const data = this.ctx.friends?.cache;
     for (const group of data?.[provider] || []) {
@@ -873,6 +908,16 @@ class ChatService {
   notify(provider, friendId, key, text) {
     const name = this.friendName(provider, friendId);
     if (this.ctx.social?.chatFocused()) return;
+    if (
+      this.ctx.popup?.({
+        title: name,
+        body: text.slice(0, 160),
+        avatar: this.friendAvatar(provider, friendId),
+        kind: 'message',
+        onClick: () => this.ctx.social?.openChat(key),
+      })
+    )
+      return;
     this.ctx.toast?.(`${name}: ${text.slice(0, 120)}`);
     if (!Notification.isSupported?.()) return;
     const n = new Notification({ title: name, body: text.slice(0, 200), icon, silent: false });

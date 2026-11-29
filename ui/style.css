@@ -8188,3 +8188,189 @@ body[data-page='community'] #content {
   margin-left: 16px;
   opacity: 0.7;
 }
+/* ---- settings fields: readable labels and full-size selects (beta feedback) ---- */
+.settings-card:not(.activity-settings) .field {
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  color: #9fb2c8;
+}
+.settings-card:not(.activity-settings) .field select {
+  display: block;
+  width: 100%;
+  max-width: 360px;
+  margin-top: 6px;
+  padding: 8px 10px;
+  font-size: 14px;
+  letter-spacing: 0;
+  color: var(--st-text);
+  background-color: #1a1f27;
+  border: 1px solid #3a4b61;
+  border-radius: 3px;
+  cursor: pointer;
+}
+.settings-card:not(.activity-settings) .field select:hover {
+  border-color: #66c0f4;
+}
+/* ---- «↑ Наверх» ---- */
+.to-top {
+  position: fixed;
+  right: 26px;
+  bottom: 62px;
+  z-index: 40;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  font-size: 20px;
+  line-height: 1;
+  color: #fff;
+  background: #3d6c8d;
+  box-shadow: 0 4px 14px #000a;
+  opacity: 0.85;
+}
+.to-top:hover {
+  opacity: 1;
+  background: #4f8bb5;
+}
+.to-top[hidden] {
+  display: none;
+}
+/* «Актуальное» and the other store lists: the preview never makes the section
+   taller than the list. Its row height comes from the list alone; the preview
+   fills it and shows up to three screenshots (beta feedback). */
+.store-list-body {
+  align-items: stretch;
+}
+.store-list-body > .store-list-preview {
+  position: relative;
+  top: auto;
+  align-self: stretch;
+  height: 0;
+  min-height: 100%;
+  overflow: hidden;
+}
+.store-list-preview .preview-images > img:nth-child(n + 4) {
+  display: none;
+}
+/* ---- store shelves: pages with ‹ › and dots, no scrollbar (see enhanceRails) ---- */
+.rail-wrap {
+  position: relative;
+  margin-bottom: 25px;
+}
+.rail-wrap > .rail-track {
+  overflow-x: auto;
+  overflow-y: hidden;
+  scrollbar-width: none;
+  scroll-snap-type: x mandatory;
+  margin-bottom: 0;
+  padding-bottom: 0;
+}
+.rail-wrap > .rail-track::-webkit-scrollbar {
+  display: none;
+}
+.rail-wrap > .rail-track > * {
+  scroll-snap-align: start;
+}
+.rail-wrap > .rail-dots {
+  margin: 12px 0 0;
+}
+.rail-wrap.single > .rail-dots,
+.rail-wrap.single > .rail-arrow {
+  display: none;
+}
+.rail-arrow {
+  position: absolute;
+  top: 0;
+  bottom: 22px;
+  margin-block: auto;
+  z-index: 2;
+  width: 38px;
+  height: 90px;
+  padding: 0;
+  font-size: 34px;
+  line-height: 1;
+  color: #e8f0f7;
+  background: linear-gradient(90deg, #0e1722e6, #0e172299);
+  opacity: 0;
+  transition: opacity 0.16s;
+}
+.rail-arrow.left {
+  left: 0;
+  border-radius: 0 4px 4px 0;
+}
+.rail-arrow.right {
+  right: 0;
+  border-radius: 4px 0 0 4px;
+  background: linear-gradient(270deg, #0e1722e6, #0e172299);
+}
+.rail-wrap:hover > .rail-arrow:not(:disabled) {
+  opacity: 1;
+}
+.rail-wrap > .rail-arrow:disabled {
+  opacity: 0;
+  pointer-events: none;
+}
+/* ---- «Добавить игру» and the found «Другие игры» ---- */
+.add-game-choices {
+  display: grid;
+  gap: 8px;
+  margin: 12px 0 4px;
+}
+.add-game-choices button {
+  display: grid;
+  gap: 3px;
+  padding: 12px 14px;
+  text-align: left;
+  background: #2a3f5a;
+  border-radius: 3px;
+}
+.add-game-choices button small {
+  color: #9fb2c8;
+  font-size: 12px;
+}
+.other-games-dialog {
+  width: min(640px, 92vw);
+}
+.other-games-list {
+  max-height: 50vh;
+  overflow: auto;
+  margin: 10px 0;
+  border: 1px solid #ffffff14;
+}
+.other-game {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 8px 10px;
+  border-bottom: 1px solid #ffffff0d;
+  cursor: pointer;
+}
+.other-game:hover {
+  background: #ffffff08;
+}
+.other-game span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.other-game small {
+  color: #8aa1bd;
+  font-size: 11px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.rail-dots {
+  display: flex;
+  justify-content: center;
+  gap: 5px;
+}
+.rail-dots button {
+  border-radius: 4px;
+  background: #ffffff35;
+  padding: 0;
+  width: 15px;
+  height: 9px;
+}
+.rail-dots button.active {
+  background: #e8f0f7;
+}

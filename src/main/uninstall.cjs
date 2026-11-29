@@ -145,6 +145,9 @@ class Uninstaller {
     if (this.ctx.epicInstall?.jobs.has(gameId))
       throw Error(t('Сначала остановите загрузку игры на странице «Загрузки»'));
     if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
+    // Steam is open: it removes the game itself (its own confirmation), so Steam is
+    // never restarted — a restart can bring up Steam's «Кто играет?» account picker.
+    if (provider === 'steam' && (await this.steamOpen())) return { how: 'client' };
     const plan = this.plan(game, offer);
     const risk = folderRisk(plan.dir, [...this.otherFolders(gameId), ...plan.roots]);
     if (risk) throw Error(t('Nexus не удалит {0}: {1}', [plan.dir, risk]));
@@ -336,6 +339,13 @@ class Uninstaller {
         .unref();
     } catch (e) {
       this.ctx.log.warn('uninstall', 'Epic launcher: ' + e.message);
+    }
+  }
+  async steamOpen() {
+    try {
+      return process.platform === 'win32' && !!(await this.ctx.actions?.processRunning?.('steam.exe'));
+    } catch {
+      return false;
     }
   }
   // Steam reads its library on start: restarted hidden, unless a Steam game runs.

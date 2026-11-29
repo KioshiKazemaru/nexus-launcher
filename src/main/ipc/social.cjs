@@ -14,6 +14,7 @@ const PRESENCE_SETTINGS = [
   'notifyFriendOnline',
   'notifyFriendGame',
   'notifyAchievements',
+  'nativeNotifications',
   'closeToTray',
   'startHidden',
   'overlay',
@@ -48,6 +49,21 @@ function registerSocialIpc(register, ctx) {
     p => {
       if (typeof p?.text !== 'string' || p.text.length > 4000) throw Error(t('Слишком длинное сообщение'));
       return ctx.chat.send(String(p.conv || ''), p.text);
+    },
+    socialOnly
+  );
+  register(
+    'chatSendImage',
+    p => {
+      const data = p?.data;
+      if (!(data instanceof Uint8Array)) throw Error(t('Пустая картинка'));
+      return ctx.chat.sendImage(String(p.conv || ''), {
+        name: String(p.name || '').slice(0, 200),
+        type: String(p.type || ''),
+        data,
+        width: Number(p.width) || 0,
+        height: Number(p.height) || 0,
+      });
     },
     socialOnly
   );
