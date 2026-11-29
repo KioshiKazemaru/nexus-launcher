@@ -1762,6 +1762,7 @@ body[data-page='store'] aside,
 body[data-page='game'] aside,
 body[data-page='wishlist'] aside,
 body[data-page='accounts'] aside,
+body[data-page='settings'] aside,
 body[data-page='tracking'] aside,
 body[data-page='review'] aside,
 body[data-page='community'] aside {
@@ -3858,10 +3859,18 @@ del {
 body[data-page='library'],
 body[data-page='favorites'],
 body[data-page='recent'],
-body[data-page='accounts'] {
+body[data-page='accounts'],
+body[data-page='settings'] {
   background: var(--st-lib);
 }
-body:is([data-page='library'], [data-page='favorites'], [data-page='recent'], [data-page='accounts']) #main {
+body:is(
+    [data-page='library'],
+    [data-page='favorites'],
+    [data-page='recent'],
+    [data-page='accounts'],
+    [data-page='settings']
+  )
+  #main {
   background: linear-gradient(180deg, #282c34, var(--st-lib) 470px);
   scrollbar-color: #4c535f transparent;
 }
@@ -7504,7 +7513,8 @@ body[data-page='friend'] .layout > aside {
 
 /* ---- «Итоги Nexus» ------------------------------------------------------ */
 body[data-page='review'] #main {
-  background: radial-gradient(ellipse 80% 520px at 30% 0, #2b4f74, transparent 100%),
+  background:
+    radial-gradient(ellipse 80% 520px at 30% 0, #2b4f74, transparent 100%),
     radial-gradient(ellipse 60% 420px at 90% 10%, #3b2a5a99, transparent 100%), #0e1722;
 }
 .review {
@@ -8044,4 +8054,137 @@ body[data-page='community'] #content {
 .activity-settings .field select {
   font-size: 13px;
   padding: 4px 8px;
+}
+
+/* ---- «Настройки»: sections on the left, search, cards on the right ---------- */
+.settings-layout {
+  display: grid;
+  grid-template-columns: 240px minmax(0, 1fr);
+  gap: 28px;
+  align-items: start;
+}
+.settings-nav {
+  position: sticky;
+  top: 12px;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+.settings-nav input {
+  margin-bottom: 10px;
+  padding: 8px 10px;
+  border: 1px solid #2b394c;
+  border-radius: 3px;
+  color: var(--st-text);
+  background: #101822;
+  font: inherit;
+}
+.settings-nav-item {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 3px;
+  color: var(--st-muted);
+  background: transparent;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+}
+.settings-nav-item:hover {
+  color: var(--st-bright);
+  background: #ffffff0d;
+}
+.settings-nav-item.active {
+  color: var(--st-bright);
+  background: #3d4450;
+}
+.settings-nav-accounts {
+  margin-top: 12px;
+  color: var(--st-link);
+}
+.settings-section > h2 {
+  margin: 0 0 -6px;
+  color: var(--st-bright);
+  font-size: 18px;
+  font-weight: 500;
+}
+.settings-section + .settings-section {
+  margin-top: 28px;
+}
+.settings-nothing {
+  color: var(--st-muted);
+}
+.settings-link {
+  margin-top: 20px;
+}
+
+/* ---- dialogs in the window's style (confirmDialog, showHotkeys) -------------- */
+.nx-dialog {
+  min-width: 360px;
+  max-width: 520px;
+  padding: 22px 24px;
+  border: 1px solid #2b394c;
+  border-radius: 6px;
+  color: var(--st-text);
+  background: #18222f;
+  box-shadow: 0 20px 60px #000b;
+}
+.nx-dialog::backdrop {
+  background: #000a;
+}
+.nx-dialog h2 {
+  margin: 0 0 10px;
+  color: var(--st-bright);
+  font-size: 18px;
+  font-weight: 500;
+}
+.nx-dialog p {
+  margin: 0 0 18px;
+  color: #8b9eb6;
+}
+.nx-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 16px;
+}
+.nx-dialog button.danger {
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 3px;
+  color: #fff;
+  background: #c23b3b;
+  cursor: pointer;
+}
+.hotkeys {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.hotkeys td {
+  padding: 6px 0;
+  border-bottom: 1px solid #ffffff0c;
+  vertical-align: top;
+}
+.hotkeys td:first-child {
+  width: 46%;
+  white-space: nowrap;
+  color: var(--st-muted);
+}
+.hotkeys kbd,
+.nav-menu kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border: 1px solid #ffffff26;
+  border-bottom-width: 2px;
+  border-radius: 3px;
+  color: var(--st-text);
+  background: #ffffff0d;
+  font:
+    11px/1.4 Consolas,
+    monospace;
+}
+.nav-menu kbd {
+  float: right;
+  margin-left: 16px;
+  opacity: 0.7;
 }

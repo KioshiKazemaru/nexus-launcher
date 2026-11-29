@@ -1,4 +1,5 @@
 'use strict';
+const { t, mark } = require('../ui/i18n.js');
 // Installing Epic games without the Epic launcher, the way Legendary does it:
 //   1. the launcher API gives the manifest URLs of the current build (assets v2);
 //   2. the manifest lists the files and the 1 MiB chunks they are made of;
@@ -19,7 +20,7 @@ function assetsUrl({ namespace, itemId, appId }, platform = 'Windows', label = '
     [itemId, 'item'],
     [appId, 'app'],
   ])
-    if (!SAFE_ID.test(String(v || ''))) throw Error(`Некорректный идентификатор Epic: ${what}`);
+    if (!SAFE_ID.test(String(v || ''))) throw Error(t('Некорректный идентификатор Epic: {0}', [what]));
   return `${LAUNCHER_HOST}/launcher/api/public/assets/v2/platform/${platform}/namespace/${namespace}/catalogItem/${itemId}/app/${appId}/label/${label}`;
 }
 
@@ -28,7 +29,7 @@ const CDN_HOST = /(^|\.)(epicgames\.com|epicgamescdn\.com|akamaized\.net|fastly-
 function parseAssets(json) {
   const el = json?.elements?.[0];
   if (!el || !Array.isArray(el.manifests) || !el.manifests.length)
-    throw Error('Epic не выдал файлы этой игры');
+    throw Error(t('Epic не выдал файлы этой игры'));
   const manifests = el.manifests
     .map(m => {
       let u;
@@ -42,7 +43,7 @@ function parseAssets(json) {
       return { url: u.href, base: m.uri.slice(0, m.uri.lastIndexOf('/')) };
     })
     .filter(Boolean);
-  if (!manifests.length) throw Error('Epic выдал неизвестные адреса загрузки');
+  if (!manifests.length) throw Error(t('Epic выдал неизвестные адреса загрузки'));
   return {
     appName: String(el.appName || ''),
     buildVersion: String(el.buildVersion || ''),
@@ -55,7 +56,7 @@ function parseAssets(json) {
 // Numbers are "blobs": every byte as three decimal digits, little-endian.
 function blobBytes(s) {
   const str = String(s || '');
-  if (!/^(\d{3})*$/.test(str)) throw Error('Повреждённый манифест Epic');
+  if (!/^(\d{3})*$/.test(str)) throw Error(t('Повреждённый манифест Epic'));
   const out = Buffer.alloc(str.length / 3);
   for (let i = 0; i < out.length; i++) out[i] = Number(str.slice(i * 3, i * 3 + 3)) & 0xff;
   return out;
@@ -68,7 +69,7 @@ function blobNum(s) {
 }
 function jsonGuid(s) {
   const hex = String(s || '');
-  if (!/^[0-9a-f]{32}$/i.test(hex)) throw Error('Повреждённый манифест Epic: GUID');
+  if (!/^[0-9a-f]{32}$/i.test(hex)) throw Error(t('Повреждённый манифест Epic: GUID'));
   return [0, 8, 16, 24].map(i => parseInt(hex.slice(i, i + 8), 16) >>> 0);
 }
 function parseJsonManifest(json) {
@@ -130,7 +131,7 @@ function parseManifest(buf) {
     try {
       json = JSON.parse(buf.toString('utf8'));
     } catch {
-      throw Error('Повреждённый манифест Epic');
+      throw Error(t('Повреждённый манифест Epic'));
     }
     return parseJsonManifest(json);
   }
@@ -147,11 +148,11 @@ const guidKey = g =>
 function safeTarget(root, filename) {
   const rel = String(filename || '').replace(/\\/g, '/');
   if (!rel || rel.startsWith('/') || /^[a-z]:/i.test(rel) || rel.split('/').some(p => p === '..' || p === ''))
-    throw Error(`Небезопасный путь в манифесте Epic: ${filename}`);
+    throw Error(t('Небезопасный путь в манифесте Epic: {0}', [filename]));
   const full = path.resolve(root, rel);
   const r = path.resolve(root);
   if (!full.toLowerCase().startsWith(r.toLowerCase() + path.sep))
-    throw Error(`Небезопасный путь: ${filename}`);
+    throw Error(t('Небезопасный путь: {0}', [filename]));
   return full;
 }
 
@@ -170,7 +171,7 @@ function plan(manifest, filenames = null) {
     for (const p of f.parts) {
       const key = guidKey(p.guid);
       const chunk = byGuid.get(key);
-      if (!chunk) throw Error(`В манифесте Epic нет части ${key}`);
+      if (!chunk) throw Error(t('В манифесте Epic нет части {0}', [key]));
       if (!jobs.has(key)) jobs.set(key, { key, chunk, targets: [] });
       jobs.get(key).targets.push({ file: f.filename, fileOffset, chunkOffset: p.offset, size: p.size });
       fileOffset += p.size;
@@ -188,30 +189,30 @@ function plan(manifest, filenames = null) {
 // Optional parts of a game: files with install tags. Files without tags are
 // always installed; a tagged file is installed when one of its tags is chosen.
 const TAG_NAMES = {
-  de: 'Немецкий язык',
-  fr: 'Французский язык',
-  es: 'Испанский язык',
-  'es-mx': 'Испанский (Латинская Америка)',
-  it: 'Итальянский язык',
-  ja: 'Японский язык',
-  ko: 'Корейский язык',
-  pl: 'Польский язык',
-  pt: 'Португальский язык',
-  'pt-br': 'Португальский (Бразилия)',
-  ru: 'Русский язык',
-  en: 'Английский язык',
-  tr: 'Турецкий язык',
-  ar: 'Арабский язык',
-  zh: 'Китайский язык',
-  'zh-hans': 'Китайский (упрощённый)',
-  'zh-hant': 'Китайский (традиционный)',
+  de: mark('Немецкий язык'),
+  fr: mark('Французский язык'),
+  es: mark('Испанский язык'),
+  'es-mx': mark('Испанский (Латинская Америка)'),
+  it: mark('Итальянский язык'),
+  ja: mark('Японский язык'),
+  ko: mark('Корейский язык'),
+  pl: mark('Польский язык'),
+  pt: mark('Португальский язык'),
+  'pt-br': mark('Португальский (Бразилия)'),
+  ru: mark('Русский язык'),
+  en: mark('Английский язык'),
+  tr: mark('Турецкий язык'),
+  ar: mark('Арабский язык'),
+  zh: mark('Китайский язык'),
+  'zh-hans': mark('Китайский (упрощённый)'),
+  'zh-hant': mark('Китайский (традиционный)'),
 };
 function tagLabel(tag) {
-  const t = String(tag).toLowerCase();
-  if (TAG_NAMES[t]) return TAG_NAMES[t];
-  const lang = /(?:^|[_-])(?:lang(?:uage)?|vo|audio|voice)[_-]?([a-z]{2}(?:-[a-z]{2,4})?)$/i.exec(t);
-  if (lang && TAG_NAMES[lang[1]]) return TAG_NAMES[lang[1]] + ' (озвучка)';
-  if (/hd|highres|4k|texture/i.test(t)) return `Текстуры высокого разрешения (${tag})`;
+  const ts = String(tag).toLowerCase();
+  if (TAG_NAMES[ts]) return t(TAG_NAMES[ts]);
+  const lang = /(?:^|[_-])(?:lang(?:uage)?|vo|audio|voice)[_-]?([a-z]{2}(?:-[a-z]{2,4})?)$/i.exec(ts);
+  if (lang && TAG_NAMES[lang[1]]) return t(TAG_NAMES[lang[1]]) + ' ' + t('(озвучка)');
+  if (/hd|highres|4k|texture/i.test(ts)) return t('Текстуры высокого разрешения ({0})', [tag]);
   return tag;
 }
 function components(manifest) {

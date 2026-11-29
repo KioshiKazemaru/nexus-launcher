@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Epic Games services a game needs when it is started without the Epic
 // launcher: a one-time login code for the game, the ownership token of
 // protected games, the catalogue metadata (cloud save folder, extra command
@@ -13,7 +14,7 @@ const DATASTORAGE_HOST = 'https://datastorage-public-service-liveegs.live.use1a.
 
 const SAFE_ID = /^[A-Za-z0-9._-]{1,200}$/;
 function check(value, what) {
-  if (!SAFE_ID.test(String(value || ''))) throw Error(`Некорректный идентификатор Epic: ${what}`);
+  if (!SAFE_ID.test(String(value || ''))) throw Error(t('Некорректный идентификатор Epic: {0}', [what]));
   return String(value);
 }
 async function call(fetcher, url, token, options = {}) {
@@ -37,13 +38,13 @@ async function call(fetcher, url, token, options = {}) {
 async function gameLoginCode(fetcher, token) {
   const j = await (await call(fetcher, `${OAUTH_HOST}/account/api/oauth/exchange`, token)).json();
   if (typeof j?.code !== 'string' || !/^[A-Za-z0-9]{16,128}$/.test(j.code))
-    throw Error('Epic не выдал код входа для игры');
+    throw Error(t('Epic не выдал код входа для игры'));
   return j.code;
 }
 
 // Binary token for games protected by Epic's ownership check (-epicovt).
 async function ownershipToken(fetcher, token, accountId, namespace, itemId) {
-  if (!ACCOUNT_ID.test(accountId || '')) throw Error('Некорректный аккаунт Epic');
+  if (!ACCOUNT_ID.test(accountId || '')) throw Error(t('Некорректный аккаунт Epic'));
   const r = await call(
     fetcher,
     `${ECOMMERCE_HOST}/ecommerceintegration/api/public/platforms/EPIC/identities/${accountId}/ownershipToken`,
@@ -57,7 +58,7 @@ async function ownershipToken(fetcher, token, accountId, namespace, itemId) {
     }
   );
   const bytes = Buffer.from(await r.arrayBuffer());
-  if (!bytes.length || bytes.length > 64 * 1024) throw Error('Epic выдал некорректный токен владения');
+  if (!bytes.length || bytes.length > 64 * 1024) throw Error(t('Epic выдал некорректный токен владения'));
   return bytes;
 }
 
@@ -100,7 +101,7 @@ function launchInfo(item) {
 
 // All cloud files of the game: { "<path>": { readLink, lastModified, ... } }.
 async function cloudFiles(fetcher, token, accountId, appName) {
-  if (!ACCOUNT_ID.test(accountId || '')) throw Error('Некорректный аккаунт Epic');
+  if (!ACCOUNT_ID.test(accountId || '')) throw Error(t('Некорректный аккаунт Epic'));
   const r = await call(
     fetcher,
     `${DATASTORAGE_HOST}/api/v1/access/egstore/savesync/${accountId}/${encodeURIComponent(check(appName, 'app'))}/`,
@@ -111,7 +112,7 @@ async function cloudFiles(fetcher, token, accountId, appName) {
 }
 // Creates upload links for new cloud files: { "<path>": { writeLink } }.
 async function cloudUploadLinks(fetcher, token, accountId, appName, paths) {
-  if (!ACCOUNT_ID.test(accountId || '')) throw Error('Некорректный аккаунт Epic');
+  if (!ACCOUNT_ID.test(accountId || '')) throw Error(t('Некорректный аккаунт Epic'));
   const r = await call(
     fetcher,
     `${DATASTORAGE_HOST}/api/v1/access/egstore/savesync/${accountId}/${encodeURIComponent(check(appName, 'app'))}/`,
@@ -123,14 +124,14 @@ async function cloudUploadLinks(fetcher, token, accountId, appName, paths) {
     }
   );
   const files = (await r.json())?.files;
-  if (!files || typeof files !== 'object') throw Error('Epic не выдал ссылки для загрузки сохранений');
+  if (!files || typeof files !== 'object') throw Error(t('Epic не выдал ссылки для загрузки сохранений'));
   return files;
 }
 // Read/write links are pre-signed storage URLs: only HTTPS is accepted.
 function storageLink(link) {
   const u = new URL(String(link || ''));
   if (u.protocol !== 'https:' || u.username || u.password)
-    throw Error('Epic вернул небезопасную ссылку хранилища');
+    throw Error(t('Epic вернул небезопасную ссылку хранилища'));
   return u.href;
 }
 async function downloadLink(fetcher, link, maxBytes = 64 * 1024 * 1024) {
@@ -139,9 +140,9 @@ async function downloadLink(fetcher, link, maxBytes = 64 * 1024 * 1024) {
     cache: 'no-store',
     signal: AbortSignal.timeout(60000),
   });
-  if (!r.ok) throw Error(`Хранилище Epic: HTTP ${r.status}`);
+  if (!r.ok) throw Error(t('Хранилище Epic: HTTP {0}', [r.status]));
   const bytes = Buffer.from(await r.arrayBuffer());
-  if (bytes.length > maxBytes) throw Error('Файл облачного сохранения слишком большой');
+  if (bytes.length > maxBytes) throw Error(t('Файл облачного сохранения слишком большой'));
   return bytes;
 }
 async function uploadLink(fetcher, link, bytes) {
@@ -151,7 +152,7 @@ async function uploadLink(fetcher, link, bytes) {
     body: bytes,
     signal: AbortSignal.timeout(120000),
   });
-  if (!r.ok) throw Error(`Загрузка сохранения в Epic: HTTP ${r.status}`);
+  if (!r.ok) throw Error(t('Загрузка сохранения в Epic: HTTP {0}', [r.status]));
 }
 
 // Newest save manifest among the cloud files: { name, path } or null.

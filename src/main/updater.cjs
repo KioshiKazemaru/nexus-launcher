@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Automatic updates through electron-updater (GitHub Releases). Only active in a
 // packaged, installed build. electron-updater verifies the downloaded installer
 // against the release's SHA-512.
@@ -97,8 +98,8 @@ class Updater {
         {
           kind: 'update',
           key: 'update:' + v,
-          title: `Вышла новая версия Nexus ${v}`,
-          body: 'Скачайте и установите её в окне обновления или в «Аккаунтах»',
+          title: t('Вышла новая версия Nexus {0}', [v]),
+          body: t('Скачайте и установите её в окне обновления или в «Настройках» → «Обновления»'),
         },
       ]);
   }
@@ -197,14 +198,14 @@ class Updater {
       }
       if (hash.digest('base64') !== file.sha512) {
         fs.rmSync(target, { force: true });
-        throw Error('файл не совпадает с релизом');
+        throw Error(t('файл не совпадает с релизом'));
       }
       this.set({ progress: 100 });
       await this.start(target);
     } catch (e) {
       this.ctx.log?.warn('update', e.message);
-      this.set({ progress: null, error: 'Не удалось скачать установщик: ' + e.message });
-      throw Error('Не удалось скачать установщик: ' + e.message);
+      this.set({ progress: null, error: t('Не удалось скачать установщик:') + ' ' + e.message });
+      throw Error(t('Не удалось скачать установщик:') + ' ' + e.message);
     }
   }
   async start(file) {
@@ -223,7 +224,7 @@ class Updater {
   }
   async install() {
     const u = this.load();
-    if (!u || this.state.status !== 'ready') throw Error('Обновление ещё не загружено');
+    if (!u || this.state.status !== 'ready') throw Error(t('Обновление ещё не загружено'));
     // Save sign-in sessions first: quitting for the update skips the usual exit steps.
     await this.ctx.accounts?.captureSessions().catch(e => this.ctx.log?.warn('vault', e.message));
     this.ctx.prepareQuit();

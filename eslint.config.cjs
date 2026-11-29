@@ -39,6 +39,10 @@ const browser = {
   URL: 'readonly',
   AbortSignal: 'readonly',
   structuredClone: 'readonly',
+  // ui/i18n.js, loaded before the other scripts of every page.
+  I18N: 'readonly',
+  t: 'readonly',
+  plural: 'readonly',
 };
 // The window's scripts (ui/app-*.js, ui/bigpicture.js) are classic scripts that
 // share one global scope: every part sees the top-level names of the others.
@@ -88,6 +92,16 @@ module.exports = [
       'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],
       'no-empty': ['error', { allowEmptyCatch: true }],
     },
+  },
+  {
+    // Shared by the windows (classic scripts) and the main process (require).
+    files: ['ui/i18n.js', 'ui/locales/*.js'],
+    languageOptions: {
+      ecmaVersion: 2024,
+      sourceType: 'script',
+      globals: { ...node, globalThis: 'readonly', NodeFilter: 'readonly' },
+    },
+    rules: { 'no-unused-vars': 'error' },
   },
   {
     files: ['ui/friends.js', 'ui/chat.js', 'ui/social-common.js', 'ui/overlay.js', 'ui/hud.js'],

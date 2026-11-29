@@ -1,3 +1,4 @@
+const { t } = require('../ui/i18n.js');
 const path = require('node:path');
 const fsp = require('node:fs/promises');
 const { catalog } = require('./catalog.cjs');
@@ -282,7 +283,7 @@ async function scanSteam(roots) {
           if (p) libraries.add(p);
         }
     } catch (e) {
-      if (e.code !== 'ENOENT') errors.push('Не удалось прочитать список библиотек Steam.');
+      if (e.code !== 'ENOENT') errors.push(t('Не удалось прочитать список библиотек Steam.'));
     }
   }
   const seen = new Set();
@@ -318,7 +319,7 @@ async function scanSteam(roots) {
           });
         }
       } catch {
-        errors.push(`Повреждён манифест ${file}`);
+        errors.push(t('Повреждён манифест {0}', [file]));
       }
     }
   }
@@ -368,7 +369,7 @@ async function scanEpic(manifestDir, installedDat) {
         });
       }
     } catch {
-      errors.push(`Повреждён манифест Epic ${file}`);
+      errors.push(t('Повреждён манифест Epic {0}', [file]));
     }
   }
   if (installedDat) {
@@ -391,7 +392,7 @@ async function scanEpic(manifestDir, installedDat) {
         });
       }
     } catch (e) {
-      if (e.code !== 'ENOENT') errors.push('Не удалось прочитать LauncherInstalled.dat');
+      if (e.code !== 'ENOENT') errors.push(t('Не удалось прочитать LauncherInstalled.dat'));
     }
   }
   return { offers, errors };

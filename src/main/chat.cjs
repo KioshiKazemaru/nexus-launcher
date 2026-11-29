@@ -1,4 +1,5 @@
 'use strict';
+const { t, mark } = require('../../ui/i18n.js');
 // Chat with friends right in Nexus (see ../chat.cjs for the protocols).
 //   Steam: history through the Web API; sending and live messages through
 //          Steam's chat servers (CM), signed in like the web chat of
@@ -26,18 +27,19 @@ const POLL_IDLE_MS = 20000;
 const TOKEN_MS = 5 * 60000;
 const BRIEF_MS = 60000; // a short chat sign-in (mid-game) is kept this long for the next message
 const QUEUE_MS = 15000; // how often a waiting message checks whether the game is over
-const EPIC_NO_SEND =
-  'Epic Games не даёт писать друзьям из сторонних программ: сервер чата Epic отклоняет личные сообщения. Написать можно в Epic Games Launcher или в игре.';
+const EPIC_NO_SEND = mark(
+  'Epic Games не даёт писать друзьям из сторонних программ: сервер чата Epic отклоняет личные сообщения. Написать можно в Epic Games Launcher или в игре.'
+);
 
 // Why Steam refused (steam-user errors carry an EResult).
 function steamError(e) {
   const r = Number(e?.eresult);
-  if (r === 15) return 'Steam не разрешил отправку: вы не друзья или игрок ограничил сообщения';
-  if (r === 84) return 'Steam: слишком много сообщений, подождите немного';
+  if (r === 15) return t('Steam не разрешил отправку: вы не друзья или игрок ограничил сообщения');
+  if (r === 84) return t('Steam: слишком много сообщений, подождите немного');
   if (r === 5 || r === 8 || r === 21)
-    return 'Steam не принял вход в чат — войдите в Steam заново в «Аккаунтах» главного окна';
-  if (r === 17) return 'Аккаунт Steam ограничен: отправка сообщений недоступна';
-  return `Steam: ${e?.message || 'ошибка'}${r ? ' (' + r + ')' : ''}`;
+    return t('Steam не принял вход в чат — войдите в Steam заново в «Аккаунтах» главного окна');
+  if (r === 17) return t('Аккаунт Steam ограничен: отправка сообщений недоступна');
+  return `Steam: ${e?.message || t('ошибка')}${r ? ' (' + r + ')' : ''}`;
 }
 
 // Signing in to Steam's chat servers while the Steam client runs makes Steam
@@ -48,8 +50,9 @@ function steamError(e) {
 // friends' statuses come from the Web API, history and new messages too.
 // (Only mid-game, without the client's port, a short sign-in sends a message:
 // then the client's status was seen to stay as it was — see sendBriefly.)
-const STEAM_CLIENT_OPEN =
-  'Клиент Steam запущен — переписка Steam идёт в нём (вход Nexus в чат Steam сбросил бы ваш статус в клиенте)';
+const STEAM_CLIENT_OPEN = mark(
+  'Клиент Steam запущен — переписка Steam идёт в нём (вход Nexus в чат Steam сбросил бы ваш статус в клиенте)'
+);
 
 // Steam's chat servers, signed in like steamcommunity.com/chat.
 class SteamCm extends EventEmitter {
@@ -84,7 +87,7 @@ class SteamCm extends EventEmitter {
         .then(() => this.steamClientOpen?.())
         .catch(() => false)
     )
-      throw Object.assign(Error(STEAM_CLIENT_OPEN), { code: 'STEAM_CLIENT_OPEN' });
+      throw Object.assign(Error(t(STEAM_CLIENT_OPEN)), { code: 'STEAM_CLIENT_OPEN' });
     this.setState('connecting');
     const { accountName, token, steamId } = await this.webLogon();
     const SteamUser = this.SteamUserImpl || require('steam-user');
@@ -95,7 +98,7 @@ class SteamCm extends EventEmitter {
       enablePicsCache: false,
     });
     await new Promise((resolve, reject) => {
-      const timer = setTimeout(() => reject(Error('чат Steam не ответил')), 30000);
+      const timer = setTimeout(() => reject(Error(t('чат Steam не ответил'))), 30000);
       client.once('loggedOn', () => (clearTimeout(timer), resolve()));
       client.once('error', e => (clearTimeout(timer), reject(Error(steamError(e)))));
       client.logOn({ accountName, webLogonToken: token, steamID: steamId });
@@ -226,12 +229,12 @@ class EpicXmpp extends EventEmitter {
         send(c.xmpp.open());
       } else if (s.name === 'failure') {
         this.stopped = true; // a bad token does not get better by retrying
-        this.setState('error', 'Epic отклонил вход в чат — войдите в аккаунт Epic заново');
+        this.setState('error', t('Epic отклонил вход в чат — войдите в аккаунт Epic заново'));
         ws.close();
       } else if (s.name === 'stream:features' && authed)
         send(c.xmpp.bind('bind1', `V2:launcher:WIN::${crypto.randomUUID().replace(/-/g, '').toUpperCase()}`));
       else if (s.name === 'iq' && s.id === 'bind1') {
-        if (s.type !== 'result') return this.failed(Error('привязка сессии чата не удалась'));
+        if (s.type !== 'result') return this.failed(Error(t('привязка сессии чата не удалась')));
         send(this.presenceStanza());
         this.retry = 0;
         this.setState('online');
@@ -271,7 +274,7 @@ class EpicXmpp extends EventEmitter {
   }
   send(friendId, text) {
     if (this.state !== 'online' || this.ws?.readyState !== 1)
-      throw Error('Чат Epic ещё подключается — попробуйте через несколько секунд');
+      throw Error(t('Чат Epic ещё подключается — попробуйте через несколько секунд'));
     const id = this.nextId();
     this.ws.send(c.xmpp.message(friendId, text, id));
     return id;
@@ -344,7 +347,7 @@ class ChatService {
   // ---- accounts ------------------------------------------------------------
   account(provider, accountId) {
     const a = this.ctx.accounts.connected(provider).find(x => String(x.id) === String(accountId));
-    if (!a) throw Error(`Аккаунт ${provider === 'steam' ? 'Steam' : 'Epic Games'} не подключён`);
+    if (!a) throw Error(t('Аккаунт {0} не подключён', [provider === 'steam' ? 'Steam' : 'Epic Games']));
     return a;
   }
   async steamToken(account, force = false) {
@@ -371,10 +374,10 @@ class ChatService {
     if (!r.ok || eresult !== 1)
       throw Error(
         eresult === 15 || r.status === 403
-          ? 'Steam не разрешил действие (нет доступа)'
+          ? t('Steam не разрешил действие (нет доступа)')
           : eresult === 84
-            ? 'Steam: слишком много сообщений, подождите немного'
-            : `Steam: ${r.ok ? 'ошибка ' + eresult : 'HTTP ' + r.status}`
+            ? t('Steam: слишком много сообщений, подождите немного')
+            : `Steam: ${r.ok ? t('ошибка') + ' ' + eresult : 'HTTP ' + r.status}`
       );
     return r.json().catch(() => ({}));
   }
@@ -401,7 +404,7 @@ class ChatService {
       j = await get().catch(() => null);
     }
     if (!j?.logged_in || !j.token || String(j.steamid) !== String(account.id))
-      throw Error('Steam не пустил в чат — войдите в Steam заново в «Аккаунтах» главного окна');
+      throw Error(t('Steam не пустил в чат — войдите в Steam заново в «Аккаунтах» главного окна'));
     return { accountName: j.account_name, token: j.token, steamId: String(j.steamid) };
   }
   steam(account) {
@@ -467,7 +470,7 @@ class ChatService {
           provider: 'epic',
           accountId: account.id,
           state: 'online',
-          error: 'Epic не доставил сообщение',
+          error: t('Epic не доставил сообщение'),
         })
       );
       this.epic.set(account.id, x);
@@ -483,7 +486,7 @@ class ChatService {
   // ---- history, sending, unread -------------------------------------------------
   conv(key) {
     const k = c.parseConvKey(key);
-    if (!k) throw Error('Некорректный собеседник');
+    if (!k) throw Error(t('Некорректный собеседник'));
     return { ...k, key: c.convKey(k.provider, k.accountId, k.friendId) };
   }
   store(key, msgs) {
@@ -542,11 +545,11 @@ class ChatService {
         });
         this.store(k.key, c.mergeHistory(this.history[k.key], c.parseSteamMessages(json, k.accountId)));
       } catch (e) {
-        warning = `История Steam не загрузилась: ${e.message}`;
+        warning = t('История Steam не загрузилась: {0}', [e.message]);
       }
     } else {
       this.connectEpic();
-      warning = EPIC_NO_SEND;
+      warning = t(EPIC_NO_SEND);
     }
     return {
       messages: this.history[k.key] || [],
@@ -558,7 +561,7 @@ class ChatService {
   async send(key, text) {
     const k = this.conv(key);
     const clean = c.cleanText(text);
-    if (!clean) throw Error('Пустое сообщение');
+    if (!clean) throw Error(t('Пустое сообщение'));
     let at = Date.now();
     if (k.provider === 'steam') {
       const account = this.account('steam', k.accountId);
@@ -584,7 +587,7 @@ class ChatService {
         this.scheduleQueue(QUEUE_MS);
         return msg;
       }
-    } else throw Error(EPIC_NO_SEND);
+    } else throw Error(t(EPIC_NO_SEND));
     const msg = { from: 'me', text: clean, at };
     this.store(k.key, c.addToHistory(this.history[k.key], msg));
     this.emit({ type: 'message', conv: k.key, message: msg });
@@ -686,7 +689,7 @@ class ChatService {
   }
   // A Steam screenshot (steamcommunity.com/sharedfiles/filedetails/?id=…) → its picture.
   async sharedImage(id) {
-    if (!/^\d{1,20}$/.test(id)) throw Error('Некорректный скриншот');
+    if (!/^\d{1,20}$/.test(id)) throw Error(t('Некорректный скриншот'));
     this.sharedImages ||= new Map();
     if (this.sharedImages.has(id)) return this.sharedImages.get(id);
     const r = await this.ctx.publicFetch(
@@ -749,7 +752,7 @@ class ChatService {
           }
         } else if ((e.code !== 'NO_PORT' && e.code !== 'NOT_READY') || i >= 60) {
           this.ctx.log.warn('chat', `steam client send: ${e.message}`);
-          throw e.eresult ? e : Error(`Не отправлено: ${e.message}`);
+          throw e.eresult ? e : Error(t('Не отправлено: {0}', [e.message]));
         }
         await wait(1500);
       }
@@ -789,16 +792,21 @@ class ChatService {
     if ((await this.ctx.actions.runningSteamApp?.().catch(() => '0')) !== '0')
       throw Object.assign(
         Error(
-          'Steam сейчас в игре, а перезапустить его во время игры нельзя: сообщение отправится после выхода из игры.'
+          t(
+            'Steam сейчас в игре, а перезапустить его во время игры нельзя: сообщение отправится после выхода из игры.'
+          )
         ),
         { code: 'STEAM_IN_GAME' }
       );
     // Flatpak / Snap: Nexus cannot restart that Steam itself.
     // (A short chat sign-in is used only mid-game, where it was checked to keep the status.)
     if (!exe)
-      throw Object.assign(Error('Перезапустите Steam один раз — после этого Nexus отправляет через него'), {
-        code: 'NO_RESTART',
-      });
+      throw Object.assign(
+        Error(t('Перезапустите Steam один раз — после этого Nexus отправляет через него')),
+        {
+          code: 'NO_RESTART',
+        }
+      );
     // Steam reads the switch at start: a quiet restart (tray only).
     await this.ctx.steamInstall.stopSteam(exe);
     this.ctx.steamInstall.startSteam(exe);
@@ -860,7 +868,7 @@ class ChatService {
       const f = group.friends.find(x => x.id === friendId);
       if (f) return f.name;
     }
-    return provider === 'steam' ? 'Друг в Steam' : 'Друг в Epic Games';
+    return provider === 'steam' ? t('Друг в Steam') : t('Друг в Epic Games');
   }
   notify(provider, friendId, key, text) {
     const name = this.friendName(provider, friendId);

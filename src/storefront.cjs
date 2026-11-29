@@ -1,3 +1,5 @@
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 const {
   responseJSON,
   browseEpic,
@@ -10,7 +12,7 @@ const {
 const { storeDetails } = require('./steam-library.cjs');
 function featuredOffers(data, section, country) {
   const items = data?.[section]?.items;
-  if (!Array.isArray(items)) throw Error('Steam не вернул подборку ' + section);
+  if (!Array.isArray(items)) throw Error(t('Steam не вернул подборку') + ' ' + section);
   return items
     .filter(x => /^\d+$/.test(String(x.id)) && x.name && x.windows_available !== false)
     .slice(0, 24)
@@ -18,7 +20,7 @@ function featuredOffers(data, section, country) {
       const currency = x.currency || regionCurrency[country],
         amount = Number.isFinite(x.final_price) ? x.final_price / 100 : null,
         original = Number.isFinite(x.original_price) ? x.original_price / 100 : null;
-      const format = n => new Intl.NumberFormat('ru-RU', { style: 'currency', currency }).format(n);
+      const format = n => new Intl.NumberFormat(i18n.locale(), { style: 'currency', currency }).format(n);
       const discount = Number.isFinite(x.discount_percent)
         ? Math.max(0, Math.min(100, x.discount_percent))
         : 0;
@@ -30,7 +32,7 @@ function featuredOffers(data, section, country) {
         country,
         currency,
         amount,
-        price: amount === 0 ? 'Бесплатно' : amount !== null ? format(amount) : null,
+        price: amount === 0 ? t('Бесплатно') : amount !== null ? format(amount) : null,
         originalPrice: discount && original !== null ? format(original) : null,
         discount,
         priceStatus: amount === null ? 'unavailable' : 'ready',
@@ -54,7 +56,7 @@ async function browseSteamSafe(fetcher, kind, country) {
   }
   if (!featuredSections[kind]) return { offers: [], total: 0 };
   const u = new URL('https://store.steampowered.com/api/featuredcategories/');
-  u.search = new URLSearchParams({ cc: country, l: 'russian' });
+  u.search = new URLSearchParams({ cc: country, l: i18n.steamLanguage() });
   const offers = featuredOffers(await responseJSON(fetcher, u.href), featuredSections[kind], country);
   return { offers, total: offers.length, fallback: 'featuredcategories' };
 }
@@ -96,7 +98,7 @@ async function withSteamDetails(fetcher, games, country) {
   });
 }
 async function fetchHome(fetchers, country) {
-  if (!Object.hasOwn(regionCurrency, country)) throw Error('Некорректный регион магазина');
+  if (!Object.hasOwn(regionCurrency, country)) throw Error(t('Некорректный регион магазина'));
   // Steam search's game category excludes news/software; DLCs use the separate shelf.
   const results = await Promise.allSettled([
     browseSteamSafe(fetchers.steam, 'top', country),
@@ -114,7 +116,7 @@ async function fetchHome(fetchers, country) {
   } else
     providers.steam = {
       ok: false,
-      error: `Steam: ${/HTTP \d+/.exec(results[0].reason?.message)?.[0] || 'витрина недоступна'}`,
+      error: `Steam: ${/HTTP \d+/.exec(results[0].reason?.message)?.[0] || t('витрина недоступна')}`,
     };
   if (results[1].status === 'fulfilled') specials = results[1].value.offers.map(o => ({ ...o, country }));
   if (results[2].status === 'fulfilled') {
@@ -123,7 +125,7 @@ async function fetchHome(fetchers, country) {
   } else
     providers.epic = {
       ok: false,
-      error: `Epic Games: ${/HTTP \d+/.exec(results[2].reason?.message)?.[0] || 'витрина недоступна'}`,
+      error: `Epic Games: ${/HTTP \d+/.exec(results[2].reason?.message)?.[0] || t('витрина недоступна')}`,
     };
   const ordered = [];
   for (let i = 0; i < Math.max(steam.length, epic.length); i++) {

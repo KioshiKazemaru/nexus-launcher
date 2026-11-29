@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // News and patch notes of games (Steam's public news feed, no key needed):
 // the game page shows the game's news, the library "Что нового" — news of
 // the games played recently.
@@ -63,7 +64,7 @@ const isPatch = item =>
 // GetNewsForApp → [{ id, title, url, date (ms), source, patch, text, image }].
 function parseNews(json, appId) {
   const items = json?.appnews?.newsitems;
-  if (!Array.isArray(items)) throw Error('Steam не отдал новости');
+  if (!Array.isArray(items)) throw Error(t('Steam не отдал новости'));
   return items
     .filter(x => x && typeof x.title === 'string' && Number(x.date) > 0)
     .map(x => {

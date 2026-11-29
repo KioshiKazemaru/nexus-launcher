@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // The Nexus browser: web links open in a Nexus window with tabs instead of the system
 // browser. The window's own page (ui/browser.html, browser-preload.cjs) is the tab strip,
 // address bar and downloads; each tab is a WebContentsView below it.
@@ -52,7 +53,7 @@ class NexusBrowser {
   // A web page in a new tab (the window opens when needed). Anything but http(s) is refused.
   open(url) {
     const href = webUrl(url);
-    if (!href || href === 'about:blank') throw Error('Ссылка недоступна');
+    if (!href || href === 'about:blank') throw Error(t('Ссылка недоступна'));
     this.window();
     this.addTab(href);
     this.focus();
@@ -78,7 +79,7 @@ class NexusBrowser {
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
       titleBarOverlay: { color: '#171a21', symbolColor: '#aeb6c0', height: 36 },
-      title: 'Браузер Nexus',
+      title: t('Браузер Nexus'),
       icon: this.icon,
       show: false,
       webPreferences: {
@@ -323,7 +324,7 @@ class NexusBrowser {
   }
   command({ cmd, id, value }) {
     const fn = this.commands()[cmd];
-    if (!fn) throw Error('Неизвестная команда');
+    if (!fn) throw Error(t('Неизвестная команда'));
     return fn({ id: Number(id), value });
   }
   // What the bar may ask; each works on the current tab unless it names one.
@@ -332,7 +333,7 @@ class NexusBrowser {
     const history = () => wc()?.navigationHistory;
     const download = id => {
       const d = this.downloads.find(x => x.id === id);
-      if (!d || d.state !== 'completed') throw Error('Файл ещё не загружен');
+      if (!d || d.state !== 'completed') throw Error(t('Файл ещё не загружен'));
       return d;
     };
     return {
@@ -368,7 +369,7 @@ class NexusBrowser {
   // The address bar: a page in this tab, or a new tab when the site needs another session.
   navigate(value) {
     const href = addressInput(value);
-    if (!href) throw Error('Адрес не распознан');
+    if (!href) throw Error(t('Адрес не распознан'));
     const tab = this.current();
     if (!tab) return !!this.addTab(href);
     const wc = tab.view.webContents;
@@ -385,19 +386,19 @@ class NexusBrowser {
     return {
       platform: process.platform,
       active: this.active,
-      tabs: this.tabs.map(t => {
-        const wc = t.view.webContents;
+      tabs: this.tabs.map(ts => {
+        const wc = ts.view.webContents;
         const url = wc.isDestroyed() ? '' : wc.getURL();
         return {
-          id: t.id,
-          title: t.title || (url === 'about:blank' ? 'Новая вкладка' : url),
+          id: ts.id,
+          title: ts.title || (url === 'about:blank' ? t('Новая вкладка') : url),
           url: url === 'about:blank' ? '' : url,
-          favicon: t.favicon,
+          favicon: ts.favicon,
           loading: !wc.isDestroyed() && wc.isLoading(),
           canBack: !wc.isDestroyed() && wc.navigationHistory.canGoBack(),
           canForward: !wc.isDestroyed() && wc.navigationHistory.canGoForward(),
-          signedIn: t.kind === 'steam',
-          crashed: t.crashed,
+          signedIn: ts.kind === 'steam',
+          crashed: ts.crashed,
           secure: /^https:/.test(url),
         };
       }),

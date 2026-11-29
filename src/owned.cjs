@@ -1,8 +1,9 @@
+const { t } = require('../ui/i18n.js');
 const cheerio = require('cheerio');
 const { imageUrl, steamImage } = require('./providers.cjs');
 const { parseCommunityGamesList } = require('./steam-library.cjs');
 function steamOwned(apps, accountId) {
-  if (!Array.isArray(apps)) throw Error('Steam не вернул список игр');
+  if (!Array.isArray(apps)) throw Error(t('Steam не вернул список игр'));
   return [
     ...new Map(
       apps
@@ -33,7 +34,7 @@ function parseSteamGames(html, accountId) {
   const modern = parseCommunityGamesList(html, accountId);
   if (modern) return modern;
   const $ = cheerio.load(html);
-  if ($('.profile_private_info').length) throw Error('Steam: закрытые сведения об играх');
+  if ($('.profile_private_info').length) throw Error(t('Steam: закрытые сведения об играх'));
   const xml = cheerio.load(html, { xml: true });
   if (xml('gamesList > steamID64').text() === accountId && xml('gamesList > games').length)
     return steamOwned(
@@ -42,10 +43,10 @@ function parseSteamGames(html, accountId) {
         .map(el => ({ appid: xml(el).find('appID').text(), name: xml(el).find('name').text() })),
       accountId
     );
-  throw Error('Steam не открыл список игр сообщества');
+  throw Error(t('Steam не открыл список игр сообщества'));
 }
 function parseEpicLibraryPage(json, accountId) {
-  if (!Array.isArray(json?.records)) throw Error('Epic не вернул библиотеку');
+  if (!Array.isArray(json?.records)) throw Error(t('Epic не вернул библиотеку'));
   const offers = [];
   for (const r of json.records) {
     if (!r.appName || !r.namespace || r.namespace === 'ue' || r.sandboxType === 'PRIVATE') continue;
@@ -86,15 +87,15 @@ async function epicOwned(fetcher, token, accountId) {
       headers: { Authorization: `Bearer ${token}`, Accept: 'application/json' },
       signal: AbortSignal.timeout(15000),
     });
-    if (!r.ok) throw Error(`Epic: HTTP ${r.status}. Библиотека аккаунта недоступна.`);
+    if (!r.ok) throw Error(t('Epic: HTTP {0}. Библиотека аккаунта недоступна.', [r.status]));
     const parsed = parseEpicLibraryPage(await r.json(), accountId);
     all.push(...parsed.offers);
     cursor = parsed.cursor;
     if (!cursor) return [...new Map(all.map(o => [o.appId, o])).values()];
-    if (seen.has(cursor)) throw Error('Epic повторил страницу библиотеки');
+    if (seen.has(cursor)) throw Error(t('Epic повторил страницу библиотеки'));
     seen.add(cursor);
   }
-  throw Error('Epic вернул слишком много страниц библиотеки');
+  throw Error(t('Epic вернул слишком много страниц библиотеки'));
 }
 const STEAM_OWNED_PROBE = `(async()=>{
  if(location.origin!=='https://store.steampowered.com'||!document.querySelector('#account_pulldown')?.textContent.trim())return null;
@@ -103,7 +104,7 @@ const STEAM_OWNED_PROBE = `(async()=>{
 })()`;
 function parseSteamStoreLibrary(data, accountId) {
   const apps = data?.rgOwnedApps || data?.data?.rgOwnedApps;
-  if (!Array.isArray(apps)) throw Error('Steam Store не вернул список игр аккаунта');
+  if (!Array.isArray(apps)) throw Error(t('Steam Store не вернул список игр аккаунта'));
   return steamOwned(apps, accountId);
 }
 function filterLibrary(games, mode) {
@@ -142,7 +143,7 @@ async function epicMetadata(fetcher, token, offer, country) {
     signal: AbortSignal.timeout(10000),
   });
   if (!r.ok) {
-    const error = Error('Метаданные Epic: HTTP ' + r.status);
+    const error = Error(t('Метаданные Epic: HTTP') + ' ' + r.status);
     error.status = r.status;
     throw error;
   }

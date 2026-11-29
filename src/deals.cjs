@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // "Скидки": the games on sale in the Steam and Epic Games stores, page by page, with
 // the date each discount ends.
 //   Steam: the store search with "Специальные предложения" (specials=1), most popular
@@ -28,9 +30,9 @@ const EPIC_SORT = {
 };
 
 function checkPage(country, start, sort) {
-  if (!Object.hasOwn(regionCurrency, country)) throw Error('Некорректный регион магазина');
-  if (!Number.isInteger(start) || start < 0 || start > 10000) throw Error('Некорректная страница скидок');
-  if (!Object.hasOwn(STEAM_SORT, sort)) throw Error('Некорректный порядок');
+  if (!Object.hasOwn(regionCurrency, country)) throw Error(t('Некорректный регион магазина'));
+  if (!Number.isInteger(start) || start < 0 || start > 10000) throw Error(t('Некорректная страница скидок'));
+  if (!Object.hasOwn(STEAM_SORT, sort)) throw Error(t('Некорректный порядок'));
 }
 
 async function steamDeals(fetcher, country, start = 0, sort = 'popular') {
@@ -41,7 +43,7 @@ async function steamDeals(fetcher, country, start = 0, sort = 'popular') {
     count: String(STEAM_PAGE),
     json: '1',
     cc: country,
-    l: 'russian',
+    l: i18n.steamLanguage(),
     infinite: '1',
     category1: '998',
     specials: '1',

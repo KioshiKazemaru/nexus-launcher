@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../../ui/i18n.js');
 // Like the Steam client: friends and chat windows, profiles and comments, my status,
 // the activity feed, notification and tray switches, and the in-game overlay.
 const { setAutoStart } = require('../autostart.cjs');
@@ -45,7 +46,7 @@ function registerSocialIpc(register, ctx) {
   register(
     'chatSend',
     p => {
-      if (typeof p?.text !== 'string' || p.text.length > 4000) throw Error('Слишком длинное сообщение');
+      if (typeof p?.text !== 'string' || p.text.length > 4000) throw Error(t('Слишком длинное сообщение'));
       return ctx.chat.send(String(p.conv || ''), p.text);
     },
     socialOnly
@@ -74,7 +75,7 @@ function registerSocialIpc(register, ctx) {
   register(
     'openProfile',
     ({ provider, id } = {}) => {
-      if (provider !== 'steam' || !/^7656119\d{10}$/.test(String(id))) throw Error('Профиль недоступен');
+      if (provider !== 'steam' || !/^7656119\d{10}$/.test(String(id))) throw Error(t('Профиль недоступен'));
       // The profile page inside Nexus (the main window), not the browser.
       ctx.showFriend(String(id));
       return true;
@@ -111,13 +112,13 @@ function registerSocialIpc(register, ctx) {
     'presenceSetting',
     save(({ name, value }) => {
       if (name === 'activityDays') {
-        if (!ACTIVITY_DAYS.includes(Number(value))) throw Error('Неизвестный срок');
+        if (!ACTIVITY_DAYS.includes(Number(value))) throw Error(t('Неизвестный срок'));
         settings.activityDays = Number(value);
       } else if (name === 'overlayHotkey') {
-        if (!HOTKEYS.includes(value)) throw Error('Неизвестное сочетание клавиш');
+        if (!HOTKEYS.includes(value)) throw Error(t('Неизвестное сочетание клавиш'));
         settings.overlayHotkey = value;
       } else {
-        if (!PRESENCE_SETTINGS.includes(name)) throw Error('Неизвестная настройка');
+        if (!PRESENCE_SETTINGS.includes(name)) throw Error(t('Неизвестная настройка'));
         settings[name] = bool(value);
       }
       if (name === 'showPlaying') ctx.presence.applyAll();

@@ -1,3 +1,5 @@
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 const { responseJSON, searchEpic, normalize, regionCurrency, imageUrl } = require('./providers.cjs');
 // Search results may omit items. A product namespace with exactly one base game
 // is still an exact match (DLC share the namespace but are not games).
@@ -38,7 +40,7 @@ function steamOffer(data, game, country) {
       price: null,
       amount: null,
       priceStatus: 'unavailable',
-      priceError: 'Недоступно в регионе',
+      priceError: t('Недоступно в регионе'),
     };
   const p = data.data?.price_overview;
   if (p && Number.isFinite(p.final))
@@ -48,7 +50,9 @@ function steamOffer(data, game, country) {
       currency: p.currency,
       price:
         p.final_formatted ||
-        new Intl.NumberFormat('ru-RU', { style: 'currency', currency: p.currency }).format(p.final / 100),
+        new Intl.NumberFormat(i18n.locale(), { style: 'currency', currency: p.currency }).format(
+          p.final / 100
+        ),
       originalPrice: p.initial_formatted || null,
       discount: p.discount_percent || 0,
       priceStatus: 'ready',
@@ -58,7 +62,7 @@ function steamOffer(data, game, country) {
       ...base,
       amount: 0,
       currency: regionCurrency[country] || null,
-      price: 'Бесплатно',
+      price: t('Бесплатно'),
       discount: 0,
       priceStatus: 'ready',
     };
@@ -67,7 +71,7 @@ function steamOffer(data, game, country) {
     price: null,
     amount: null,
     priceStatus: 'unavailable',
-    priceError: data.data?.release_date?.coming_soon ? 'Скоро в продаже' : 'Нет цены в регионе',
+    priceError: data.data?.release_date?.coming_soon ? t('Скоро в продаже') : t('Нет цены в регионе'),
   };
 }
 async function fetchGameOffers(fetcher, game, country, onOffer) {
@@ -82,7 +86,7 @@ async function fetchGameOffers(fetcher, game, country, onOffer) {
     jobs.push(
       (async () => {
         const u = new URL('https://store.steampowered.com/api/appdetails');
-        u.search = new URLSearchParams({ appids: String(steam), cc: country, l: 'russian' });
+        u.search = new URLSearchParams({ appids: String(steam), cc: country, l: i18n.steamLanguage() });
         try {
           const offer = steamOffer((await responseJSON(fetcher, u.href))[steam], { ...game, steam }, country);
           // appdetails has no end of the discount; the store's purchase options do.
@@ -103,7 +107,7 @@ async function fetchGameOffers(fetcher, game, country, onOffer) {
             price: null,
             amount: null,
             priceStatus: 'error',
-            priceError: /HTTP \d+/.exec(e.message)?.[0] || 'Не удалось загрузить цену',
+            priceError: /HTTP \d+/.exec(e.message)?.[0] || t('Не удалось загрузить цену'),
             checkedAt: Date.now(),
           };
         }
@@ -133,7 +137,7 @@ async function fetchGameOffers(fetcher, game, country, onOffer) {
               price: null,
               amount: null,
               priceStatus: 'unavailable',
-              priceError: 'Точное издание не найдено',
+              priceError: t('Точное издание не найдено'),
               checkedAt: Date.now(),
             };
           return {
@@ -150,7 +154,7 @@ async function fetchGameOffers(fetcher, game, country, onOffer) {
             price: null,
             amount: null,
             priceStatus: 'error',
-            priceError: /HTTP \d+/.exec(e.message)?.[0] || 'Не удалось загрузить цену',
+            priceError: /HTTP \d+/.exec(e.message)?.[0] || t('Не удалось загрузить цену'),
             checkedAt: Date.now(),
           };
         }

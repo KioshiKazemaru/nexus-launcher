@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../../ui/i18n.js');
 // The window state, Nexus itself (updates, start with Windows, backup, logs) and links.
 const { setAutoStart } = require('../autostart.cjs');
 const { yearReview } = require('../../year-review.cjs');
@@ -24,6 +25,11 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     return r && { file: r.file };
   });
   register('reportProblem', () => actions.reportProblem(ctx.mainWindow()));
+  // «Показывать окно входа при запуске» (main/welcome.cjs).
+  register('welcomeAgain', () => {
+    settings.welcomeSkipped = false;
+    ctx.storage.saveSettings();
+  });
   register('openLogs', () => shell.openPath(path.join(app.getPath('userData'), 'logs')));
   // «Очистить кэш»: the pictures Chromium keeps on disk (sign-ins and settings stay).
   register('clearCache', async () => {
@@ -54,6 +60,10 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
   // Links of the window (menus, store and game pages): in the Nexus browser.
   register('openLink', url => ctx.openUrl(url));
   register(
+    'language',
+    save(value => ctx.setLanguage(value))
+  );
+  register(
     'autoUpdate',
     save(enabled => (settings.autoUpdate = bool(enabled)))
   );
@@ -79,7 +89,7 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     'yearReview',
     year => {
       if (year !== undefined && (!Number.isInteger(year) || year < 2000 || year > 2100))
-        throw Error('Некорректный год');
+        throw Error(t('Некорректный год'));
       return yearReview({
         year,
         log: settings.playLog,

@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Installing Steam games without Steam's window. Steam games need the Steam
 // client to run anyway (DRM, Steam Cloud), so Steam does the download — Nexus
 // only starts it: it writes the game's appmanifest (state "update required")
@@ -127,9 +128,9 @@ class SteamInstaller {
       enablePicsCache: false,
     });
     this.anon = new Promise((resolve, reject) => {
-      const t = setTimeout(() => reject(Error('Steam не ответил')), 20000);
-      client.once('loggedOn', () => (clearTimeout(t), resolve(client)));
-      client.once('error', e => (clearTimeout(t), reject(e)));
+      const ts = setTimeout(() => reject(Error(t('Steam не ответил'))), 20000);
+      client.once('loggedOn', () => (clearTimeout(ts), resolve(client)));
+      client.once('error', e => (clearTimeout(ts), reject(e)));
       client.logOn({ anonymous: true });
     }).catch(e => {
       this.anon = null;
@@ -162,14 +163,14 @@ class SteamInstaller {
   async install(gameId) {
     const g = (this.ctx.library.games || []).find(x => x.id === gameId);
     const offer = g?.offers.find(o => o.provider === 'steam');
-    if (!offer) throw Error('Игра Steam не найдена');
-    if (offer.installed) throw Error('Игра уже установлена');
+    if (!offer) throw Error(t('Игра Steam не найдена'));
+    if (offer.installed) throw Error(t('Игра уже установлена'));
     // macOS and Linux: Steam installs the game itself (steam://install).
     if (!require('../os.cjs').features().steamDownloads) return { how: 'client' };
     const exe = this.ctx.actions.steamExe();
     if (!exe) return { how: 'client' }; // no Steam yet: the client installer takes over
     const appId = String(offer.appId);
-    if (!/^\d+$/.test(appId)) throw Error('Некорректная игра Steam');
+    if (!/^\d+$/.test(appId)) throw Error(t('Некорректная игра Steam'));
     const libs = await steamLibraries(this.ctx.library.local.steamRoots);
     if (!libs.length) return { how: 'client' };
     // Steam already has this install (started or paused in Steam): it continues it.
@@ -185,18 +186,18 @@ class SteamInstaller {
     // Up to three libraries as buttons (most free space first).
     const choices = [...libs].sort((a, b) => b.free - a.free).slice(0, 3);
     const buttons = [
-      ...choices.map(l => `${l.path} (свободно ${gb(l.free)} ГБ)`),
-      'Через окно Steam',
-      'Отмена',
+      ...choices.map(l => t('{0} (свободно {1} ГБ)', [l.path, gb(l.free)])),
+      t('Через окно Steam'),
+      t('Отмена'),
     ];
     const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
       type: 'question',
       buttons,
       defaultId: 0,
       cancelId: buttons.length - 1,
-      title: 'Установка игры',
-      message: `Установить «${name}»? Выберите библиотеку Steam`,
-      detail: `${need ? `На диске: около ${gb(need)} ГБ` + (info.download ? ` · скачать: ${gb(info.download)} ГБ` : '') + '\n' : ''}Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».${steamOpen ? '\n\nSteam сейчас открыт: Nexus перезапустит его в фоне, чтобы он увидел новую игру.' : ''}`,
+      title: t('Установка игры'),
+      message: t('Установить «{0}»? Выберите библиотеку Steam', [name]),
+      detail: `${need ? t('На диске: около {0} ГБ', [gb(need)]) + (info.download ? ` · ${t('скачать: {0} ГБ', [gb(info.download)])}` : '') + '\n' : ''}${t('Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».')}${steamOpen ? '\n\n' + t('Steam сейчас открыт: Nexus перезапустит его в фоне, чтобы он увидел новую игру.') : ''}`,
     });
     if (response === buttons.length - 1) return { how: 'canceled' };
     if (response === buttons.length - 2) return { how: 'client' };
@@ -205,11 +206,15 @@ class SteamInstaller {
     if (need && lib.free < need + 512 * 1024 ** 2) {
       const { response: go } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
         type: 'warning',
-        buttons: ['Всё равно установить', 'Отмена'],
+        buttons: [t('Всё равно установить'), t('Отмена')],
         defaultId: 1,
         cancelId: 1,
-        message: 'Места может не хватить',
-        detail: `В библиотеке ${lib.path} свободно ${gb(lib.free)} ГБ, а игре может понадобиться до ${gb(need)} ГБ.`,
+        message: t('Места может не хватить'),
+        detail: t('В библиотеке {0} свободно {1} ГБ, а игре может понадобиться до {2} ГБ.', [
+          lib.path,
+          gb(lib.free),
+          gb(need),
+        ]),
       });
       if (go !== 0) return { how: 'canceled' };
     }
@@ -229,7 +234,7 @@ class SteamInstaller {
       await new Promise(r => setTimeout(r, 500));
       if (!(await this.ctx.actions.processRunning('steam.exe'))) return;
     }
-    throw Error('Steam не закрылся — установите игру через окно Steam');
+    throw Error(t('Steam не закрылся — установите игру через окно Steam'));
   }
   startSteam(exe) {
     const child = spawn(exe, ['-silent'], {

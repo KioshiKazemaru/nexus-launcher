@@ -8,10 +8,10 @@
 
 const bigPicture = (() => {
   const TABS = [
-    { id: 'installed', label: 'Установленные' },
-    { id: 'recent', label: 'Недавние' },
-    { id: 'all', label: 'Вся библиотека' },
-    { id: 'downloads', label: 'Загрузки' },
+    { id: 'installed', label: t('Установленные') },
+    { id: 'recent', label: t('Недавние') },
+    { id: 'all', label: t('Вся библиотека') },
+    { id: 'downloads', label: t('Загрузки') },
   ];
   let open = false,
     tab = 'installed',
@@ -38,21 +38,21 @@ const bigPicture = (() => {
     const p = state.progress?.[g.id];
     const src = artwork(g);
     const run = isRunning(g.id);
-    return `<button class="bp-tile ${run ? 'running' : ''}" data-bp="game:${esc(g.id)}" data-bp-game="${esc(g.id)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="bp-noart">${esc(g.name)}</span>`}<span class="bp-tile-name">${esc(g.name)}</span>${run ? '<span class="bp-badge">В игре</span>' : p ? `<span class="bp-badge">${esc(PROGRESS_LABELS[p.state] || 'Загрузка')}${Number.isFinite(p.percent) ? ' ' + p.percent + '%' : ''}</span>` : ''}</button>`;
+    return `<button class="bp-tile ${run ? 'running' : ''}" data-bp="game:${esc(g.id)}" data-bp-game="${esc(g.id)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="bp-noart">${esc(g.name)}</span>`}<span class="bp-tile-name">${esc(g.name)}</span>${run ? `<span class="bp-badge">${t('В игре')}</span>` : p ? `<span class="bp-badge">${esc(PROGRESS_LABELS[p.state] || t('Загрузка'))}${Number.isFinite(p.percent) ? ' ' + p.percent + '%' : ''}</span>` : ''}</button>`;
   }
   function detailView(g) {
     const o = providerOf(g);
     const p = state.progress?.[g.id];
     const run = isRunning(g.id);
     const action = run
-      ? '<button class="bp-action stop" data-bp="act:close" data-bp-act="close">■ Закрыть игру</button>'
+      ? `<button class="bp-action stop" data-bp="act:close" data-bp-act="close">■ ${t('Закрыть игру')}</button>`
       : o?.installed
-        ? '<button class="bp-action" data-bp="act:play" data-bp-act="play">▶ Играть</button>'
+        ? `<button class="bp-action" data-bp="act:play" data-bp-act="play">▶ ${t('Играть')}</button>`
         : p
-          ? `<button class="bp-action" data-bp="act:none" disabled>${esc(PROGRESS_LABELS[p.state] || 'Загрузка')}${Number.isFinite(p.percent) ? ' ' + p.percent + '%' : ''}</button>`
-          : '<button class="bp-action" data-bp="act:install" data-bp-act="install">↓ Установить</button>';
+          ? `<button class="bp-action" data-bp="act:none" disabled>${esc(PROGRESS_LABELS[p.state] || t('Загрузка'))}${Number.isFinite(p.percent) ? ' ' + p.percent + '%' : ''}</button>`
+          : `<button class="bp-action" data-bp="act:install" data-bp-act="install">↓ ${t('Установить')}</button>`;
     const src = artwork(g);
-    return `<div class="bp-detail">${src ? `<img class="bp-hero" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="bp-detail-body"><h1>${esc(g.name)}</h1><p class="bp-meta">${esc(names[o?.provider] || '')}${g.playtime ? ' · ' + esc(hours(g.playtime)) : ''}</p><div class="bp-actions">${action}<button class="bp-secondary" data-bp="act:back" data-bp-act="back">Назад</button></div><p class="bp-desc">${esc((g.desc || '').slice(0, 400))}</p></div></div>`;
+    return `<div class="bp-detail">${src ? `<img class="bp-hero" src="${esc(src)}" alt="" referrerpolicy="no-referrer">` : ''}<div class="bp-detail-body"><h1>${esc(g.name)}</h1><p class="bp-meta">${esc(names[o?.provider] || '')}${g.playtime ? ' · ' + esc(hours(g.playtime)) : ''}</p><div class="bp-actions">${action}<button class="bp-secondary" data-bp="act:back" data-bp-act="back">${t('Назад')}</button></div><p class="bp-desc">${esc(t(g.desc || '').slice(0, 400))}</p></div></div>`;
   }
   function draw() {
     const el = root();
@@ -70,13 +70,13 @@ const bigPicture = (() => {
         `<button class="bp-tab ${t.id === tab ? 'active' : ''}" data-bp="tab:${t.id}" data-bp-tab="${t.id}">${esc(t.label)}</button>`
     ).join(
       ''
-    )}</nav><span class="bp-clock">${new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })}</span><button class="bp-exit" data-bp="act:exit" data-bp-act="exit">Выйти ✕</button></header><main class="bp-main">${
+    )}</nav><span class="bp-clock">${new Date().toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' })}</span><button class="bp-exit" data-bp="act:exit" data-bp-act="exit">${t('Выйти')} ✕</button></header><main class="bp-main">${
       g
         ? detailView(g)
         : list.length
           ? `<div class="bp-grid">${list.map(tile).join('')}</div>`
-          : `<p class="bp-empty">${tab === 'installed' ? 'Установленных игр нет — откройте «Вся библиотека».' : tab === 'downloads' ? 'Загрузок нет.' : 'Здесь пока пусто.'}</p>`
-    }</main><footer class="bp-hints"><span><b>A</b> Выбрать</span><span><b>B</b> Назад</span><span><b>LB RB</b> Разделы</span><span><b>Y</b> Поиск по букве</span></footer>`;
+          : `<p class="bp-empty">${tab === 'installed' ? t('Установленных игр нет — откройте «Вся библиотека».') : tab === 'downloads' ? t('Загрузок нет.') : t('Здесь пока пусто.')}</p>`
+    }</main><footer class="bp-hints"><span><b>A</b> ${t('Выбрать')}</span><span><b>B</b> ${t('Назад')}</span><span><b>LB RB</b> ${t('Разделы')}</span><span><b>Y</b> ${t('Поиск по букве')}</span></footer>`;
     restoreFocus();
   }
   // ---- focus and spatial navigation -------------------------------------------------
@@ -243,7 +243,7 @@ const bigPicture = (() => {
   }
   window.addEventListener('gamepadconnected', () => {
     startPolling();
-    if (!open) toast('Геймпад подключён — нажмите Guide или 🎮 для режима геймпада');
+    if (!open) toast(t('Геймпад подключён — нажмите Guide или 🎮 для режима геймпада'));
   });
   // ---- keyboard -------------------------------------------------------------------
   document.addEventListener(

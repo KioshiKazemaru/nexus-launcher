@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // The friends list and the chat as their own windows, like Steam's
 // "Друзья и чат": a narrow friends window and one chat window with a tab per
 // conversation. Both load local pages with their own small preload
@@ -88,18 +89,18 @@ class SocialWindows {
       minWidth: 270,
       minHeight: 420,
       ...(x !== undefined ? { x, y } : {}),
-      title: 'Друзья · Nexus',
+      title: t('Друзья · Nexus'),
     });
     this.ctx.chat?.connectChats();
     return true;
   }
   openChat(conv) {
-    if (!parseConvKey(conv)) throw Error('Некорректный собеседник');
+    if (!parseConvKey(conv)) throw Error(t('Некорректный собеседник'));
     const loaded = this.win('chat');
     if (loaded && !loaded.webContents.isLoading())
       loaded.webContents.send('social-event', { type: 'open', conv });
     else if (!this.pending.includes(conv)) this.pending.push(conv);
-    this.create('chat', { width: 760, height: 580, minWidth: 480, minHeight: 360, title: 'Чат · Nexus' });
+    this.create('chat', { width: 760, height: 580, minWidth: 480, minHeight: 360, title: t('Чат · Nexus') });
     this.ctx.chat?.connectChats();
     return true;
   }
@@ -124,7 +125,7 @@ class SocialWindows {
       conv,
       provider: k.provider,
       id: k.friendId,
-      name: k.provider === 'steam' ? 'Друг в Steam' : 'Друг в Epic Games',
+      name: k.provider === 'steam' ? t('Друг в Steam') : t('Друг в Epic Games'),
       avatar: '',
       status: 'unknown',
       game: '',

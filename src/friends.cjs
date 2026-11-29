@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Friends of the connected accounts, in one shape for the window:
 //   { id, name, avatar, status: 'ingame'|'online'|'away'|'offline'|'unknown', game }
 // Steam gives the status ("В игре: …" when the friend's profile allows it);
@@ -12,7 +13,7 @@ const STEAM_ID = /^7656119\d{10}$/;
 // IFriendsListService/GetFriendsList → friend ids (relationship 3 = friend).
 function parseSteamFriendIds(json) {
   const list = json?.response?.friendslist?.friends;
-  if (!Array.isArray(list)) throw Error('Steam не отдал список друзей');
+  if (!Array.isArray(list)) throw Error(t('Steam не отдал список друзей'));
   return list
     .filter(f => Number(f?.efriendrelationship) === 3 && STEAM_ID.test(String(f.ulfriendid)))
     .map(f => String(f.ulfriendid));
@@ -31,7 +32,7 @@ function avatarFromDigest(digest) {
 }
 function parseSteamLinkDetails(json) {
   const accounts = json?.response?.accounts;
-  if (!Array.isArray(accounts)) throw Error('Steam не отдал профили друзей');
+  if (!Array.isArray(accounts)) throw Error(t('Steam не отдал профили друзей'));
   return accounts
     .filter(a => STEAM_ID.test(String(a?.public_data?.steamid)))
     .map(({ public_data: pub, private_data: priv = {} }) => {
@@ -80,7 +81,7 @@ function parseSteamFriendsPage(html) {
 // Epic friends summary → account ids of accepted friends.
 function parseEpicFriendIds(json) {
   const list = json?.friends;
-  if (!Array.isArray(list)) throw Error('Epic не отдал список друзей');
+  if (!Array.isArray(list)) throw Error(t('Epic не отдал список друзей'));
   return list.map(f => String(f?.accountId || '')).filter(id => /^[a-f0-9]{32}$/i.test(id));
 }
 // Epic account lookup → names.
@@ -97,7 +98,7 @@ function parseEpicAccounts(list) {
 // whose game details are hidden answers with an empty response: hidden.
 function parseOwnedGames(json) {
   const r = json?.response;
-  if (!r || typeof r !== 'object') throw Error('Steam не отдал игры профиля');
+  if (!r || typeof r !== 'object') throw Error(t('Steam не отдал игры профиля'));
   if (!Array.isArray(r.games)) return { hidden: true, count: 0, minutes: 0, games: [] };
   const games = r.games
     .filter(g => Number(g?.appid) > 0)
@@ -178,7 +179,7 @@ function parseProfileItems(json) {
 // Each friend lands in the first of those lists only.
 function parseGameplayInfo(json) {
   const r = json?.response;
-  if (!r || typeof r !== 'object') throw Error('Steam не отдал друзей по игре');
+  if (!r || typeof r !== 'object') throw Error(t('Steam не отдал друзей по игре'));
   const seen = new Set();
   const take = key =>
     (Array.isArray(r[key]) ? r[key] : [])
@@ -202,8 +203,8 @@ const steamImage = u =>
   /^https:\/\/[\w.-]+\.(?:steamstatic\.com|akamaihd\.net)\/[^\s"'<>]*$/.test(u) ? u : '';
 const STEAM_ID_BASE = 76561197960265728n;
 function parseProfileComments(json) {
-  if (!json || typeof json !== 'object') throw Error('Steam не отдал комментарии');
-  if (json.success !== true) throw Error(String(json.error || 'Комментарии недоступны').slice(0, 200));
+  if (!json || typeof json !== 'object') throw Error(t('Steam не отдал комментарии'));
+  if (json.success !== true) throw Error(String(json.error || t('Комментарии недоступны')).slice(0, 200));
   const $ = cheerio.load(String(json.comments_html || ''));
   const comments = [];
   $('.commentthread_comment').each((_, el) => {
@@ -237,7 +238,7 @@ function parseProfileComments(json) {
     comments.push({
       id,
       authorId,
-      author: link.text().trim().slice(0, 100) || 'Пользователь Steam',
+      author: link.text().trim().slice(0, 100) || t('Пользователь Steam'),
       avatar: steamImage(avatar),
       frame: steamImage(frame),
       text: text

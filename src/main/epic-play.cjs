@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../../ui/i18n.js');
+const { t } = i18n;
 // Starts Epic games without the Epic Games Launcher, like Legendary/Heroic:
 // the game gets a one-time login code of the connected account on its
 // command line. Cloud saves are synchronised with Epic's own save storage
@@ -63,8 +65,8 @@ class EpicPlayService {
       !exe.toLowerCase().startsWith(root.toLowerCase() + path.sep) ||
       path.extname(exe).toLowerCase() !== '.exe'
     )
-      throw new FallbackToLauncher('Некорректный исполняемый файл игры');
-    if (!fs.existsSync(exe)) throw new FallbackToLauncher('Файл игры не найден');
+      throw new FallbackToLauncher(t('Некорректный исполняемый файл игры'));
+    if (!fs.existsSync(exe)) throw new FallbackToLauncher(t('Файл игры не найден'));
     return exe;
   }
   async metadata(token, offer) {
@@ -81,11 +83,12 @@ class EpicPlayService {
   // Returns { direct: true } when the game was started by Nexus. Throws
   // FallbackToLauncher when the Epic launcher has to start it instead.
   async play(offer, game) {
-    if (!this.canStart(offer)) throw new FallbackToLauncher('Прямой запуск недоступен');
-    if (this.running.has(offer.appId)) throw Error('Игра уже запущена');
+    if (!this.canStart(offer)) throw new FallbackToLauncher(t('Прямой запуск недоступен'));
+    if (this.running.has(offer.appId))
+      throw Object.assign(Error(t('Игра уже запущена')), { alreadyRunning: true });
     const exe = this.executablePath(offer);
     const account = this.account(offer);
-    if (!account) throw new FallbackToLauncher('Аккаунт Epic не подключён в Nexus');
+    if (!account) throw new FallbackToLauncher(t('Аккаунт Epic не подключён в Nexus'));
     const online = this.ctx.online();
     let token = null,
       info = { canRunOffline: offer.canRunOffline !== false };
@@ -98,9 +101,9 @@ class EpicPlayService {
       info = { ...api.launchInfo(item), canRunOffline: offer.canRunOffline !== false };
       if (info.thirdParty)
         throw new FallbackToLauncher(
-          `Игру запускает лаунчер ${info.thirdParty}: Nexus передаёт её Epic Launcher`
+          `${t('Игру запускает лаунчер {0}: Nexus передаёт её Epic Launcher', [info.thirdParty])}`
         );
-    } else if (!info.canRunOffline) throw new FallbackToLauncher('Эта игра не запускается без сети');
+    } else if (!info.canRunOffline) throw new FallbackToLauncher(t('Эта игра не запускается без сети'));
 
     // Saves first: a game must never start on an older save than the cloud has.
     let sync = null;
@@ -110,7 +113,7 @@ class EpicPlayService {
         const proceed = await this.syncBefore(token, sync).catch(e => {
           this.ctx.log.warn('epic-saves', `${offer.appId}: ${e.message}`);
           this.ctx.toast?.(
-            `Облачные сохранения «${game?.name || offer.name}» не синхронизированы: ${e.message}`
+            t('Облачные сохранения «{0}» не синхронизированы: {1}', [game?.name || offer.name, e.message])
           );
           return true;
         });
@@ -153,7 +156,7 @@ class EpicPlayService {
         stdio: 'ignore',
         shell: false,
       });
-      child.once('error', e => reject(new FallbackToLauncher(`Игра не запустилась: ${e.message}`)));
+      child.once('error', e => reject(new FallbackToLauncher(t('Игра не запустилась: {0}', [e.message]))));
       child.once('spawn', () => {
         this.running.set(offer.appId, { started, exe });
         child.once('exit', () =>
@@ -183,7 +186,7 @@ class EpicPlayService {
       } catch (e) {
         this.ctx.log.warn('epic-saves', `${offer.appId} upload: ${e.message}`);
         this.ctx.toast?.(
-          `Сохранения не загружены в облако Epic: ${e.message}. Nexus попробует при следующем запуске.`
+          t('Сохранения не загружены в облако Epic: {0}. Nexus попробует при следующем запуске.', [e.message])
         );
       }
     }
@@ -241,7 +244,7 @@ class EpicPlayService {
           out.push({ path: rel, full, size: st.size, mtime: st.mtimeMs });
           bytes += st.size;
           if (out.length > MAX_SAVE_FILES || bytes > MAX_SAVE_BYTES)
-            throw Error('Папка сохранений слишком большая для синхронизации');
+            throw Error(t('Папка сохранений слишком большая для синхронизации'));
         }
       }
     };
@@ -293,18 +296,18 @@ class EpicPlayService {
     }
     await this.upload(token, sync, local);
     this.ctx.log.info('epic-saves', `${sync.offer.appId}: after play — uploaded`);
-    this.ctx.toast?.(`Сохранения «${sync.offer.name}» загружены в облако Epic.`);
+    this.ctx.toast?.(t('Сохранения «{0}» загружены в облако Epic.', [sync.offer.name]));
   }
   async askConflict(offer, localTime, remote) {
-    const fmt = t => (t ? new Date(t).toLocaleString('ru-RU') : '—');
+    const fmt = t => (t ? new Date(t).toLocaleString(i18n.locale()) : '—');
     const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
       type: 'question',
-      buttons: ['Взять из облака', 'Оставить с этого ПК', 'Отменить запуск'],
+      buttons: [t('Взять из облака'), t('Оставить с этого ПК'), t('Отменить запуск')],
       defaultId: 0,
       cancelId: 2,
-      title: 'Облачные сохранения Epic',
-      message: `Сохранения «${offer.name}» изменились и в облаке, и на этом ПК`,
-      detail: `В облаке: ${fmt(saves.manifestDate(remote?.name))}\nНа этом ПК: ${fmt(localTime)}\n\nВерсия с ПК в любом случае будет скопирована в резервные копии Nexus.`,
+      title: t('Облачные сохранения Epic'),
+      message: t('Сохранения «{0}» изменились и в облаке, и на этом ПК', [offer.name]),
+      detail: `${t('В облаке: {0}\nНа этом ПК: {1}\n\nВерсия с ПК в любом случае будет скопирована в резервные копии Nexus.', [fmt(saves.manifestDate(remote?.name)), fmt(localTime)])}`,
     });
     return ['download', 'upload', 'cancel'][response] || 'cancel';
   }
@@ -332,7 +335,7 @@ class EpicPlayService {
     const chunks = new Map();
     for (const c of manifest.chunks) {
       const entry = files[api.chunkRemotePath(remote.path, c.path)];
-      if (!entry?.readLink) throw Error('В облаке не хватает части сохранения');
+      if (!entry?.readLink) throw Error(t('В облаке не хватает части сохранения'));
       const chunk = saves.readChunk(await api.downloadLink(fetcher, entry.readLink));
       chunks.set(saves.guidKey(chunk.guid), chunk.data);
     }
@@ -342,7 +345,7 @@ class EpicPlayService {
     for (const f of unpacked) {
       const dest = path.resolve(root, ...f.path.split('/'));
       if (!dest.toLowerCase().startsWith(root.toLowerCase() + path.sep))
-        throw Error('Некорректный путь в сохранении');
+        throw Error(t('Некорректный путь в сохранении'));
     }
     const backup = await this.backup(sync, local);
     const when = saves.manifestDate(remote.name) || Date.now();
@@ -378,7 +381,7 @@ class EpicPlayService {
     for (const p of order) {
       const link =
         links[p]?.writeLink || Object.entries(links).find(([k]) => k.endsWith('/' + p))?.[1]?.writeLink;
-      if (!link) throw Error('Epic не выдал ссылку для части сохранения');
+      if (!link) throw Error(t('Epic не выдал ссылку для части сохранения'));
       await api.uploadLink(this.ctx.publicFetch, link, uploads.get(p));
     }
     this.setState(sync.offer.appId, { manifest: manifestPath.split('/').pop(), localTime });
@@ -386,7 +389,7 @@ class EpicPlayService {
   // "Синхронизировать сейчас" on the game page.
   async syncNow(offer) {
     const account = this.account(offer);
-    if (!account) throw Error('Войдите в аккаунт Epic в Nexus');
+    if (!account) throw Error(t('Войдите в аккаунт Epic в Nexus'));
     const token = await this.ctx.accounts.tokens.accessToken(account.id);
     const info = api.launchInfo(await this.metadata(token, offer));
     if (!info.cloudFolder) return { supported: false };

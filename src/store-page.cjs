@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // The full store page of a Steam game (store.steampowered.com/api/appdetails),
 // reduced to what the Nexus game page shows. Steam's HTML (about the game,
 // requirements, critic quotes) is cut down to plain formatting tags; images and
@@ -258,7 +260,7 @@ function parseEpicLanguages(list) {
     const parts = raw.split('|');
     for (const part of parts) {
       const m = part.match(/^\s*([^:]+):\s*(.*)$/);
-      const kind = m ? m[1].trim().toLowerCase() : 'текст';
+      const kind = m ? m[1].trim().toLowerCase() : t('текст');
       const names = (m ? m[2] : part)
         .split(/,(?![^()]*\))/)
         .map(x => text(x).slice(0, 60))
@@ -291,8 +293,8 @@ function epicRequirements(systems) {
         : '';
     };
     out[key] = {
-      minimum: column('Минимальные', 'minimum'),
-      recommended: column('Рекомендованные', 'recommended'),
+      minimum: column(t('Минимальные'), 'minimum'),
+      recommended: column(t('Рекомендованные'), 'recommended'),
     };
   }
   return out;
@@ -351,7 +353,7 @@ function parseEpicOffer(offer, content, url = '') {
     },
     release: {
       date: Number.isFinite(released)
-        ? new Date(released).toLocaleDateString('ru-RU', {
+        ? new Date(released).toLocaleDateString(i18n.locale(), {
             day: 'numeric',
             month: 'short',
             year: 'numeric',

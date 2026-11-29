@@ -1,3 +1,5 @@
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 const cheerio = require('cheerio');
 const { catalog } = require('./catalog.cjs');
 // ™/®/© are removed before NFKC, otherwise NFKC turns "™" into "TM".
@@ -60,7 +62,7 @@ function detectedCurrency(text) {
   return rules.find(([, r]) => r.test(text || ''))?.[0] || null;
 }
 function parseSteamSearch(data, country = 'US') {
-  if (!data || typeof data.results_html !== 'string') throw Error('Неизвестный формат поиска Steam');
+  if (!data || typeof data.results_html !== 'string') throw Error(t('Неизвестный формат поиска Steam'));
   const $ = cheerio.load(data.results_html),
     out = [];
   $('.search_result_row').each((_i, row) => {
@@ -105,7 +107,7 @@ function parseSteamSearch(data, country = 'US') {
   return { offers: out, total: Number(data.total_count) || out.length };
 }
 function parseSteamSuggestions(data) {
-  if (!Array.isArray(data?.items)) throw Error('Неизвестный формат поиска Steam');
+  if (!Array.isArray(data?.items)) throw Error(t('Неизвестный формат поиска Steam'));
   return {
     offers: data.items
       .filter(x => x.type === 'app' && /^\d+$/.test(String(x.id)))
@@ -119,7 +121,7 @@ function parseSteamSuggestions(data) {
         discount: x.price?.initial > 0 ? Math.round(100 * (1 - x.price.final / x.price.initial)) : 0,
         price:
           typeof x.price?.final === 'number'
-            ? new Intl.NumberFormat('ru-RU', { style: 'currency', currency: x.price.currency }).format(
+            ? new Intl.NumberFormat(i18n.locale(), { style: 'currency', currency: x.price.currency }).format(
                 x.price.final / 100
               )
             : null,
@@ -128,7 +130,8 @@ function parseSteamSuggestions(data) {
     total: data.total || data.items.length,
   };
 }
-// Epic tags come in English: the common genres and modes in Russian, as Steam shows them.
+// Epic tags come in English: the common genres and modes in Russian, as Steam shows them
+// (in English the Epic names stay).
 const EPIC_TAGS = {
   Action: 'Экшен',
   'Action-Adventure': 'Приключенческий экшен',
@@ -204,12 +207,13 @@ function epicThumb(url) {
 // Epic marks games without an announced date with a placeholder year (2099).
 const EPIC_TBA_YEAR = 2098;
 function epicRelease(x) {
-  const t = Date.parse(x?.releaseDate || x?.effectiveDate || '');
-  if (!Number.isFinite(t)) return {};
-  if (new Date(t).getUTCFullYear() >= EPIC_TBA_YEAR) return { releaseDate: 'Дата не объявлена', tba: true };
+  const ts = Date.parse(x?.releaseDate || x?.effectiveDate || '');
+  if (!Number.isFinite(ts)) return {};
+  if (new Date(ts).getUTCFullYear() >= EPIC_TBA_YEAR)
+    return { releaseDate: t('Дата не объявлена'), tba: true };
   return {
-    released: t,
-    releaseDate: new Date(t).toLocaleDateString('ru-RU', {
+    released: ts,
+    releaseDate: new Date(ts).toLocaleDateString(i18n.locale(), {
       day: 'numeric',
       month: 'short',
       year: 'numeric',
@@ -223,7 +227,7 @@ function epicTags(tags) {
   const pick = group =>
     tags
       .filter(t => t?.groupName === group && typeof t.name === 'string' && t.name)
-      .map(t => EPIC_TAGS[t.name] || t.name.slice(0, 50));
+      .map(t => (i18n.lang() === 'ru' && EPIC_TAGS[t.name]) || t.name.slice(0, 50));
   return [...new Set([...pick('genre'), ...pick('feature')])].slice(0, 6);
 }
 // When the discount ends: the earliest end of the price rules Epic applied (a sale only).
@@ -310,11 +314,11 @@ function parseEpicSearch(data) {
   const result = data?.data?.Catalog?.searchStore;
   // GraphQL may return usable elements together with errors for single fields.
   if (data?.errors?.length && !Array.isArray(result?.elements)) {
-    const e = Error('Epic изменил формат каталога');
+    const e = Error(t('Epic изменил формат каталога'));
     e.detail = String(data.errors[0]?.message || '').slice(0, 200);
     throw e;
   }
-  if (!Array.isArray(result?.elements)) throw Error('Неизвестный формат поиска Epic');
+  if (!Array.isArray(result?.elements)) throw Error(t('Неизвестный формат поиска Epic'));
   const offers = result.elements.map(epicSearchOffer).filter(Boolean);
   return { offers, total: result.paging?.total || offers.length };
 }
@@ -363,11 +367,11 @@ async function responseJSON(fetcher, url, options = {}) {
   const r = await fetcher(url, { ...options, signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw Error(`HTTP ${r.status}`);
   const text = await r.text();
-  if (text.length > 5_000_000) throw Error('Слишком большой ответ');
+  if (text.length > 5_000_000) throw Error(t('Слишком большой ответ'));
   try {
     return JSON.parse(text);
   } catch {
-    throw Error('Сервис вернул страницу вместо данных');
+    throw Error(t('Сервис вернул страницу вместо данных'));
   }
 }
 async function searchSteam(fetcher, query, country, start = 0) {
@@ -378,7 +382,7 @@ async function searchSteam(fetcher, query, country, start = 0) {
     count: '24',
     json: '1',
     cc: country,
-    l: 'russian',
+    l: i18n.steamLanguage(),
     infinite: '1',
     category1: '998',
   });
@@ -393,7 +397,7 @@ async function searchSteam(fetcher, query, country, start = 0) {
 }
 async function storeSearch(fetcher, query, country) {
   const u = new URL('https://store.steampowered.com/api/storesearch/');
-  u.search = new URLSearchParams({ term: query, cc: country, l: 'russian' });
+  u.search = new URLSearchParams({ term: query, cc: country, l: i18n.steamLanguage() });
   const result = parseSteamSuggestions(await responseJSON(fetcher, u.href));
   return { ...result, offers: result.offers.map(o => ({ ...o, country })) };
 }
@@ -407,14 +411,14 @@ const browseFilters = {
 };
 async function browseSteam(fetcher, kind, country) {
   if (!Object.hasOwn(browseFilters, kind) || !Object.hasOwn(regionCurrency, country))
-    throw Error('Некорректная подборка магазина');
+    throw Error(t('Некорректная подборка магазина'));
   const u = new URL('https://store.steampowered.com/search/results/');
   u.search = new URLSearchParams({
     start: '0',
     count: '12',
     json: '1',
     cc: country,
-    l: 'russian',
+    l: i18n.steamLanguage(),
     infinite: '1',
     category1: '998',
     ...browseFilters[kind],
@@ -423,7 +427,7 @@ async function browseSteam(fetcher, kind, country) {
 }
 // Popular store games with all of the given Steam tags (recommendation candidates).
 async function searchSteamByTags(fetcher, tagIds, country, count = 30) {
-  if (!Object.hasOwn(regionCurrency, country)) throw Error('Некорректный регион магазина');
+  if (!Object.hasOwn(regionCurrency, country)) throw Error(t('Некорректный регион магазина'));
   const ids = (tagIds || []).filter(Number.isInteger).slice(0, 3);
   if (!ids.length) return { offers: [], total: 0 };
   const u = new URL('https://store.steampowered.com/search/results/');
@@ -432,7 +436,7 @@ async function searchSteamByTags(fetcher, tagIds, country, count = 30) {
     count: String(Math.min(50, count)),
     json: '1',
     cc: country,
-    l: 'russian',
+    l: i18n.steamLanguage(),
     infinite: '1',
     category1: '998',
     tags: ids.join(','),
@@ -457,10 +461,10 @@ function epicBrowseVariables(kind, country, now = Date.now()) {
     return { ...base, sortBy: 'releaseDate', sortDir: 'DESC', onSale: true, releaseDate: `[,${iso(now)}]` };
   if (kind === 'free')
     return { ...base, sortBy: 'releaseDate', sortDir: 'DESC', freeGame: true, releaseDate: `[,${iso(now)}]` };
-  throw Error('Некорректная подборка Epic');
+  throw Error(t('Некорректная подборка Epic'));
 }
 async function browseEpic(fetcher, kind, country) {
-  if (!Object.hasOwn(regionCurrency, country)) throw Error('Некорректный регион магазина');
+  if (!Object.hasOwn(regionCurrency, country)) throw Error(t('Некорректный регион магазина'));
   const u = new URL('https://store.epicgames.com/graphql');
   u.search = new URLSearchParams({
     query: EPIC_BROWSE_QUERY,
@@ -493,7 +497,7 @@ async function searchStores(fetchers, query, country, start = 0) {
     } else
       providers[p] = {
         ok: false,
-        error: `${i ? 'Epic Games' : 'Steam'}: ${/HTTP \d+/.exec(r.reason?.message)?.[0] || 'не удалось загрузить каталог'}`,
+        error: `${i ? 'Epic Games' : 'Steam'}: ${/HTTP \d+/.exec(r.reason?.message)?.[0] || t('не удалось загрузить каталог')}`,
       };
   });
   return { items: combineOffers(offers), providers, country, query, start, checkedAt: Date.now() };

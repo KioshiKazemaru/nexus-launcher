@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Steam achievements of the signed-in account.
 //  1. ISteamUserStats/GetPlayerAchievements with the session token (names and
 //     unlock times, localized).
@@ -20,7 +21,7 @@ const safeIcon = url =>
 
 function parseApiAchievements(json) {
   const stats = json?.playerstats;
-  if (!stats || stats.success === false) throw Error(stats?.error || 'Steam не вернул достижения');
+  if (!stats || stats.success === false) throw Error(stats?.error || t('Steam не вернул достижения'));
   const list = Array.isArray(stats.achievements) ? stats.achievements : [];
   return list
     .filter(a => typeof a?.apiname === 'string')
@@ -36,8 +37,8 @@ function parseApiAchievements(json) {
 
 function parseXmlAchievements(xml) {
   if (typeof xml !== 'string' || !/<playerstats>/.test(xml))
-    throw Error('Steam не открыл страницу достижений');
-  if (/<error>/.test(xml)) throw Error(tag(xml, 'error') || 'Steam не открыл страницу достижений');
+    throw Error(t('Steam не открыл страницу достижений'));
+  if (/<error>/.test(xml)) throw Error(tag(xml, 'error') || t('Steam не открыл страницу достижений'));
   const out = [];
   for (const m of xml.matchAll(/<achievement closed="(\d)">([\s\S]*?)<\/achievement>/g)) {
     const body = m[2];
@@ -58,14 +59,14 @@ function parseXmlAchievements(xml) {
 // it also has the games marked private, which the web API and the profile page hide.
 function parseClientAchievements(value) {
   const list = value?.data?.rgAchievements;
-  if (!Array.isArray(list)) throw Error('клиент Steam не вернул достижения');
+  if (!Array.isArray(list)) throw Error(t('клиент Steam не вернул достижения'));
   return list
     .filter(a => typeof a?.strID === 'string')
     .map(a => ({
       id: a.strID.slice(0, 120),
       name: String(a.strName || a.strID).slice(0, 200),
       description:
-        a.bHidden && !a.bAchieved ? 'Скрытое достижение' : String(a.strDescription || '').slice(0, 400),
+        a.bHidden && !a.bAchieved ? t('Скрытое достижение') : String(a.strDescription || '').slice(0, 400),
       unlocked: !!a.bAchieved,
       unlockedAt: Number(a.rtUnlocked) || 0,
       icon: safeIcon(String(a.strImage || '')),

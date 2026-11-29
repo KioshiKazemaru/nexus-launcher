@@ -27,7 +27,11 @@ const esc = s =>
     /[&<>"']/g,
     c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]
   );
-const names = { steam: 'Steam', epic: 'Epic Games', custom: 'Сторонняя игра' };
+// A tag of a game: the ones Nexus itself gives (Дополнение, genres of Epic) are translated.
+const tagText = tag => esc(t(tag));
+I18N.mark('Моя библиотека');
+I18N.mark('Дополнение');
+const names = { steam: 'Steam', epic: 'Epic Games', custom: t('Сторонняя игра') };
 const api = window.nexus;
 let searchState = { items: [], providers: {}, loading: false, query: '', start: 0 },
   searchSequence = 0,
@@ -41,16 +45,16 @@ let hoverTimer,
   hoverGame = null,
   listPreviewId = null;
 const countries = {
-  US: 'США · USD',
-  RU: 'Россия · RUB',
-  KZ: 'Казахстан · KZT',
-  TR: 'Турция',
-  DE: 'Германия · EUR',
-  FI: 'Финляндия · EUR',
-  UA: 'Украина · UAH',
-  PL: 'Польша · PLN',
-  GB: 'Великобритания · GBP',
-  FR: 'Франция · EUR',
+  US: t('США · USD'),
+  RU: t('Россия · RUB'),
+  KZ: t('Казахстан · KZT'),
+  TR: t('Турция'),
+  DE: t('Германия · EUR'),
+  FI: t('Финляндия · EUR'),
+  UA: t('Украина · UAH'),
+  PL: t('Польша · PLN'),
+  GB: t('Великобритания · GBP'),
+  FR: t('Франция · EUR'),
 };
 let priceFilter = { min: '', max: '', sale: false, sort: 'relevance' };
 const currencyCountries = { USD: 'US', RUB: 'RU', KZT: 'KZ', EUR: 'DE', UAH: 'UA', PLN: 'PL', GBP: 'GB' };
@@ -75,9 +79,9 @@ function priceControls() {
     `<option value="${value}" ${priceFilter.sort === value ? 'selected' : ''}>${label}</option>`;
   const wrong =
     priceFilter.min !== '' && priceFilter.max !== '' && Number(priceFilter.min) > Number(priceFilter.max)
-      ? 'Цена «от» больше цены «до».'
+      ? t('Цена «от» больше цены «до».')
       : '';
-  return `<div class="price-controls"><label>Валюта / регион<select id="store-currency">${currencies}</select></label><label>Цена от<input id="price-min" type="number" min="0" step="0.01" placeholder="0" value="${esc(priceFilter.min)}"></label><label>До<input id="price-max" type="number" min="0" step="0.01" placeholder="Любая" value="${esc(priceFilter.max)}"></label><label class="check"><input id="sale-only" type="checkbox" ${priceFilter.sale ? 'checked' : ''}>Со скидкой</label><label>Порядок<select id="price-sort"><option value="relevance">По релевантности</option>${sort('asc', 'Сначала дешевле')}${sort('desc', 'Сначала дороже')}${sort('discount', 'Больше скидка')}</select></label></div><p class="hint">Валюта выбирает регион каталога, без конвертации. Фильтры применяются к загруженным результатам; при нескольких предложениях достаточно одного подходящего. ${wrong}</p>`;
+  return `<div class="price-controls"><label>${t('Валюта / регион')}<select id="store-currency">${currencies}</select></label><label>${t('Цена от')}<input id="price-min" type="number" min="0" step="0.01" placeholder="0" value="${esc(priceFilter.min)}"></label><label>${t('До')}<input id="price-max" type="number" min="0" step="0.01" placeholder="${t('Любая')}" value="${esc(priceFilter.max)}"></label><label class="check"><input id="sale-only" type="checkbox" ${priceFilter.sale ? 'checked' : ''}>${t('Со скидкой')}</label><label>${t('Порядок')}<select id="price-sort"><option value="relevance">${t('По релевантности')}</option>${sort('asc', t('Сначала дешевле'))}${sort('desc', t('Сначала дороже'))}${sort('discount', t('Больше скидка'))}</select></label></div><p class="hint">${t('Валюта выбирает регион каталога, без конвертации. Фильтры применяются к загруженным результатам; при нескольких предложениях достаточно одного подходящего. {0}', [wrong])}</p>`;
 }
 function filteredOffers(g) {
   return (g.storeOffers || []).filter(
@@ -105,37 +109,37 @@ function filterPrices(items) {
 }
 // An unexpected currency code from a store must not break the whole page.
 function money(p) {
-  if (!p) return 'Цена пока не получена';
+  if (!p) return t('Цена пока не получена');
   try {
-    return new Intl.NumberFormat('ru-RU', { style: 'currency', currency: p.currency }).format(p.amount);
+    return new Intl.NumberFormat(I18N.locale(), { style: 'currency', currency: p.currency }).format(p.amount);
   } catch {
     return Number.isFinite(p.amount)
-      ? `${p.amount.toLocaleString('ru-RU')} ${String(p.currency || '').slice(0, 8)}`
-      : 'Цена недоступна';
+      ? `${p.amount.toLocaleString(I18N.locale())} ${String(p.currency || '').slice(0, 8)}`
+      : t('Цена недоступна');
   }
 }
 // One watched price: the current price, the last check, the alert, the history and the target.
 function watchCard(w) {
   const checked = w.checkedAt
-    ? 'Проверено: ' + new Date(w.checkedAt).toLocaleString('ru-RU')
-    : 'Ожидает проверки';
+    ? t('Проверено:') + ' ' + new Date(w.checkedAt).toLocaleString(I18N.locale())
+    : t('Ожидает проверки');
   const error = w.error
-    ? `<p class="watch-error">${esc(w.error)}. Показана последняя известная цена.</p>`
+    ? `<p class="watch-error">${t('{0}. Показана последняя известная цена.', [esc(w.error)])}</p>`
     : '';
   const alert = w.alert
-    ? `<p class="watch-alert">${esc(w.alert.reason)} · ${esc(money(w.alert))} · ${new Date(w.alert.at).toLocaleString('ru-RU')}</p>`
+    ? `<p class="watch-alert">${esc(w.alert.reason)} · ${esc(money(w.alert))} · ${new Date(w.alert.at).toLocaleString(I18N.locale())}</p>`
     : '';
   const history = (w.history || [])
     .slice()
     .reverse()
-    .map(h => `<li>${new Date(h.at).toLocaleString('ru-RU')} · ${esc(money(h))}</li>`)
+    .map(h => `<li>${new Date(h.at).toLocaleString(I18N.locale())} · ${esc(money(h))}</li>`)
     .join('');
   const more =
     (w.historyCount || 0) > (w.history?.length || 0)
-      ? `<button class="ghost" data-full-history="${esc(w.key)}">Показать всю историю</button>`
+      ? `<button class="ghost" data-full-history="${esc(w.key)}">${t('Показать всю историю')}</button>`
       : '';
-  const info = `<div><h2>${esc(w.name)}</h2><p>${names[w.provider]} · ${esc(countries[w.country] || w.country)}</p><strong class="watch-price">${esc(money(w.current))}</strong> ${w.current?.discount ? `<span class="pill blue">−${w.current.discount}%</span>` : ''}<p class="hint">${checked}</p>${error}${alert}<details><summary>История цен (${w.historyCount ?? w.history?.length ?? 0})</summary>${more}<ul>${history}</ul></details></div>`;
-  const actions = `<div class="watch-actions"><label>Уведомить при цене не выше (${esc(w.current?.currency || '—')})<input type="number" min="0" max="100000000" step="0.01" data-target="${esc(w.key)}" value="${w.target ?? ''}" placeholder="Любое снижение" ${!w.current ? 'disabled' : ''}></label><span class="hint">Пусто — любое снижение. Изменение сохраняется после выхода из поля.</span><button class="ghost" data-unwatch="${esc(w.key)}">Прекратить отслеживание</button></div>`;
+  const info = `<div><h2>${esc(w.name)}</h2><p>${names[w.provider]} · ${esc(countries[w.country] || w.country)}</p><strong class="watch-price">${esc(money(w.current))}</strong> ${w.current?.discount ? `<span class="pill blue">−${w.current.discount}%</span>` : ''}<p class="hint">${checked}</p>${error}${alert}<details><summary>${t('История цен ({0})', [w.historyCount ?? w.history?.length ?? 0])}</summary>${more}<ul>${history}</ul></details></div>`;
+  const actions = `<div class="watch-actions"><label>${t('Уведомить при цене не выше ({0})', [esc(w.current?.currency || '—')])}<input type="number" min="0" max="100000000" step="0.01" data-target="${esc(w.key)}" value="${w.target ?? ''}" placeholder="${t('Любое снижение')}" ${!w.current ? 'disabled' : ''}></label><span class="hint">${t('Пусто — любое снижение. Изменение сохраняется после выхода из поля.')}</span><button class="ghost" data-unwatch="${esc(w.key)}">${t('Прекратить отслеживание')}</button></div>`;
   return `<section class="settings-card watch-card">${info}${actions}</section>`;
 }
 let toastTimer;
@@ -144,6 +148,62 @@ function toast(message) {
   $('#toast').classList.add('show');
   clearTimeout(toastTimer);
   toastTimer = setTimeout(() => $('#toast').classList.remove('show'), 6000);
+}
+// A question in the style of the window instead of the system confirm():
+// resolves true for the main button, false for «Отмена», Esc or a click outside.
+function confirmDialog({ title, text = '', ok = 'OK', cancel = t('Отмена'), danger = false }) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'nx-dialog';
+    d.innerHTML = `<form method="dialog"><h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}<div class="nx-dialog-actions"><button value="cancel" class="secondary">${esc(cancel)}</button><button value="ok" class="${danger ? 'danger' : 'primary'}">${esc(ok)}</button></div></form>`;
+    document.body.append(d);
+    d.addEventListener('click', e => {
+      if (e.target === d) d.close('cancel');
+    });
+    d.addEventListener('close', () => {
+      resolve(d.returnValue === 'ok');
+      d.remove();
+    });
+    d.showModal();
+    d.querySelector(danger ? 'button[value=cancel]' : 'button[value=ok]').focus();
+  });
+}
+// Keyboard shortcuts of the main window: the list in «Настройки» and the «?» window.
+const HOTKEYS = [
+  [t('Ctrl+K или Ctrl+F'), t('Поиск')],
+  ['Ctrl+1', t('Магазин')],
+  ['Ctrl+2', t('Библиотека')],
+  ['Ctrl+3', t('Сообщество')],
+  ['Ctrl+4', t('Скидки')],
+  ['Ctrl+,', t('Настройки')],
+  ['F5', t('Обновить страницу: витрину магазина или список игр')],
+  ['Alt+← / Alt+→', t('Назад / вперёд (и боковые кнопки мыши)')],
+  ['Esc', t('Закрыть меню, окно или предпросмотр')],
+  [t('? или F1'), t('Эта шпаргалка')],
+];
+function hotkeysTable() {
+  return `<table class="hotkeys">${HOTKEYS.map(
+    ([k, what]) =>
+      `<tr><td>${k
+        .split(' ')
+        .map(p => (/^(или|\/)$/.test(p) ? ` ${esc(p)} ` : `<kbd>${esc(p)}</kbd>`))
+        .join('')}</td><td>${esc(what)}</td></tr>`
+  ).join('')}</table>`;
+}
+function hotkeysCard() {
+  return `<section class="settings-card"><h3>${t('Горячие клавиши')}</h3><p>${t('Работают в главном окне, когда курсор не в поле ввода (кроме Ctrl-сочетаний).')}</p>${hotkeysTable()}</section>`;
+}
+function showHotkeys() {
+  if (document.querySelector('.nx-dialog.hotkeys-dialog')) return;
+  const d = document.createElement('dialog');
+  d.className = 'nx-dialog hotkeys-dialog';
+  d.innerHTML = `<form method="dialog"><h2>${t('Горячие клавиши')}</h2>${hotkeysTable()}<div class="nx-dialog-actions"><button value="ok" class="primary">${t('Понятно')}</button></div></form>`;
+  document.body.append(d);
+  d.addEventListener('click', e => {
+    if (e.target === d) d.close();
+  });
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
 }
 async function run(fn) {
   try {
@@ -158,7 +218,8 @@ async function run(fn) {
 const isState = x =>
   !!x && typeof x === 'object' && 'accounts' in x && 'settings' in x && 'libraryState' in x;
 async function call(name, payload) {
-  if (!api) throw Error('Это браузерный просмотр. Вход, сканирование и запуск доступны в приложении Nexus.');
+  if (!api)
+    throw Error(t('Это браузерный просмотр. Вход, сканирование и запуск доступны в приложении Nexus.'));
   const result = await api[name](payload);
   if (isState(result)) return absorbState(result);
   if (result && isState(result.state)) return { ...result, state: absorbState(result.state) };
@@ -201,8 +262,8 @@ function parseMoney(text) {
 // Both stores in one format: Steam pages write "$69.99", Epic "9,99 $" and "0" for free games.
 function displayPrice(offer) {
   if (Number.isFinite(offer?.amount) && offer.currency)
-    return offer.amount === 0 ? 'Бесплатно' : money(offer);
-  if (offer?.price && parseMoney(offer.price) === 0) return 'Бесплатно';
+    return offer.amount === 0 ? t('Бесплатно') : money(offer);
+  if (offer?.price && parseMoney(offer.price) === 0) return t('Бесплатно');
   return offer?.price || '';
 }
 function displayOriginal(offer, price) {
@@ -216,13 +277,13 @@ function displayOriginal(offer, price) {
 }
 function salePrice(offer) {
   if (offer?.country && offer.country !== (state.settings.storeCountry || 'US'))
-    return '<span class="price-pending">Загрузка цены…</span>';
+    return `<span class="price-pending">${t('Загрузка цены…')}</span>`;
   const price = displayPrice(offer);
   if (price) {
     const original = displayOriginal(offer, price);
     return `<span class="price-value">${esc(price)}</span>${original ? `<del>${esc(original)}</del>` : ''}${offer.discount > 0 ? `<b class="sale-percent">−${offer.discount}%</b>` : ''}${saleEndTag(offer)}`;
   }
-  return `<span class="price-pending" title="${esc(offer?.priceError || '')}">${offer?.priceStatus === 'error' ? 'Цена недоступна' : offer?.priceStatus === 'unavailable' ? esc(offer.priceError || 'Нет цены в регионе') : 'Загрузка цены…'}</span>`;
+  return `<span class="price-pending" title="${esc(offer?.priceError || '')}">${offer?.priceStatus === 'error' ? t('Цена недоступна') : offer?.priceStatus === 'unavailable' ? esc(offer.priceError || t('Нет цены в регионе')) : t('Загрузка цены…')}</span>`;
 }
 function priceOffers(g) {
   if (g.storeOffers?.length) return g.storeOffers;
@@ -255,8 +316,8 @@ function bestOffer(offers) {
 function bestBadge(g) {
   const b = bestOffer(priceOffers(g));
   if (!b) return '';
-  if (b.equal) return '<div class="best-price equal">Цена одинаковая в обоих магазинах</div>';
-  return `<div class="best-price">Дешевле в ${names[b.provider]} на ${esc(money({ amount: b.saving, currency: b.currency }))}</div>`;
+  if (b.equal) return `<div class="best-price equal">${t('Цена одинаковая в обоих магазинах')}</div>`;
+  return `<div class="best-price">${t('Дешевле в {0} на {1}', [names[b.provider], esc(money({ amount: b.saving, currency: b.currency }))])}</div>`;
 }
 function ownsOffer(offer) {
   return (
@@ -351,7 +412,7 @@ function safeImage(value) {
   }
 }
 // Saved store lists may still hold the search's 231×87 capsule: its double-size file is sharper.
-const sharpCapsule = url => url.replace(/\/capsule_231x87\.jpg(?=\?|$)/,'/capsule_231x87_2x.jpg');
+const sharpCapsule = url => url.replace(/\/capsule_231x87\.jpg(?=\?|$)/, '/capsule_231x87_2x.jpg');
 function artwork(g) {
   return (
     sharpCapsule(safeImage(g.image) || '') ||
@@ -365,24 +426,24 @@ function artwork(g) {
 function artTag(g, cls = '') {
   const src = artwork(g);
   return src
-    ? `<img class="${cls}" data-fallback="${esc(g.steam ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.steam}/header.jpg` : src)}" src="${esc(src)}" alt="Обложка ${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">`
-    : '<span class="cover-missing">Обложка недоступна</span>';
+    ? `<img class="${cls}" data-fallback="${esc(g.steam ? `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${g.steam}/header.jpg` : src)}" src="${esc(src)}" alt="${t('Обложка {0}', [esc(g.name)])}" loading="lazy" referrerpolicy="no-referrer">`
+    : `<span class="cover-missing">${t('Обложка недоступна')}</span>`;
 }
 function ownershipBadge(g) {
   const ps = [...new Set(ownedProviders(g))];
   return ps.length
-    ? `<div class="owned-badge">✓ Уже в библиотеке: ${ps.map(p => names[p]).join(' · ')}</div>`
+    ? `<div class="owned-badge">✓ ${t('Уже в библиотеке: {0}', [ps.map(p => names[p]).join(' · ')])}</div>`
     : '';
 }
 // extra: a line under the prices (where a wishlist entry came from).
 function card(g, extra = '') {
   g = game(g.id) || g;
-  return `<article class="game-card" data-price-game="${esc(g.id)}" data-preview="${esc(g.id)}"><button class="heart ${has('wishlist', g.id) ? 'saved' : ''}" data-wish="${esc(g.id)}" aria-label="${has('wishlist', g.id) ? 'Убрать из' : 'Добавить в'} желаемое: ${esc(g.name)}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="card-open" data-detail="${esc(g.id)}"><div class="card-art real-cover">${artTag(g)}</div><div class="card-info"><strong title="${esc(g.name)}">${esc(g.name)}</strong><div class="card-tags">${(g.tags || []).slice(0, 3).map(esc).join(' · ') || reviewLine(g, true)}</div><div class="card-prices">${
+  return `<article class="game-card" data-price-game="${esc(g.id)}" data-preview="${esc(g.id)}"><button class="heart ${has('wishlist', g.id) ? 'saved' : ''}" data-wish="${esc(g.id)}" aria-label="${t('{0} желаемое: {1}', [has('wishlist', g.id) ? t('Убрать из') : t('Добавить в'), esc(g.name)])}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="card-open" data-detail="${esc(g.id)}"><div class="card-art real-cover">${artTag(g)}</div><div class="card-info"><strong title="${esc(g.name)}">${esc(g.name)}</strong><div class="card-tags">${(g.tags || []).slice(0, 3).map(tagText).join(' · ') || reviewLine(g, true)}</div><div class="card-prices">${
     priceOffers(g)
       .map(
         o => `<div class="card-price-row"><span>${names[o.provider]}</span><div>${salePrice(o)}</div></div>`
       )
-      .join('') || '<span class="price-pending">Добавлена вручную</span>'
+      .join('') || `<span class="price-pending">${t('Добавлена вручную')}</span>`
   }</div>${ownershipBadge(g) || bestBadge(g)}${extra}</div></button></article>`;
 }
 // ---- running games and friends --------------------------------------------
@@ -427,7 +488,7 @@ function renderFriends() {
   ];
   const online = steamAll.filter(f => f.status !== 'offline').length;
   const unread = Object.values(unreadChats).reduce((n, x) => n + (Number(x) || 0), 0);
-  count.textContent = friendsState.data ? `· ${online} в сети` : '';
+  count.textContent = friendsState.data ? `· ${t('{0} в сети', [online])}` : '';
   if (typeof renderClientMenu === 'function') renderClientMenu();
   const badge = $('#friends-unread');
   if (badge) {
@@ -442,11 +503,13 @@ function renderProfiles() {
       const a = state.accounts[p] || {},
         connected = a.status === 'connected',
         status =
-          { checking: 'Проверяем вход…', signedOut: 'Не выполнен вход', unavailable: 'Проверка недоступна' }[
-            a.status
-          ] || 'Не выполнен вход';
+          {
+            checking: t('Проверяем вход…'),
+            signedOut: t('Не выполнен вход'),
+            unavailable: t('Проверка недоступна'),
+          }[a.status] || t('Не выполнен вход');
       const playing = connected ? runningOf(p) : null;
-      return `<button class="profile-chip ${connected ? 'connected' : ''} ${playing ? 'in-game' : ''}" data-page="accounts" title="${esc(names[p] + ': ' + (connected ? a.name : status) + (playing ? ' · в игре: ' + playing.name : ''))}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : p === 'steam' ? 'S' : 'E'}</span><span class="profile-text"><small>${playing ? 'В игре: ' + esc(playing.name) : names[p]} <i class="status-dot"></i></small><strong>${esc(connected ? a.name : status)}</strong></span></button>`;
+      return `<button class="profile-chip ${connected ? 'connected' : ''} ${playing ? 'in-game' : ''}" data-page="accounts" title="${esc(names[p] + ': ' + (connected ? a.name : status) + (playing ? ' · ' + t('в игре:') + ' ' + playing.name : ''))}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : p === 'steam' ? 'S' : 'E'}</span><span class="profile-text"><small>${playing ? t('В игре:') + ' ' + esc(playing.name) : names[p]} <i class="status-dot"></i></small><strong>${esc(connected ? a.name : status)}</strong></span></button>`;
     })
     .join('');
 }
@@ -486,7 +549,7 @@ async function searchCatalog(append = false) {
   };
   render();
   try {
-    if (!api) throw Error('Живой поиск доступен в приложении Nexus.');
+    if (!api) throw Error(t('Живой поиск доступен в приложении Nexus.'));
     const result = await call('searchCatalog', { query: current, country, start });
     if (sequence !== searchSequence || query.trim() !== current || page !== 'store') return;
     const merged = new Map(previous.map(g => [g.id, g]));
@@ -516,7 +579,7 @@ async function searchCatalog(append = false) {
 }
 function notice() {
   return demo
-    ? '<div class="notice warning">Демонстрационный режим: игры, лицензии и история условные. Запуск и покупка отключены. <button class="ghost" id="exit-demo">Вернуться к моей библиотеке</button></div>'
+    ? `<div class="notice warning">${t('Демонстрационный режим: игры, лицензии и история условные. Запуск и покупка отключены.')} <button class="ghost" id="exit-demo">${t('Вернуться к моей библиотеке')}</button></div>`
     : '';
 }
 function storePool() {

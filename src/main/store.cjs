@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../../ui/i18n.js');
+const { t } = i18n;
 // Store front: search, collections, prices, price watches, Epic giveaways,
 // wishlist import and "where is it cheaper".
 
@@ -92,6 +94,28 @@ class StoreService {
         )
     );
   }
+  // A new interface language: store texts (descriptions, tags, review labels) were
+  // fetched in the old one, so the cached store front, lists, searches and
+  // recommendations are dropped and fetched again in the new language.
+  languageChanged() {
+    steamLib.resetLanguageCaches?.();
+    this.searchCache.clear();
+    this.browseCache.clear();
+    this.homeCache.clear();
+    this.dlcCache.clear();
+    this.recResults.clear();
+    this.recCache.tags = {};
+    // Known games keep their description and tags across store fetches (home()
+    // prefers them): drop the ones written in the old language, except the
+    // built-in catalog, so the next fetch fills them in the new one.
+    const builtIn = new Set(catalog.map(g => g.id));
+    const stale = [...this.index.entries()].filter(
+      ([id, g]) => !builtIn.has(id) && (g.desc || g.tags?.length)
+    );
+    for (const [id, g] of stale) this.index.set(id, { ...g, desc: '', tags: [] });
+    this.saveRecCache();
+    if (this.ctx.online?.()) this.freeGames(true).catch(e => this.ctx.log?.warn('free', e.message));
+  }
   notify(title, body, onClick) {
     if (!Notification.isSupported()) return;
     const n = new Notification({ title, body, icon });
@@ -125,16 +149,17 @@ class StoreService {
     return this.ctx.settings.storeCountry;
   }
   checkCountry(country) {
-    if (!COUNTRIES.includes(country)) throw Error('Некорректный регион');
+    if (!COUNTRIES.includes(country)) throw Error(t('Некорректный регион'));
   }
 
   // ---- catalogue -------------------------------------------------------------
 
   async search({ query, country, start = 0 }) {
     if (typeof query !== 'string' || query.length > 200 || !query.trim())
-      throw Error('Введите название игры');
+      throw Error(t('Введите название игры'));
     this.checkCountry(country);
-    if (!Number.isInteger(start) || start < 0 || start > 5000) throw Error('Некорректные параметры поиска');
+    if (!Number.isInteger(start) || start < 0 || start > 5000)
+      throw Error(t('Некорректные параметры поиска'));
     const key = JSON.stringify([query.trim(), country, start]),
       cached = this.searchCache.get(key);
     if (cached && Date.now() - cached.checkedAt < 180000) return cached;
@@ -148,10 +173,10 @@ class StoreService {
     return result;
   }
   async browse({ kind, country, provider = 'steam' }) {
-    if (!['new', 'top', 'coming', 'sales', 'free'].includes(kind)) throw Error('Некорректная подборка');
+    if (!['new', 'top', 'coming', 'sales', 'free'].includes(kind)) throw Error(t('Некорректная подборка'));
     this.checkCountry(country);
     if (provider === 'epic') return this.browseEpicList(kind, country);
-    if (provider !== 'steam') throw Error('Неизвестный магазин');
+    if (provider !== 'steam') throw Error(t('Неизвестный магазин'));
     const key = kind + ':' + country,
       old = this.browseCache.get(key);
     if (old && Date.now() - old.checkedAt < 180000) return old;
@@ -213,8 +238,9 @@ class StoreService {
         })
       );
       offers = found.filter(Boolean);
-      note =
-        'Самые продаваемые в Steam игры, которые есть в Epic Games: свой список лидеров Epic сторонним программам не отдаёт.';
+      note = t(
+        'Самые продаваемые в Steam игры, которые есть в Epic Games: свой список лидеров Epic сторонним программам не отдаёт.'
+      );
     } else offers = (await browseEpic(this.epicFetch, kind, country)).offers;
     const items = combineOffers(offers.map(o => ({ ...o, country }))).map(g => {
       const previous = this.index.get(g.id);
@@ -231,7 +257,7 @@ class StoreService {
   }
   async home({ country, force = false }) {
     this.checkCountry(country);
-    if (typeof force !== 'boolean') throw Error('Некорректные параметры витрины');
+    if (typeof force !== 'boolean') throw Error(t('Некорректные параметры витрины'));
     const old = this.homeCache.get(country);
     if (!force && old && Date.now() - old.checkedAt < 300000) return old;
     const result = await fetchHome(this.fetchers(), country);
@@ -279,7 +305,7 @@ class StoreService {
     if (old && Date.now() - old.checkedAt < 600000) return old;
     const details = async appId => {
       const u = new URL('https://store.steampowered.com/api/appdetails');
-      u.search = new URLSearchParams({ appids: appId, cc: country, l: 'russian' });
+      u.search = new URLSearchParams({ appids: appId, cc: country, l: i18n.steamLanguage() });
       return (await responseJSON(this.ctx.publicFetch, u.href))[appId];
     };
     // DLC the Steam accounts already have are not offered: the library lists games only,
@@ -412,7 +438,7 @@ class StoreService {
   }
   async recommendations({ country, force = false } = {}) {
     this.checkCountry(country);
-    if (typeof force !== 'boolean') throw Error('Некорректные параметры рекомендаций');
+    if (typeof force !== 'boolean') throw Error(t('Некорректные параметры рекомендаций'));
     const owned = this.ownedForRecommendations();
     const key = owned
       .map(g => g.id)
@@ -502,8 +528,8 @@ class StoreService {
     if (queries.length && failures.length === queries.length)
       throw Error(
         failures.some(m => /HTTP 429/.test(m))
-          ? 'Steam временно ограничил запросы. Подборка обновится через несколько минут — нажмите ↻.'
-          : 'Поиск Steam сейчас недоступен. Попробуйте позже — нажмите ↻.'
+          ? t('Steam временно ограничил запросы. Подборка обновится через несколько минут — нажмите ↻.')
+          : t('Поиск Steam сейчас недоступен. Попробуйте позже — нажмите ↻.')
       );
     const index = recommend.ownedIndex(owned);
     const fresh = [...offers.values()].filter(o => !recommend.isOwned(index, o));
@@ -549,9 +575,9 @@ class StoreService {
   // ---- prices ------------------------------------------------------------
 
   async gamePrices({ id, force = false }) {
-    if (typeof id !== 'string' || typeof force !== 'boolean') throw Error('Некорректная игра');
+    if (typeof id !== 'string' || typeof force !== 'boolean') throw Error(t('Некорректная игра'));
     const g = this.find(id);
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     const country = this.country();
     const partial = (
       g.storeOffers?.length
@@ -599,7 +625,7 @@ class StoreService {
   // the «Дополнения» of the library page, «Свойства» and the store page.
   async gameDlc({ appId }) {
     appId = String(appId || '');
-    if (!/^\d{1,10}$/.test(appId)) throw Error('Дополнения есть только у игр Steam');
+    if (!/^\d{1,10}$/.test(appId)) throw Error(t('Дополнения есть только у игр Steam'));
     const country = this.country() || 'US';
     this.gameDlcCache ||= new LruMap(100);
     const key = appId + ':' + country,
@@ -612,7 +638,7 @@ class StoreService {
     });
     if (old && Date.now() - old.at < 1800000) return mark(old.value);
     const u = new URL('https://store.steampowered.com/api/appdetails');
-    u.search = new URLSearchParams({ appids: appId, cc: country, l: 'russian', filters: 'basic' });
+    u.search = new URLSearchParams({ appids: appId, cc: country, l: i18n.steamLanguage(), filters: 'basic' });
     const data = (await responseJSON(this.ctx.publicFetch, u.href))?.[appId];
     const ids = (data?.success ? data.data?.dlc || [] : []).map(String).filter(x => /^\d{1,10}$/.test(x));
     const items = ids.length
@@ -625,7 +651,7 @@ class StoreService {
   }
   async storePage({ id }) {
     const g = typeof id === 'string' ? this.find(id) : null;
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     const page = require('../store-page.cjs');
     const appId = String(g.steam || g.storeOffers?.find(o => o.provider === 'steam')?.appId || '');
     const epic = g.storeOffers?.find(
@@ -643,7 +669,7 @@ class StoreService {
     let value;
     if (/^\d{1,10}$/.test(appId)) {
       const u = new URL('https://store.steampowered.com/api/appdetails');
-      u.search = new URLSearchParams({ appids: appId, cc: country, l: 'russian' });
+      u.search = new URLSearchParams({ appids: appId, cc: country, l: i18n.steamLanguage() });
       value = page.parseAppDetails((await responseJSON(this.ctx.publicFetch, u.href))?.[appId], appId);
     } else {
       const u = new URL('https://store.epicgames.com/graphql');
@@ -672,20 +698,20 @@ class StoreService {
   }
   async deals({ id }) {
     const g = this.find(id);
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     return this.ctx.integrations.deals(g, this.country());
   }
   watch({ id, provider }) {
     const g = this.find(id);
-    if (!g || !providerNames[provider]) throw Error('Игра не найдена');
+    if (!g || !providerNames[provider]) throw Error(t('Игра не найдена'));
     let offer = g.storeOffers?.find(o => o.provider === provider);
     if (!offer && provider === 'steam' && g.steam) offer = { provider, appId: g.steam };
-    if (!offer?.appId) throw Error('Сначала найдите точное предложение этого магазина через поиск');
+    if (!offer?.appId) throw Error(t('Сначала найдите точное предложение этого магазина через поиск'));
     const country = this.country(),
       key = [provider, offer.namespace || '', offer.appId, country].join(':');
     const s = this.ctx.settings;
     if (!s.priceWatches.some(w => w.key === key)) {
-      if (s.priceWatches.length >= 100) throw Error('Можно отслеживать до 100 предложений');
+      if (s.priceWatches.length >= 100) throw Error(t('Можно отслеживать до 100 предложений'));
       const w = {
         key,
         id: g.id,
@@ -723,10 +749,10 @@ class StoreService {
   }
   target({ key, target }) {
     const w = this.ctx.settings.priceWatches.find(w => w.key === key);
-    if (!w) throw Error('Отслеживание не найдено');
+    if (!w) throw Error(t('Отслеживание не найдено'));
     if (target !== null && (!Number.isFinite(target) || target < 0 || target > 100000000))
-      throw Error('Введите корректную цену');
-    if (target !== null && !w.current?.currency) throw Error('Дождитесь подтверждения валюты магазином');
+      throw Error(t('Введите корректную цену'));
+    if (target !== null && !w.current?.currency) throw Error(t('Дождитесь подтверждения валюты магазином'));
     w.target = target;
     w.targetCurrency = w.current?.currency;
     this.ctx.storage.saveSettings();
@@ -757,7 +783,7 @@ class StoreService {
   }
   toggle({ list, id }) {
     if (!['favorites', 'wishlist'].includes(list) || typeof id !== 'string' || id.length > 160)
-      throw Error('Некорректные параметры');
+      throw Error(t('Некорректные параметры'));
     const g = this.index.get(id) || this.ctx.library.games.find(x => x.id === id);
     if (g) this.save(g);
     const s = this.ctx.settings;
@@ -769,9 +795,9 @@ class StoreService {
   // account: optional account key ("steam:1", "epic:<id>"). A copy owned by
   // another connected account does not block buying for this one.
   buyUrl({ id, provider, account }) {
-    if (!providerNames[provider]) throw Error('Неизвестный магазин');
+    if (!providerNames[provider]) throw Error(t('Неизвестный магазин'));
     const g = this.find(id);
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     const offer = g.storeOffers?.find(o => o.provider === provider);
     const target =
       offer ||
@@ -788,15 +814,15 @@ class StoreService {
     if (ownsOffer(ownedOffers(scope), target))
       throw Error(
         buyer
-          ? `Это предложение уже есть на аккаунте ${buyer.name}.`
-          : 'Это предложение уже есть в библиотеке подключённого аккаунта.'
+          ? t('Это предложение уже есть на аккаунте {0}.', [buyer.name])
+          : t('Это предложение уже есть в библиотеке подключённого аккаунта.')
       );
     let url = offer?.url;
     if (!url && !g.storeOffers) {
       if (provider === 'steam' && g.steam) url = storeUrl(provider, g);
       else if (provider === 'epic' && g.epic) url = `https://store.epicgames.com/p/${g.epic}`;
     }
-    if (!url) throw Error('Для этого предложения нет ссылки покупки. Найдите игру через поиск Nexus.');
+    if (!url) throw Error(t('Для этого предложения нет ссылки покупки. Найдите игру через поиск Nexus.'));
     checkStoreUrl(provider, url);
     this.ctx.settings.preferred[id] = provider;
     this.ctx.storage.saveSettings();
@@ -823,8 +849,8 @@ class StoreService {
           fresh.map(g => ({
             kind: 'giveaway',
             key: 'giveaway:' + giveawayKey(g),
-            title: `Бесплатно в Epic Games: ${g.name}`,
-            body: 'Заберите игру в магазине Epic Games, пока раздача идёт',
+            title: t('Бесплатно в Epic Games: {0}', [g.name]),
+            body: t('Заберите игру в магазине Epic Games, пока раздача идёт'),
             image: typeof g.image === 'string' ? g.image : '',
           })),
           { system: !!this.ctx.settings.notifyGiveaways }
@@ -836,7 +862,7 @@ class StoreService {
   claimUrl({ appId }) {
     const g =
       this.free?.current.find(x => x.appId === appId) || this.free?.upcoming.find(x => x.appId === appId);
-    if (!g?.url) throw Error('Ссылка на раздачу недоступна');
+    if (!g?.url) throw Error(t('Ссылка на раздачу недоступна'));
     checkStoreUrl('epic', g.url);
     return g.url;
   }
@@ -969,8 +995,10 @@ class StoreService {
     if (!token && !appIds.length)
       throw Error(
         signedIn
-          ? 'Steam не отдал список желаемого'
-          : 'нет входа в Steam, а список желаемого закрыт настройками приватности. Войдите в Steam в «Аккаунтах»'
+          ? t('Steam не отдал список желаемого')
+          : t(
+              'нет входа в Steam, а список желаемого закрыт настройками приватности. Войдите в Steam в «Аккаунтах»'
+            )
       );
     const names = await steamLib
       .storeItems(this.ctx.publicFetch, appIds, this.country())
@@ -982,7 +1010,7 @@ class StoreService {
     // The account is signed in to Nexus, not to the store site. The store asks for a
     // security check a person passes: the window shows «Войти в магазин Epic».
     if (wishlist.epicNotSignedIn(result)) {
-      const e = Error('нужно войти в магазин Epic: нажмите «Войти в магазин Epic»');
+      const e = Error(t('нужно войти в магазин Epic: нажмите «Войти в магазин Epic»'));
       e.storeSignIn = true;
       throw e;
     }
@@ -1063,7 +1091,7 @@ class StoreService {
   checkWishSales() {
     const s = this.ctx.settings;
     const games = s.wishlist.map(id => this.find(id)).filter(Boolean);
-    const date = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+    const date = t => new Date(t).toLocaleDateString(i18n.locale(), { day: 'numeric', month: 'long' });
     return (
       this.ctx.notices?.add(saleNotices(games, this.country(), providerNames, date), {
         system: s.notifyWishSales !== false,
@@ -1095,7 +1123,7 @@ class StoreService {
   // A page of the games on sale. provider 'all' interleaves Steam and Epic; each store
   // has its own position (cursor) in its list, null when it has no more.
   async deals({ provider = 'all', sort = 'popular', steamStart = 0, epicStart = 0 } = {}) {
-    if (!['all', 'steam', 'epic'].includes(provider)) throw Error('Неизвестный магазин');
+    if (!['all', 'steam', 'epic'].includes(provider)) throw Error(t('Неизвестный магазин'));
     const country = this.country();
     const key = JSON.stringify([provider, sort, steamStart, epicStart, country]);
     this.dealsCache ||= new LruMap(40);
@@ -1110,7 +1138,9 @@ class StoreService {
     const empty = { offers: [], total: 0, next: null };
     const part = (r, name) => {
       if (r.status === 'fulfilled') return r.value || empty;
-      errors.push(`${name}: ${/HTTP \d+/.exec(r.reason?.message)?.[0] || r.reason?.message || 'нет ответа'}`);
+      errors.push(
+        `${name}: ${/HTTP \d+/.exec(r.reason?.message)?.[0] || r.reason?.message || t('нет ответа')}`
+      );
       return empty;
     };
     const s = part(steam, 'Steam'),
@@ -1195,7 +1225,7 @@ function checkStoreUrl(provider, url) {
       ? target.hostname === 'store.steampowered.com' && /^\/app\/\d+\//.test(target.pathname)
       : target.hostname === 'store.epicgames.com' &&
         /^(?:\/[a-z]{2}(?:-[a-z]{2})?)?\/p\/[a-z0-9-]+$/i.test(target.pathname));
-  if (!ok) throw Error('Некорректная ссылка предложения');
+  if (!ok) throw Error(t('Некорректная ссылка предложения'));
 }
 
 function regionGame(g, country) {

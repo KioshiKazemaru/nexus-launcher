@@ -1,6 +1,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The interface language, read by ui/i18n.js before the page's own scripts run.
+contextBridge.exposeInMainWorld('nexusI18n', { lang: ipcRenderer.sendSync('nexus:lang') });
+
 // The overlay and its corner window (HUD): only the overlay channels (main.cjs
 // registers them with `overlay: true`). Results are unwrapped like in preload.cjs.
 const channels = [

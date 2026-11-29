@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Sending Steam messages through the running Steam client, without its windows.
 //
 // Steam has no Web API for sending, and a second sign-in to Steam's chat
@@ -27,7 +28,7 @@ function enabled(steamDir) {
   }
 }
 function enable(steamDir) {
-  if (!steamDir) throw Error('Папка Steam не найдена');
+  if (!steamDir) throw Error(t('Папка Steam не найдена'));
   fs.writeFileSync(flagPath(steamDir), '');
 }
 
@@ -49,8 +50,8 @@ async function target(fetchImpl = fetch) {
 function evaluate(url, expression, { WebSocketImpl = globalThis.WebSocket, timeout = 20000 } = {}) {
   return new Promise((resolve, reject) => {
     const ws = new WebSocketImpl(url);
-    const timer = setTimeout(() => (ws.close(), reject(Error('клиент Steam не ответил'))), timeout);
-    ws.onerror = () => (clearTimeout(timer), reject(Error('клиент Steam не ответил')));
+    const timer = setTimeout(() => (ws.close(), reject(Error(t('клиент Steam не ответил')))), timeout);
+    ws.onerror = () => (clearTimeout(timer), reject(Error(t('клиент Steam не ответил'))));
     ws.onopen = () =>
       ws.send(
         JSON.stringify({
@@ -72,7 +73,9 @@ function evaluate(url, expression, { WebSocketImpl = globalThis.WebSocket, timeo
       if (r.result?.exceptionDetails)
         reject(
           Error(
-            'клиент Steam: ' + (r.result.exceptionDetails.exception?.description || 'ошибка').split('\n')[0]
+            t('клиент Steam:') +
+              ' ' +
+              (r.result.exceptionDetails.exception?.description || t('ошибка')).split('\n')[0]
           )
         );
       else resolve(r.result?.result?.value);
@@ -98,21 +101,21 @@ function sendExpression(accountId, text) {
 // → server time (ms) of the sent message; throws with a reason.
 async function sendFriendMessage(friendId64, text, deps = {}) {
   const url = await target(deps.fetch);
-  if (!url) throw Object.assign(Error('порт клиента Steam закрыт'), { code: 'NO_PORT' });
+  if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
   const accountId = Number(BigInt(String(friendId64)) - STEAM_ID_BASE);
-  if (!Number.isSafeInteger(accountId) || accountId <= 0) throw Error('Друг не найден');
+  if (!Number.isSafeInteger(accountId) || accountId <= 0) throw Error(t('Друг не найден'));
   const r = await evaluate(url, sendExpression(accountId, text), deps);
   if (r?.error === 'notready')
-    throw Object.assign(Error('клиент Steam ещё входит в аккаунт'), { code: 'NOT_READY' });
-  if (!r || r.error) throw Error('клиент Steam не открыл чат с другом');
+    throw Object.assign(Error(t('клиент Steam ещё входит в аккаунт')), { code: 'NOT_READY' });
+  if (!r || r.error) throw Error(t('клиент Steam не открыл чат с другом'));
   // The client's send error: 0 none, 1 generic, 2 not friends, 3 no permission in a group, 4 rate limit.
   if (r.result === 2)
-    throw Object.assign(Error('Steam не разрешил отправку: вы не друзья или игрок ограничил сообщения'), {
+    throw Object.assign(Error(t('Steam не разрешил отправку: вы не друзья или игрок ограничил сообщения')), {
       eresult: 15,
     });
   if (r.result === 4)
-    throw Object.assign(Error('Steam: слишком много сообщений, подождите немного'), { eresult: 84 });
-  if (r.result) throw Error(`клиент Steam не отправил сообщение (${r.result})`);
+    throw Object.assign(Error(t('Steam: слишком много сообщений, подождите немного')), { eresult: 84 });
+  if (r.result) throw Error(t('клиент Steam не отправил сообщение ({0})', [r.result]));
   return r.at ? r.at * 1000 : Date.now();
 }
 
@@ -121,9 +124,9 @@ async function sendFriendMessage(friendId64, text, deps = {}) {
 // (0 offline, 1 online, 3 away, 7 invisible). → the state the client now shows.
 const CLIENT_PERSONA = { online: 1, away: 3, invisible: 7, off: 0 };
 async function setPersonaState(status, deps = {}) {
-  if (!Object.hasOwn(CLIENT_PERSONA, status)) throw Error('Неизвестный статус');
+  if (!Object.hasOwn(CLIENT_PERSONA, status)) throw Error(t('Неизвестный статус'));
   const url = await target(deps.fetch);
-  if (!url) throw Object.assign(Error('порт клиента Steam закрыт'), { code: 'NO_PORT' });
+  if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
   const r = await evaluate(
     url,
     `(() => {
@@ -135,8 +138,8 @@ async function setPersonaState(status, deps = {}) {
     deps
   );
   if (r?.error === 'notready')
-    throw Object.assign(Error('клиент Steam ещё входит в аккаунт'), { code: 'NOT_READY' });
-  if (!r || r.error) throw Error('клиент Steam не сменил статус');
+    throw Object.assign(Error(t('клиент Steam ещё входит в аккаунт')), { code: 'NOT_READY' });
+  if (!r || r.error) throw Error(t('клиент Steam не сменил статус'));
   return r.state;
 }
 
@@ -144,7 +147,7 @@ async function setPersonaState(status, deps = {}) {
 // Only for the account signed in to the client (accountId: its 32-bit id).
 async function clientCall(accountId, body, deps = {}) {
   const url = await target(deps.fetch);
-  if (!url) throw Object.assign(Error('порт клиента Steam закрыт'), { code: 'NO_PORT' });
+  if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
   const r = await evaluate(
     url,
     `(async () => {
@@ -156,14 +159,14 @@ async function clientCall(accountId, body, deps = {}) {
     deps
   );
   if (r?.error === 'notready')
-    throw Object.assign(Error('клиент Steam ещё входит в аккаунт'), { code: 'NOT_READY' });
+    throw Object.assign(Error(t('клиент Steam ещё входит в аккаунт')), { code: 'NOT_READY' });
   if (r?.error === 'other')
-    throw Object.assign(Error('в клиенте Steam открыт другой аккаунт'), { code: 'OTHER_ACCOUNT' });
-  if (!r || r.error) throw Error('клиент Steam не ответил');
+    throw Object.assign(Error(t('в клиенте Steam открыт другой аккаунт')), { code: 'OTHER_ACCOUNT' });
+  if (!r || r.error) throw Error(t('клиент Steam не ответил'));
   return r.value;
 }
 function myAchievements(steamId64, appId, deps = {}) {
-  if (!/^\d{1,10}$/.test(String(appId))) throw Error('Некорректная игра');
+  if (!/^\d{1,10}$/.test(String(appId))) throw Error(t('Некорректная игра'));
   const accountId = Number(BigInt(String(steamId64)) - STEAM_ID_BASE);
   return clientCall(
     accountId,
@@ -285,8 +288,8 @@ class SteamClientEvents {
           pending.set(n, { res, rej });
           ws.send(JSON.stringify({ id: n, method, params }));
         });
-      const timer = setTimeout(() => (ws.close(), reject(Error('клиент Steam не ответил'))), 15000);
-      ws.onerror = () => (clearTimeout(timer), reject(Error('клиент Steam не ответил')));
+      const timer = setTimeout(() => (ws.close(), reject(Error(t('клиент Steam не ответил')))), 15000);
+      ws.onerror = () => (clearTimeout(timer), reject(Error(t('клиент Steam не ответил'))));
       ws.onclose = () => {
         if (this.ws === ws) this.ws = null;
       };
@@ -300,7 +303,7 @@ class SteamClientEvents {
         if (r.id && pending.has(r.id)) {
           const x = pending.get(r.id);
           pending.delete(r.id);
-          if (r.error) x.rej(Error(r.error.message || 'ошибка'));
+          if (r.error) x.rej(Error(r.error.message || t('ошибка')));
           else x.res(r.result);
         } else if (r.method === 'Runtime.bindingCalled' && r.params?.name === BINDING) {
           const e = parseEvent(r.params.payload);
@@ -311,7 +314,7 @@ class SteamClientEvents {
         try {
           await call('Runtime.addBinding', { name: BINDING });
           const r = await call('Runtime.evaluate', { expression: HOOK, returnByValue: true });
-          if (r?.result?.value !== 'ok') throw Error('клиент Steam ещё входит в аккаунт');
+          if (r?.result?.value !== 'ok') throw Error(t('клиент Steam ещё входит в аккаунт'));
           clearTimeout(timer);
           this.ws = ws;
           this.log?.info('chat', 'steam: new messages come from the Steam client');

@@ -1,4 +1,5 @@
 'use strict';
+const { t, mark } = require('../../ui/i18n.js');
 // The official clients (Epic Games Launcher, Steam) that install games and
 // open store links. When a client is missing — or Windows still has a link
 // to a client that was deleted — Nexus offers to install it: the official
@@ -27,7 +28,7 @@ const CLIENTS = {
     file: 'EpicGamesLauncherInstaller.msi',
     signer: /Epic Games/i,
     signerName: 'Epic Games',
-    size: '≈250 МБ',
+    size: mark('≈250 МБ'),
     site: 'https://store.epicgames.com/download',
     // The folder that holds "Launcher\…" (C:\Program Files (x86)\Epic Games by default).
     defaultDir: () => path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Epic Games'),
@@ -48,7 +49,7 @@ const CLIENTS = {
     file: 'SteamSetup.exe',
     signer: /Valve/i,
     signerName: 'Valve',
-    size: '≈2 МБ (сам Steam загрузится после установки)',
+    size: mark('≈2 МБ (сам Steam загрузится после установки)'),
     site: 'https://store.steampowered.com/about/',
     defaultDir: () => path.join(process.env['ProgramFiles(x86)'] || 'C:\\Program Files (x86)', 'Steam'),
     rootOf: exe => path.dirname(exe),
@@ -129,9 +130,9 @@ class ClientInstaller {
     const suggested = [remembered, old].find(driveOk) || c.defaultDir();
     for (;;) {
       const { canceled, filePaths } = await dialog.showOpenDialog(this.ctx.mainWindow?.() || null, {
-        title: `Куда установить ${c.name}?`,
+        title: t('Куда установить {0}?', [c.name]),
         defaultPath: suggested,
-        buttonLabel: 'Установить сюда',
+        buttonLabel: t('Установить сюда'),
         properties: ['openDirectory', 'createDirectory', 'promptToCreate'],
       });
       if (canceled || !filePaths?.[0]) return null;
@@ -144,10 +145,10 @@ class ClientInstaller {
       }
       const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
         type: 'warning',
-        buttons: ['Выбрать другую папку', 'Отмена'],
+        buttons: [t('Выбрать другую папку'), t('Отмена')],
         defaultId: 0,
         cancelId: 1,
-        title: 'Эта папка не подходит',
+        title: t('Эта папка не подходит'),
         message: problem,
       });
       if (response !== 0) return null;
@@ -156,21 +157,26 @@ class ClientInstaller {
   // Why a folder cannot be used ('' when it can).
   async folderProblem(c, dir) {
     if (!path.isAbsolute(dir) || /["%]/.test(dir))
-      return 'Выберите обычную папку на диске (без кавычек и знака %).';
-    if (/^\\\\/.test(dir)) return 'Сетевые папки не подходят: выберите папку на диске этого ПК.';
+      return t('Выберите обычную папку на диске (без кавычек и знака %).');
+    if (/^\\\\/.test(dir)) return t('Сетевые папки не подходят: выберите папку на диске этого ПК.');
     try {
       const st = await fsp.statfs(path.parse(dir).root);
       const free = st.bavail * st.bsize;
       if (free < c.needBytes)
-        return `На диске ${path.parse(dir).root} свободно ${(free / 1024 ** 3).toFixed(1)} ГБ, а ${c.name} нужно не меньше ${c.needBytes / 1024 ** 3} ГБ.`;
+        return t('На диске {0} свободно {1} ГБ, а {2} нужно не меньше {3} ГБ.', [
+          path.parse(dir).root,
+          (free / 1024 ** 3).toFixed(1),
+          c.name,
+          c.needBytes / 1024 ** 3,
+        ]);
     } catch {
-      return 'Этот диск недоступен.';
+      return t('Этот диск недоступен.');
     }
     return '';
   }
   // Opens a client link (steam://…, com.epicgames.launcher://…). Returns
   // 'opened', 'install-started' or 'canceled'.
-  async open(provider, uri, action = 'открыть игру') {
+  async open(provider, uri, action = t('открыть игру')) {
     if (await this.installed(provider)) {
       await shell.openExternal(uri);
       return 'opened';
@@ -183,15 +189,17 @@ class ClientInstaller {
     if (system.platform() !== 'win32') {
       const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
         type: 'question',
-        buttons: ['Открыть сайт', 'Всё равно открыть', 'Отмена'],
+        buttons: [t('Открыть сайт'), t('Всё равно открыть'), t('Отмена')],
         defaultId: 0,
         cancelId: 2,
-        title: `${c.name} не найден`,
-        message: `Чтобы ${action}, нужен ${c.name}`,
+        title: t('{0} не найден', [c.name]),
+        message: t('Чтобы {0}, нужен {1}', [action, c.name]),
         detail:
           system.platform() === 'linux' && provider === 'steam'
-            ? 'Установите Steam из репозитория дистрибутива, Flatpak или с сайта Steam, войдите в аккаунт и повторите.'
-            : `Установите ${c.name} с официального сайта, войдите в аккаунт и повторите.`,
+            ? t(
+                'Установите Steam из репозитория дистрибутива, Flatpak или с сайта Steam, войдите в аккаунт и повторите.'
+              )
+            : t('Установите {0} с официального сайта, войдите в аккаунт и повторите.', [c.name]),
       });
       if (response === 0) this.ctx.openUrl(c.site);
       else if (response === 1) {
@@ -201,17 +209,17 @@ class ClientInstaller {
       return 'canceled';
     }
     if (this.busy.has(provider)) {
-      this.ctx.toast?.(`${c.name} уже устанавливается. Игра откроется, когда установка закончится.`);
+      this.ctx.toast?.(t('{0} уже устанавливается. Игра откроется, когда установка закончится.', [c.name]));
       return 'install-started';
     }
     const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
       type: 'question',
-      buttons: ['Скачать и установить', 'Открыть сайт', 'Отмена'],
+      buttons: [t('Скачать и установить'), t('Открыть сайт'), t('Отмена')],
       defaultId: 0,
       cancelId: 2,
-      title: `${c.name} не установлен`,
-      message: `Чтобы ${action}, нужен ${c.name}`,
-      detail: `Nexus спросит, в какую папку установить, скачает официальный установщик с серверов ${provider === 'epic' ? 'Epic Games' : 'Valve'} (${c.size}), проверит его цифровую подпись и установит — Windows попросит разрешение администратора.\n\nПосле установки ${c.name} откроется: войдите в аккаунт, и выбранная игра откроется в нём автоматически.`,
+      title: t('{0} не установлен', [c.name]),
+      message: t('Чтобы {0}, нужен {1}', [action, c.name]),
+      detail: `${t('Nexus спросит, в какую папку установить, скачает официальный установщик с серверов {0} ({1}), проверит его цифровую подпись и установит — Windows попросит разрешение администратора.\n\nПосле установки {2} откроется: войдите в аккаунт, и выбранная игра откроется в нём автоматически.', [provider === 'epic' ? 'Epic Games' : 'Valve', t(c.size), c.name])}`,
     });
     if (response === 1) {
       this.ctx.openUrl(c.site);
@@ -223,7 +231,7 @@ class ClientInstaller {
     const task = this.installAndContinue(provider, uri, dir)
       .catch(e => {
         this.ctx.log.warn('client-install', `${provider}: ${e.message}`);
-        this.ctx.toast?.(`${c.name} не установлен: ${e.message}`);
+        this.ctx.toast?.(t('{0} не установлен: {1}', [c.name, e.message]));
       })
       .finally(() => {
         this.busy.delete(provider);
@@ -238,14 +246,14 @@ class ClientInstaller {
     await fsp.mkdir(dir, { recursive: true });
     const file = path.join(dir, c.file);
     try {
-      this.ctx.toast?.(`Скачиваем ${c.name}…`);
+      this.ctx.toast?.(t('Скачиваем {0}…', [c.name]));
       await this.download(c, file);
       await this.checkSignature(c, file);
-      this.ctx.toast?.(`Устанавливаем ${c.name}. Подтвердите запрос Windows.`);
+      this.ctx.toast?.(`${t('Устанавливаем {0}. Подтвердите запрос Windows.', [c.name])}`);
       await this.runInstaller(c, file, installDir);
       // The installer registers the link handler; give Windows a moment.
       for (let i = 0; i < 30 && !(await this.installed(provider)); i++) await this.sleep(2000);
-      if (!(await this.installed(provider))) throw Error('установка завершилась, но лаунчер не найден');
+      if (!(await this.installed(provider))) throw Error(t('установка завершилась, но лаунчер не найден'));
       // Report honestly where the client really is (an installer may ignore the folder).
       const exe = await this.handlerExe(provider);
       const inside = exe.toLowerCase().startsWith(installDir.toLowerCase() + path.sep);
@@ -255,8 +263,11 @@ class ClientInstaller {
       );
       this.ctx.toast?.(
         inside
-          ? `${c.name} установлен в ${installDir}. Войдите в аккаунт — игра откроется в нём.`
-          : `${c.name} установлен, но не в выбранную папку, а в ${path.dirname(exe)}. Войдите в аккаунт — игра откроется в нём.`
+          ? t('{0} установлен в {1}. Войдите в аккаунт — игра откроется в нём.', [c.name, installDir])
+          : t('{0} установлен, но не в выбранную папку, а в {1}. Войдите в аккаунт — игра откроется в нём.', [
+              c.name,
+              path.dirname(exe),
+            ])
       );
       await shell.openExternal(uri);
     } finally {
@@ -274,8 +285,8 @@ class ClientInstaller {
       signal: AbortSignal.timeout(30 * 60 * 1000),
     });
     const host = new URL(r.url || c.url).hostname;
-    if (!r.ok) throw Error(`загрузка: HTTP ${r.status}`);
-    if (!c.hosts.includes(host)) throw Error(`установщик пришёл с постороннего адреса (${host})`);
+    if (!r.ok) throw Error(t('загрузка: HTTP {0}', [r.status]));
+    if (!c.hosts.includes(host)) throw Error(t('установщик пришёл с постороннего адреса ({0})', [host]));
     const total = Number(r.headers.get('content-length')) || 0;
     const part = file + '.part';
     const out = fs.createWriteStream(part);
@@ -291,14 +302,14 @@ class ClientInstaller {
         const percent = total ? Math.floor((done / total) * 100) : 0;
         if (percent >= shown + 25 && percent < 100) {
           shown = percent - (percent % 25);
-          this.ctx.toast?.(`Скачиваем ${c.name}: ${shown}%`);
+          this.ctx.toast?.(t('Скачиваем {0}: {1}%', [c.name, shown]));
         }
       }
     } finally {
       await new Promise(res => out.end(res));
     }
-    if (total && done !== total) throw Error('загрузка прервалась');
-    if (done < 1024 * 1024 && c.file.endsWith('.msi')) throw Error('скачан неполный установщик');
+    if (total && done !== total) throw Error(t('загрузка прервалась'));
+    if (done < 1024 * 1024 && c.file.endsWith('.msi')) throw Error(t('скачан неполный установщик'));
     await fsp.rename(part, file);
   }
   // The installer must carry a valid signature of the store itself.
@@ -313,8 +324,9 @@ class ClientInstaller {
     });
     const sig = JSON.parse(stdout);
     if (sig.Status !== 'Valid')
-      throw Error(`у установщика нет действительной подписи (${sig.Status || 'нет'}): файл удалён`);
-    if (!c.signer.test(sig.Subject || '')) throw Error(`установщик подписан не ${c.signerName}: файл удалён`);
+      throw Error(t('у установщика нет действительной подписи ({0}): файл удалён', [sig.Status || t('нет')]));
+    if (!c.signer.test(sig.Subject || ''))
+      throw Error(t('установщик подписан не {0}: файл удалён', [c.signerName]));
   }
   // Runs the installer with administrator rights (Windows shows its own prompt).
   async runInstaller(c, file, dir) {
@@ -329,9 +341,9 @@ class ClientInstaller {
       });
     } catch (e) {
       if (/cancel|отмен/i.test(String(e.stderr || e.message)))
-        throw Error('установка отменена в окне Windows');
+        throw Error(t('установка отменена в окне Windows'));
       if (Number.isInteger(e.code) && OK_EXIT.has(e.code)) return;
-      throw Error(`установщик завершился с кодом ${e.code ?? '?'}`);
+      throw Error(t('установщик завершился с кодом {0}', [e.code ?? '?']));
     }
   }
 }

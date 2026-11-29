@@ -327,3 +327,42 @@ button {
     grid-column: span 2;
   }
 }
+
+/* «Закрыть игру?» (overlay.js askClose) */
+.ov-dialog {
+  max-width: 380px;
+  padding: 20px 22px;
+  border: 0;
+  border-radius: 6px;
+  color: #dfe3e6;
+  background: #1e252e;
+  box-shadow: 0 18px 50px #000a;
+}
+.ov-dialog::backdrop {
+  background: #0009;
+}
+.ov-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 17px;
+}
+.ov-dialog p {
+  margin: 0 0 18px;
+  color: #9aa6b2;
+}
+.ov-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+.ov-dialog-actions button {
+  padding: 7px 14px;
+  border: 0;
+  border-radius: 3px;
+  color: #fff;
+  background: #3a4350;
+  font: inherit;
+  cursor: pointer;
+}
+.ov-dialog-actions .danger {
+  background: #c23b3b;
+}

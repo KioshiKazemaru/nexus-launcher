@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Collections and hidden games.
 //
 // Steam keeps library collections in
@@ -13,7 +14,7 @@ const MAX_COLLECTIONS = 200;
 const MAX_NAME = 80;
 
 function parseSteamCollections(json) {
-  if (!Array.isArray(json)) throw Error('Неизвестный формат коллекций Steam');
+  if (!Array.isArray(json)) throw Error(t('Неизвестный формат коллекций Steam'));
   const out = [];
   for (const entry of json) {
     const [key, item] = Array.isArray(entry) ? entry : [];
@@ -40,7 +41,7 @@ function parseSteamCollections(json) {
 
 function validName(name) {
   const n = typeof name === 'string' ? name.trim().replace(/\s+/g, ' ') : '';
-  if (!n || n.length > MAX_NAME) throw Error(`Название коллекции: от 1 до ${MAX_NAME} символов`);
+  if (!n || n.length > MAX_NAME) throw Error(t('Название коллекции: от 1 до {0} символов', [MAX_NAME]));
   return n;
 }
 
@@ -114,9 +115,9 @@ function importSteamCollections(settings, parsed, steamToGame) {
 
 function createCollection(settings, name, newId) {
   const n = validName(name);
-  if (settings.collections.length >= MAX_COLLECTIONS) throw Error('Слишком много коллекций');
+  if (settings.collections.length >= MAX_COLLECTIONS) throw Error(t('Слишком много коллекций'));
   if (settings.collections.some(c => c.name.toLowerCase() === n.toLowerCase()))
-    throw Error('Такая коллекция уже есть');
+    throw Error(t('Такая коллекция уже есть'));
   const c = { id: newId, name: n, games: [], source: 'nexus' };
   settings.collections.push(c);
   return c;
@@ -124,13 +125,13 @@ function createCollection(settings, name, newId) {
 
 function setInCollection(settings, collectionId, gameId, include) {
   const c = settings.collections.find(x => x.id === collectionId);
-  if (!c) throw Error('Коллекция не найдена');
-  if (typeof gameId !== 'string' || gameId.length > 200) throw Error('Некорректная игра');
+  if (!c) throw Error(t('Коллекция не найдена'));
+  if (typeof gameId !== 'string' || gameId.length > 200) throw Error(t('Некорректная игра'));
   c.games = include ? [...new Set([...c.games, gameId])] : c.games.filter(x => x !== gameId);
 }
 
 function setHidden(settings, gameId, hidden) {
-  if (typeof gameId !== 'string' || gameId.length > 200) throw Error('Некорректная игра');
+  if (typeof gameId !== 'string' || gameId.length > 200) throw Error(t('Некорректная игра'));
   settings.hidden = hidden
     ? [...new Set([...settings.hidden, gameId])]
     : settings.hidden.filter(x => x !== gameId);

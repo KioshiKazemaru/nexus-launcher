@@ -1,4 +1,5 @@
 'use strict';
+const { t, plural } = require('../../ui/i18n.js');
 // The bell in the top strip: what Nexus has to tell, newest first (settings.notices).
 //   sale   — a wishlist game went on sale (one notice per sale: game, store, end date);
 //   giveaway — a new free game in Epic Games;
@@ -79,12 +80,6 @@ class Notices {
   }
 }
 
-function plural(n, one, few, many) {
-  const a = n % 10,
-    b = n % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
-}
-
 // The sales of wishlist games, as notices: the best discount of each game.
 //   games:   [{ id, name, image, storeOffers }]
 //   country: the store region (offers of other regions are old).
@@ -95,7 +90,7 @@ function saleNotices(games, country, names, dateText) {
       .filter(o => o.country === country && o.discount > 0 && (o.price || Number.isFinite(o.amount)))
       .sort((a, b) => b.discount - a.discount)[0];
     if (!best) continue;
-    const until = best.saleEnd ? ` до ${dateText(best.saleEnd)}` : '';
+    const until = best.saleEnd ? ` ${t('до {0}', [dateText(best.saleEnd)])}` : '';
     out.push({
       kind: 'sale',
       // A new sale (other end date or discount) is announced again.

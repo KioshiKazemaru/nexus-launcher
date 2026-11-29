@@ -19,10 +19,10 @@ function avatarUrl(url) {
     ? url
     : '';
 }
-const STATUS = { ingame: 'В игре', online: 'В сети', away: 'Нет на месте', offline: 'Не в сети' };
+const STATUS = { ingame: t('В игре'), online: t('В сети'), away: t('Нет на месте'), offline: t('Не в сети') };
 function statusLine(f) {
-  if (f.status === 'ingame') return f.game ? 'В игре: ' + f.game : 'В игре';
-  return STATUS[f.status] || (f.provider === 'epic' ? 'Друг в Epic Games' : '');
+  if (f.status === 'ingame') return f.game ? t('В игре:') + ' ' + f.game : t('В игре');
+  return STATUS[f.status] || (f.provider === 'epic' ? t('Друг в Epic Games') : '');
 }
 function avatarTag(f, cls = 'avatar') {
   const src = avatarUrl(f.avatar);
@@ -32,14 +32,14 @@ function avatarTag(f, cls = 'avatar') {
       : esc((f.name || '?').trim().slice(0, 1).toUpperCase() || '?')
   }</span>`;
 }
-const timeText = at => new Date(at).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+const timeText = at => new Date(at).toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' });
 function dayText(at) {
   const d = new Date(at),
     today = new Date();
   const days = Math.round((new Date(today.toDateString()) - new Date(d.toDateString())) / 86400000);
-  if (days === 0) return 'Сегодня';
-  if (days === 1) return 'Вчера';
-  return d.toLocaleDateString('ru-RU', {
+  if (days === 0) return t('Сегодня');
+  if (days === 1) return t('Вчера');
+  return d.toLocaleDateString(I18N.locale(), {
     day: 'numeric',
     month: 'long',
     year: d.getFullYear() === today.getFullYear() ? undefined : 'numeric',

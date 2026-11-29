@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // Steam Families (Семейная библиотека Steam).
 //
 // Steam installs a game only when the PC's signed-in user can play it, but that
@@ -22,7 +24,7 @@ const steamId = v => (typeof v === 'string' && STEAM_ID.test(v) ? v : '');
 
 function parseFamilyGroup(json) {
   const r = json?.response;
-  if (!r || typeof r !== 'object') throw Error('Steam не вернул сведения о семье');
+  if (!r || typeof r !== 'object') throw Error(t('Steam не вернул сведения о семье'));
   const raw = r.family_groupid;
   const groupId = /^\d{1,20}$/.test(String(raw ?? '')) && String(raw) !== '0' ? String(raw) : '';
   const members = (Array.isArray(r.family_group?.members) ? r.family_group.members : [])
@@ -41,7 +43,7 @@ function parseSharedApps(json) {
   const apps = json?.response?.apps;
   if (!Array.isArray(apps)) {
     if (json?.response && typeof json.response === 'object' && !('apps' in json.response)) return {};
-    throw Error('Steam не вернул общую библиотеку семьи');
+    throw Error(t('Steam не вернул общую библиотеку семьи'));
   }
   const out = {};
   for (const a of apps) {
@@ -88,7 +90,7 @@ async function fetchFamily(fetcher, token, accountId) {
       include_excluded: 'false',
       include_free: 'false',
       include_non_games: 'false',
-      language: 'russian',
+      language: i18n.steamLanguage(),
     })
   );
   return { ...group, apps };

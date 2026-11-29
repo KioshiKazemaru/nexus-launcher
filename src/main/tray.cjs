@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // The tray icon, like Steam's: closing the window keeps Nexus running there
 // (downloads, chat, status); its menu starts recent games, sets the status
 // and opens the pages.
@@ -37,8 +38,8 @@ class NexusTray {
     this.hintShown = true;
     try {
       this.tray.displayBalloon?.({
-        title: 'Nexus работает в трее',
-        content: 'Загрузки, чат и статус продолжают работать. Выйти — в меню значка Nexus.',
+        title: t('Nexus работает в трее'),
+        content: t('Загрузки, чат и статус продолжают работать. Выйти — в меню значка Nexus.'),
         iconType: 'info',
       });
     } catch {}
@@ -61,7 +62,7 @@ class NexusTray {
       .then(() => this.ctx.hub.publish())
       .catch(e => {
         this.ctx.focusMain();
-        this.ctx.toast?.(e.message);
+        this.ctx.toast?.(e);
       });
   }
   update() {
@@ -72,39 +73,40 @@ class NexusTray {
     const recent = this.recentGames();
     const page = name => () => ctx.showPage(name);
     const menu = Menu.buildFromTemplate([
-      { label: 'Открыть Nexus', click: () => ctx.focusMain() },
-      ...(playing ? [{ label: `Сейчас в игре: ${playing.name}`.slice(0, 80), enabled: false }] : []),
+      { label: t('Открыть Nexus'), click: () => ctx.focusMain() },
+      ...(playing ? [{ label: t('Сейчас в игре: {0}', [playing.name]).slice(0, 80), enabled: false }] : []),
       { type: 'separator' },
-      { label: 'Магазин', click: page('store') },
-      { label: 'Библиотека', click: page('library') },
-      { label: 'Загрузки', click: page('downloads') },
-      { label: 'Друзья и чат', click: () => ctx.social?.openFriends() },
-      { label: 'Активность друзей', click: page('activity') },
+      { label: t('Магазин'), click: page('store') },
+      { label: t('Библиотека'), click: page('library') },
+      { label: t('Загрузки'), click: page('downloads') },
+      { label: t('Друзья и чат'), click: () => ctx.social?.openFriends() },
+      { label: t('Активность друзей'), click: page('activity') },
+      { label: t('Настройки'), click: page('settings') },
       { type: 'separator' },
       recent.length
         ? {
-            label: 'Недавние игры',
+            label: t('Недавние игры'),
             submenu: recent.map(g => ({
               label: g.name.slice(0, 60),
               enabled: !ctx.running?.isRunning(g.id),
               click: () => this.play(g),
             })),
           }
-        : { label: 'Недавних игр нет', enabled: false },
+        : { label: t('Недавних игр нет'), enabled: false },
       {
-        label: `Статус: ${STATUS_LABELS[status]}`,
+        label: `${t('Статус: {0}', [t(STATUS_LABELS[status])])}`,
         submenu: ['online', 'away', 'invisible', 'off'].map(s => ({
-          label: STATUS_LABELS[s],
+          label: t(STATUS_LABELS[s]),
           type: 'radio',
           checked: s === status,
           click: () => ctx.presence?.setStatus(s).catch(e => ctx.log.warn('presence', e.message)),
         })),
       },
       { type: 'separator' },
-      { label: 'Выйти из Nexus', click: () => app.quit() },
+      { label: t('Выйти из Nexus'), click: () => app.quit() },
     ]);
     this.tray.setContextMenu(menu);
-    this.tray.setToolTip(playing ? `Nexus · в игре: ${playing.name}`.slice(0, 120) : 'Nexus');
+    this.tray.setToolTip(playing ? t('Nexus · в игре: {0}', [playing.name]).slice(0, 120) : 'Nexus');
   }
 }
 

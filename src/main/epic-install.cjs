@@ -1,10 +1,12 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Installs, updates and repairs Epic games without the Epic launcher (see
 // ../epic-download.cjs). A job downloads every needed chunk once (several at a
 // time), writes it into the files, checks the files and registers the game
 // where the Epic launcher keeps its installs, so both Nexus and the Epic
 // launcher see it. Jobs can be paused and continue after a restart of Nexus.
 
+const { friendlyError } = require('../errors.cjs');
 const crypto = require('node:crypto');
 const fs = require('node:fs');
 const fsp = require('node:fs/promises');
@@ -12,7 +14,8 @@ const path = require('node:path');
 const { spawn } = require('node:child_process');
 const { dialog } = require('electron');
 const d = require('../epic-download.cjs');
-const { readChunk } = require('../epic-saves.cjs');
+const { readChunkAsync } = require('../epic-saves.cjs');
+const { HashPool } = require('./hash-pool.cjs');
 const api = require('../epic-games-api.cjs');
 
 const programData = () => process.env.ProgramData || 'C:\\ProgramData';
@@ -27,36 +30,77 @@ const gb = n => (n / 1024 ** 3).toFixed(1);
 
 class Paused extends Error {}
 
-// A few open files at once (a game can have tens of thousands).
+// A few open files at once (a game can have tens of thousands). Workers that
+// write into the same file share one handle (16 workers used to open a file up
+// to 16 times and lose all handles but the last), and a handle is closed only
+// when no worker is writing through it.
 class FilePool {
   constructor(max = 48) {
     this.max = max;
-    this.open = new Map();
+    this.open = new Map(); // file → { handle: Promise<FileHandle>, users }, most recently used last
   }
-  async get(file) {
-    let h = this.open.get(file);
-    if (h) {
+  async write(file, data, offset, size, position) {
+    let e = this.open.get(file);
+    if (e) this.open.delete(file);
+    else e = { handle: fsp.open(file, 'r+'), users: 0 };
+    this.open.set(file, e);
+    e.users++;
+    try {
+      const h = await e.handle;
+      await h.write(data, offset, size, position);
+    } catch (err) {
+      if (this.open.get(file) === e) this.open.delete(file); // not reused after a failed open
+      throw err;
+    } finally {
+      e.users--;
+      await this.trim();
+    }
+  }
+  async trim() {
+    for (const [file, e] of this.open) {
+      if (this.open.size <= this.max) return;
+      if (e.users) continue;
       this.open.delete(file);
-      this.open.set(file, h); // most recently used last
-      return h;
+      await e.handle.then(h => h.close()).catch(() => {});
     }
-    if (this.open.size >= this.max) {
-      const [oldFile, oldHandle] = this.open.entries().next().value;
-      this.open.delete(oldFile);
-      await oldHandle.close().catch(() => {});
-    }
-    h = await fsp.open(file, 'r+');
-    this.open.set(file, h);
-    return h;
   }
   async closeAll() {
     const all = [...this.open.values()];
     this.open.clear();
-    await Promise.all(all.map(h => h.close().catch(() => {})));
+    await Promise.all(all.map(e => e.handle.then(h => h.close()).catch(() => {})));
   }
 }
 
-async function fileSha1(file) {
+// Runs fn over the items, `n` at a time; after a failure no new item starts.
+async function eachLimit(items, n, fn) {
+  let next = 0;
+  let failed = false;
+  const run = async () => {
+    while (!failed && next < items.length) {
+      try {
+        await fn(items[next++]);
+      } catch (e) {
+        failed = true;
+        throw e;
+      }
+    }
+  };
+  const results = await Promise.allSettled(Array.from({ length: Math.min(n, items.length) }, run));
+  const bad = results.find(r => r.status === 'rejected');
+  if (bad) throw bad.reason;
+}
+
+const hashPool = new HashPool();
+async function fileSha1(file, size = Infinity) {
+  // Small files in one read (a stream allocates 4 MiB for each).
+  if (size <= 4 * 1024 * 1024)
+    return Buffer.from(await crypto.subtle.digest('SHA-1', await fsp.readFile(file)));
+  // Large ones on another core (see hash-pool.cjs).
+  try {
+    return await hashPool.sha1(file);
+  } catch (e) {
+    if (!e.noWorkers) throw e;
+  }
   const hash = crypto.createHash('sha1');
   await new Promise((resolve, reject) =>
     fs
@@ -155,14 +199,14 @@ class EpicInstaller {
   // ---- what to install -------------------------------------------------------------
   game(gameId) {
     const g = (this.ctx.library.games || []).find(x => x.id === gameId);
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     return g;
   }
   ownedOffer(g) {
     const o = g.offers.find(
       x => x.provider === 'epic' && x.namespace && x.itemId && (x.owned || x.installed)
     );
-    if (!o) throw Error('Для загрузки нужна игра из библиотеки аккаунта Epic');
+    if (!o) throw Error(t('Для загрузки нужна игра из библиотеки аккаунта Epic'));
     return o;
   }
   account(offer) {
@@ -171,7 +215,7 @@ class EpicInstaller {
       list.find(x => x.id === offer.accountId) ||
       list.find(x => (offer.accountIds || []).includes(x.id)) ||
       list[0];
-    if (!a) throw Error('Войдите в аккаунт Epic Games в «Аккаунтах»');
+    if (!a) throw Error(t('Войдите в аккаунт Epic Games в «Аккаунтах»'));
     return a;
   }
   async token(accountId) {
@@ -182,7 +226,7 @@ class EpicInstaller {
       headers: { Authorization: `bearer ${token}`, Accept: 'application/json' },
       signal: AbortSignal.timeout(20000),
     });
-    if (r.status === 403 || r.status === 404) throw Error('Epic не выдал файлы: игры нет в этом аккаунте');
+    if (r.status === 403 || r.status === 404) throw Error(t('Epic не выдал файлы: игры нет в этом аккаунте'));
     if (!r.ok) throw Error(`Epic: HTTP ${r.status}`);
     return d.parseAssets(await r.json());
   }
@@ -198,7 +242,7 @@ class EpicInstaller {
         last = e;
       }
     }
-    throw Error(`Манифест игры не загрузился: ${last?.message || 'нет ответа'}`);
+    throw Error(t('Манифест игры не загрузился: {0}', [last?.message || t('нет ответа')]));
   }
   async catalogInfo(token, offer) {
     try {
@@ -226,23 +270,29 @@ class EpicInstaller {
     return path.join((process.env.SystemDrive || 'C:') + '\\', 'Epic Games');
   }
   async folderProblem(root, need) {
-    if (!path.isAbsolute(root) || /["%]/.test(root)) return 'Выберите обычную папку на диске.';
-    if (/^\\\\/.test(root)) return 'Сетевые папки не подходят: выберите папку на диске этого ПК.';
+    if (!path.isAbsolute(root) || /["%]/.test(root)) return t('Выберите обычную папку на диске.');
+    if (/^\\\\/.test(root)) return t('Сетевые папки не подходят: выберите папку на диске этого ПК.');
     if (/\\(Windows|Program Files( \(x86\))?)(\\|$)/i.test(root))
-      return 'В Program Files и Windows Nexus писать не может без прав администратора — выберите другую папку, например D:\\Games.';
+      return t(
+        'В Program Files и Windows Nexus писать не может без прав администратора — выберите другую папку, например D:\\Games.'
+      );
     try {
       const st = await fsp.statfs(path.parse(root).root);
       const free = st.bavail * st.bsize;
       if (free < need + 512 * 1024 ** 2)
-        return `На диске ${path.parse(root).root} свободно ${gb(free)} ГБ, а игре нужно ${gb(need)} ГБ.`;
+        return t('На диске {0} свободно {1} ГБ, а игре нужно {2} ГБ.', [
+          path.parse(root).root,
+          gb(free),
+          gb(need),
+        ]);
       await fsp.mkdir(root, { recursive: true });
       const probe = path.join(root, `.nexus-write-test-${process.pid}`);
       await fsp.writeFile(probe, '');
       await fsp.rm(probe, { force: true });
     } catch (e) {
       return e.code === 'EPERM' || e.code === 'EACCES'
-        ? 'Нет прав на запись в эту папку — выберите другую.'
-        : 'Эта папка недоступна.';
+        ? t('Нет прав на запись в эту папку — выберите другую.')
+        : t('Эта папка недоступна.');
     }
     return '';
   }
@@ -251,10 +301,10 @@ class EpicInstaller {
   async install(gameId) {
     const g = this.game(gameId);
     if (this.jobs.get(gameId) && this.jobs.get(gameId).state !== 'paused')
-      throw Error('Игра уже загружается');
+      throw Error(t('Игра уже загружается'));
     if (this.jobs.get(gameId)) return this.resume(gameId);
     const offer = this.ownedOffer(g);
-    if (offer.installed) throw Error('Игра уже установлена');
+    if (offer.installed) throw Error(t('Игра уже установлена'));
     const account = this.account(offer);
     const token = await this.token(account.id);
     const [assets, info] = await Promise.all([this.assets(token, offer), this.catalogInfo(token, offer)]);
@@ -271,18 +321,18 @@ class EpicInstaller {
       const folder = path.join(root, d.folderName(title, info.folder));
       const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
         type: 'question',
-        buttons: ['Установить', 'Выбрать папку…', 'Через Epic Games Launcher', 'Отмена'],
+        buttons: [t('Установить'), t('Выбрать папку…'), t('Через Epic Games Launcher'), t('Отмена')],
         defaultId: 0,
         cancelId: 3,
-        title: 'Установка игры',
-        message: `Установить «${title}»?`,
-        detail: `Скачать: ${gb(p.downloadSize)} ГБ · на диске: ${gb(p.installSize)} ГБ\nПапка: ${folder}\n\nNexus скачает игру с серверов Epic сам, без Epic Games Launcher. Загрузку можно поставить на паузу на странице «Загрузки».${info.thirdParty ? '\n\nЭта игра работает через лаунчер издателя (EA, Ubisoft и т. п.): для игры понадобится он.' : ''}`,
+        title: t('Установка игры'),
+        message: t('Установить «{0}»?', [title]),
+        detail: `${t('Скачать: {0} ГБ · на диске: {1} ГБ\nПапка: {2}\n\nNexus скачает игру с серверов Epic сам, без Epic Games Launcher. Загрузку можно поставить на паузу на странице «Загрузки».', [gb(p.downloadSize), gb(p.installSize), folder])}${info.thirdParty ? '\n\n' + t('Эта игра работает через лаунчер издателя (EA, Ubisoft и т. п.): для игры понадобится он.') : ''}`,
       });
       if (response === 3) return { how: 'canceled' };
       if (response === 2) return { how: 'client' };
       if (response === 1) {
         const r = await dialog.showOpenDialog(this.ctx.mainWindow?.() || null, {
-          title: 'Папка для игр Epic',
+          title: t('Папка для игр Epic'),
           defaultPath: root,
           properties: ['openDirectory', 'createDirectory'],
         });
@@ -293,7 +343,7 @@ class EpicInstaller {
       if (problem) {
         await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
           type: 'warning',
-          title: 'Эта папка не подходит',
+          title: t('Эта папка не подходит'),
           message: problem,
         });
         continue;
@@ -305,11 +355,11 @@ class EpicInstaller {
       ) {
         const { response: r2 } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
           type: 'warning',
-          buttons: ['Установить сюда', 'Выбрать другую папку'],
+          buttons: [t('Установить сюда'), t('Выбрать другую папку')],
           defaultId: 1,
           cancelId: 1,
-          message: `Папка ${folder} не пустая`,
-          detail: 'Файлы игры с такими же именами будут перезаписаны.',
+          message: t('Папка {0} не пустая', [folder]),
+          detail: t('Файлы игры с такими же именами будут перезаписаны.'),
         });
         if (r2 !== 0) continue;
       }
@@ -339,9 +389,9 @@ class EpicInstaller {
   // Sizes, folder, optional parts (languages, …) and the DLC of the account.
   async options(gameId) {
     const g = this.game(gameId);
-    if (this.jobs.has(gameId)) throw Error('Игра уже в загрузках');
+    if (this.jobs.has(gameId)) throw Error(t('Игра уже в загрузках'));
     const offer = this.ownedOffer(g);
-    if (offer.installed) throw Error('Игра уже установлена');
+    if (offer.installed) throw Error(t('Игра уже установлена'));
     const account = this.account(offer);
     const token = await this.token(account.id);
     const [assets, info] = await Promise.all([this.assets(token, offer), this.catalogInfo(token, offer)]);
@@ -370,7 +420,7 @@ class EpicInstaller {
   }
   async chooseRoot(current) {
     const r = await dialog.showOpenDialog(this.ctx.mainWindow?.() || null, {
-      title: 'Папка для игр Epic',
+      title: t('Папка для игр Epic'),
       defaultPath: current || this.defaultRoot(),
       properties: ['openDirectory', 'createDirectory'],
     });
@@ -379,14 +429,14 @@ class EpicInstaller {
   }
   async start(gameId, { root, tags = null, dlcs = [] } = {}) {
     const prep = this.prepared.get(gameId);
-    if (!prep || Date.now() - prep.at > 30 * 60000) throw Error('Откройте окно установки ещё раз');
-    if (this.jobs.has(gameId)) throw Error('Игра уже в загрузках');
+    if (!prep || Date.now() - prep.at > 30 * 60000) throw Error(t('Откройте окно установки ещё раз'));
+    if (this.jobs.has(gameId)) throw Error(t('Игра уже в загрузках'));
     const known = new Set(d.components(prep.manifest).map(c => c.tag));
     if (tags !== null && (!Array.isArray(tags) || tags.some(t => !known.has(t))))
-      throw Error('Неизвестный компонент игры');
+      throw Error(t('Неизвестный компонент игры'));
     const wanted = (Array.isArray(dlcs) ? dlcs : []).map(String);
     const dlcList = prep.dlcs.filter(x => wanted.includes(x.appId) && !x.installed);
-    if (dlcList.length !== new Set(wanted).size) throw Error('Это дополнение недоступно');
+    if (dlcList.length !== new Set(wanted).size) throw Error(t('Это дополнение недоступно'));
     const files = d.selectFiles(prep.manifest, tags);
     const need = d.plan(prep.manifest, files).installSize;
     const dir = String(root || '');
@@ -398,7 +448,7 @@ class EpicInstaller {
       (await fsp.readdir(folder)).length &&
       !fs.existsSync(path.join(folder, '.egstore'))
     )
-      throw Error(`Папка ${folder} уже занята другими файлами — выберите другую`);
+      throw Error(t('Папка {0} уже занята другими файлами — выберите другую', [folder]));
     this.ctx.settings.epicInstallRoot = dir;
     this.prepared.delete(gameId);
     const r = this.begin(gameId, {
@@ -421,20 +471,20 @@ class EpicInstaller {
   // and missing or damaged files are downloaded by a repair job.
   async importFolder(gameId, dirArg) {
     const g = this.game(gameId);
-    if (this.jobs.has(gameId)) throw Error('Игра уже в загрузках');
+    if (this.jobs.has(gameId)) throw Error(t('Игра уже в загрузках'));
     const offer = this.ownedOffer(g);
-    if (offer.installed) throw Error('Игра уже установлена');
+    if (offer.installed) throw Error(t('Игра уже установлена'));
     let dir = dirArg;
     if (!dir) {
       const r = await dialog.showOpenDialog(this.ctx.mainWindow?.() || null, {
-        title: `Папка с игрой «${g.name}»`,
+        title: t('Папка с игрой «{0}»', [g.name]),
         defaultPath: this.defaultRoot(),
         properties: ['openDirectory'],
       });
       if (r.canceled || !r.filePaths[0]) return { how: 'canceled' };
       dir = r.filePaths[0];
     }
-    if (!path.isAbsolute(dir) || !fs.existsSync(dir)) throw Error('Папка не найдена');
+    if (!path.isAbsolute(dir) || !fs.existsSync(dir)) throw Error(t('Папка не найдена'));
     const account = this.account(offer);
     const token = await this.token(account.id);
     const [assets, info] = await Promise.all([this.assets(token, offer), this.catalogInfo(token, offer)]);
@@ -454,7 +504,12 @@ class EpicInstaller {
     }
     if (!required.length || present / required.length < 0.5)
       throw Error(
-        `В папке ${dir} нет файлов «${g.name}» (найдено ${present} из ${required.length}). Выберите папку самой игры.`
+        t('В папке {0} нет файлов «{1}» (найдено {2} из {3}). Выберите папку самой игры.', [
+          dir,
+          g.name,
+          present,
+          required.length,
+        ])
       );
     const title = g.name || info.title || offer.appId;
     const job = {
@@ -483,13 +538,14 @@ class EpicInstaller {
   async move(gameId, targetRoot) {
     const g = this.game(gameId);
     const offer = g.offers.find(o => o.provider === 'epic' && o.installed);
-    if (!offer?.installLocation || !offer.manifestFile) throw Error('Игра не установлена');
-    if (this.jobs.has(gameId) || this.moves.has(gameId)) throw Error('С игрой уже идёт загрузка или перенос');
-    if (this.ctx.running?.isRunning(gameId)) throw Error('Сначала закройте игру');
+    if (!offer?.installLocation || !offer.manifestFile) throw Error(t('Игра не установлена'));
+    if (this.jobs.has(gameId) || this.moves.has(gameId))
+      throw Error(t('С игрой уже идёт загрузка или перенос'));
+    if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
     let rootDir = targetRoot;
     if (!rootDir) {
       const r = await dialog.showOpenDialog(this.ctx.mainWindow?.() || null, {
-        title: `Куда перенести «${g.name}»`,
+        title: t('Куда перенести «{0}»', [g.name]),
         defaultPath: path.dirname(offer.installLocation),
         properties: ['openDirectory', 'createDirectory'],
       });
@@ -498,10 +554,10 @@ class EpicInstaller {
     }
     const from = path.resolve(offer.installLocation);
     const to = path.join(path.resolve(rootDir), path.basename(from));
-    if (to.toLowerCase() === from.toLowerCase()) throw Error('Игра уже в этой папке');
+    if (to.toLowerCase() === from.toLowerCase()) throw Error(t('Игра уже в этой папке'));
     if ((to.toLowerCase() + path.sep).startsWith(from.toLowerCase() + path.sep))
-      throw Error('Нельзя перенести игру внутрь её же папки');
-    if (fs.existsSync(to)) throw Error(`Папка ${to} уже существует`);
+      throw Error(t('Нельзя перенести игру внутрь её же папки'));
+    if (fs.existsSync(to)) throw Error(t('Папка {0} уже существует', [to]));
     const size = await require('../core.cjs').folderBytes(from);
     const problem = await this.folderProblem(rootDir, size);
     if (problem) throw Error(problem);
@@ -510,12 +566,12 @@ class EpicInstaller {
     this.publish();
     this.moveFiles(gameId, offer, from, to, m)
       .then(() => {
-        this.ctx.toast?.(`«${g.name}» перенесена в ${to}`);
-        this.notify(`«${g.name}» перенесена`, to, gameId);
+        this.ctx.toast?.(t('«{0}» перенесена в {1}', [g.name, to]));
+        this.notify(t('«{0}» перенесена', [g.name]), to, gameId);
       })
       .catch(e => {
         this.ctx.log.warn('epic-install', `move ${offer.appId}: ${e.message}`);
-        this.ctx.toast?.(`«${g.name}» не перенесена: ${e.message}`);
+        this.ctx.toast?.(t('«{0}» не перенесена: {1}', [g.name, e.message]));
       })
       .finally(async () => {
         this.moves.delete(gameId);
@@ -658,13 +714,13 @@ class EpicInstaller {
   async installDlc(gameId, appId) {
     const g = this.game(gameId);
     const inst = g.offers.find(o => o.provider === 'epic' && o.installed);
-    if (!inst?.installLocation) throw Error('Сначала установите игру');
+    if (!inst?.installLocation) throw Error(t('Сначала установите игру'));
     const offer = this.ownedOffer(g);
     const account = this.account(offer);
     const list = await this.ownedDlcs(await this.token(account.id), account, offer);
     const x = list.find(y => y.appId === String(appId));
-    if (!x) throw Error('Это дополнение не найдено в аккаунте');
-    if (x.installed) throw Error('Дополнение уже установлено');
+    if (!x) throw Error(t('Это дополнение не найдено в аккаунте'));
+    if (x.installed) throw Error(t('Дополнение уже установлено'));
     this.beginDlc(gameId, offer, account, g.name, inst.installLocation, x);
     return { how: 'started' };
   }
@@ -690,8 +746,8 @@ class EpicInstaller {
   async update(gameId) {
     const g = this.game(gameId);
     const offer = g.offers.find(o => o.provider === 'epic' && o.installed);
-    if (!offer) throw Error('Игра не установлена');
-    if (this.ctx.running?.isRunning(gameId)) throw Error('Сначала закройте игру');
+    if (!offer) throw Error(t('Игра не установлена'));
+    if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
     if (this.jobs.has(gameId)) return this.resume(gameId);
     const owned = this.ownedOffer(g);
     const tagsOf = async () => {
@@ -718,9 +774,9 @@ class EpicInstaller {
   async repair(gameId) {
     const g = this.game(gameId);
     const offer = g.offers.find(o => o.provider === 'epic' && o.installed);
-    if (!offer?.installLocation) throw Error('Игра не установлена');
-    if (this.ctx.running?.isRunning(gameId)) throw Error('Сначала закройте игру');
-    if (this.jobs.has(gameId)) throw Error('С игрой уже идёт загрузка');
+    if (!offer?.installLocation) throw Error(t('Игра не установлена'));
+    if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
+    if (this.jobs.has(gameId)) throw Error(t('С игрой уже идёт загрузка'));
     const owned = this.ownedOffer(g);
     return this.begin(gameId, {
       kind: 'repair',
@@ -743,7 +799,7 @@ class EpicInstaller {
   }
   resume(gameId) {
     const job = this.jobs.get(gameId);
-    if (!job) throw Error('Загрузка не найдена');
+    if (!job) throw Error(t('Загрузка не найдена'));
     if (job.state !== 'paused' && job.state !== 'error') return { how: 'started' };
     job.state = 'downloading';
     job.error = '';
@@ -753,7 +809,7 @@ class EpicInstaller {
   }
   pause(gameId) {
     const job = this.jobs.get(gameId);
-    if (!job) throw Error('Загрузка не найдена');
+    if (!job) throw Error(t('Загрузка не найдена'));
     if (job.running) job.pause = true;
     else {
       job.state = 'paused';
@@ -766,7 +822,7 @@ class EpicInstaller {
   // "▲ Первой": the job is the next one to download.
   first(gameId) {
     const job = this.jobs.get(gameId);
-    if (!job) throw Error('Загрузка не найдена');
+    if (!job) throw Error(t('Загрузка не найдена'));
     const waiting = [...this.jobs.values()].filter(j => j.queuedAt);
     job.queuedAt = Math.min(Date.now(), ...waiting.map(j => j.queuedAt)) - 1;
     if (job.state === 'paused' || job.state === 'error') this.resume(gameId);
@@ -776,7 +832,7 @@ class EpicInstaller {
   // "Загрузить сейчас": this job ignores the download schedule.
   now(gameId) {
     const job = this.jobs.get(gameId);
-    if (!job) throw Error('Загрузка не найдена');
+    if (!job) throw Error(t('Загрузка не найдена'));
     job.ignoreSchedule = true;
     if (job.state === 'paused' || job.state === 'error') return this.resume(gameId);
     if (!job.running) this.launch(job);
@@ -821,17 +877,20 @@ class EpicInstaller {
   }
   async cancel(gameId) {
     const job = this.jobs.get(gameId);
-    if (!job) throw Error('Загрузка не найдена');
+    if (!job) throw Error(t('Загрузка не найдена'));
     const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
       type: 'warning',
-      buttons: ['Отменить загрузку', 'Продолжить'],
+      buttons: [t('Отменить загрузку'), t('Продолжить')],
       defaultId: 1,
       cancelId: 1,
-      message: `Отменить ${job.kind === 'install' ? 'установку' : job.kind === 'update' ? 'обновление' : 'проверку'} «${job.title}»?`,
+      message: t('Отменить {0} «{1}»?', [
+        job.kind === 'install' ? t('установку') : job.kind === 'update' ? t('обновление') : t('проверку'),
+        job.title,
+      ]),
       detail:
         job.kind === 'install'
-          ? `Скачанные файлы будут удалены из ${job.installDir}.`
-          : 'Установленная версия игры останется как была.',
+          ? t('Скачанные файлы будут удалены из {0}.', [job.installDir])
+          : t('Установленная версия игры останется как была.'),
     });
     if (response !== 0) return false;
     job.pause = true;
@@ -870,10 +929,10 @@ class EpicInstaller {
           return;
         }
         job.state = 'error';
-        job.error = e.message;
+        job.error = friendlyError(e);
         this.ctx.log.warn('epic-install', `${job.appId}: ${e.message}`);
-        this.ctx.toast?.(`«${job.title}»: ${e.message}`);
-        this.notify(`Загрузка «${job.title}» остановилась`, e.message, job.gameId);
+        this.ctx.toast?.(`«${job.title}»: ${job.error}`);
+        this.notify(t('Загрузка «{0}» остановилась', [job.title]), job.error, job.gameId);
       })
       .finally(() => {
         job.running = null;
@@ -947,7 +1006,7 @@ class EpicInstaller {
     return { item, manifest: d.parseManifest(await fsp.readFile(path.join(dir, pick))) };
   }
   async run(job) {
-    if (this.ctx.running?.isRunning(job.mainGameId || job.gameId)) throw Error('Сначала закройте игру');
+    if (this.ctx.running?.isRunning(job.mainGameId || job.gameId)) throw Error(t('Сначала закройте игру'));
     const token = await this.token(job.accountId);
     const assets = await this.assets(token, job);
     const { bytes, manifest } = await this.manifest(assets);
@@ -995,7 +1054,7 @@ class EpicInstaller {
       );
       if (!bad.length) break;
       if (attempt >= 1)
-        throw Error(`после повторной загрузки не сходятся файлы: ${bad.slice(0, 3).join(', ')}`);
+        throw Error(t('после повторной загрузки не сходятся файлы: {0}', [bad.slice(0, 3).join(', ')]));
       files = bad;
       await this.writeState(job, { build: assets.buildVersion, kind: job.kind, done: [] });
     }
@@ -1012,38 +1071,48 @@ class EpicInstaller {
     this.ctx.log.info('epic-install', `${job.appId}: ${job.kind} ${assets.buildVersion} done`);
     this.ctx.toast?.(
       job.kind === 'install'
-        ? `«${job.title}» установлена — можно играть.`
+        ? t('«{0}» установлена — можно играть.', [job.title])
         : job.kind === 'update'
-          ? `«${job.title}» обновлена.`
-          : `Файлы «${job.title}» проверены и исправлены.`
+          ? t('«{0}» обновлена.', [job.title])
+          : t('Файлы «{0}» проверены и исправлены.', [job.title])
     );
     this.notify(
       job.kind === 'install'
-        ? `«${job.title}» установлена`
+        ? t('«{0}» установлена', [job.title])
         : job.kind === 'update'
-          ? `«${job.title}» обновлена`
-          : `«${job.title}» проверена`,
+          ? t('«{0}» обновлена', [job.title])
+          : t('«{0}» проверена', [job.title]),
       job.kind === 'install'
-        ? 'Можно играть — нажмите, чтобы открыть игру в Nexus.'
-        : 'Игра готова к запуску.',
+        ? t('Можно играть — нажмите, чтобы открыть игру в Nexus.')
+        : t('Игра готова к запуску.'),
       job.gameId
     );
     if (job.kind === 'install') await this.offerPrereqs(job, manifest).catch(() => {});
   }
+  // Every file is created at its full size before the download. Games with tens of
+  // thousands of files spent long seconds here one file at a time (each creation
+  // also goes past the antivirus), so 8 files are prepared at once and every
+  // folder is made once.
   async prepareFiles(job, files, temp) {
     let n = 0;
-    for (const f of files) {
+    const dirs = new Map();
+    const mkdir = dir => {
+      if (!dirs.has(dir)) dirs.set(dir, fsp.mkdir(dir, { recursive: true }));
+      return dirs.get(dir);
+    };
+    await eachLimit(files, 8, async f => {
+      if (job.pause) throw new Paused();
       const target = d.safeTarget(job.installDir, f.filename) + (temp ? TMP : '');
-      await fsp.mkdir(path.dirname(target), { recursive: true });
+      await mkdir(path.dirname(target));
       const h = await fsp.open(target, fs.constants.O_RDWR | fs.constants.O_CREAT);
       try {
         if ((await h.stat()).size !== f.size) await h.truncate(f.size);
       } finally {
         await h.close();
       }
-      if (job.pause) throw new Paused();
       if (++n % 500 === 0) this.publish();
-    }
+    });
+    if (job.pause) throw new Paused();
   }
   // Epic lists several CDNs; their speed differs a lot by region. Each one has a
   // running score (ms per KiB, failures count as slow) and the best is tried first.
@@ -1092,9 +1161,10 @@ class EpicInstaller {
         const raw = Buffer.from(await r.arrayBuffer());
         this.rate(base, (Date.now() - t0) / Math.max(1, raw.length / 1024));
         await this.throttle(raw.length);
-        const data = readChunk(raw).data;
-        if (c.chunk.sha && !crypto.createHash('sha1').update(data).digest().equals(c.chunk.sha))
-          throw Error('повреждённая часть');
+        // Unpacking and SHA-1 run in the thread pool, not in the main process.
+        const { data } = await readChunkAsync(raw);
+        if (c.chunk.sha && !Buffer.from(await crypto.subtle.digest('SHA-1', data)).equals(c.chunk.sha))
+          throw Error(t('повреждённая часть'));
         return data;
       } catch (e) {
         last = e;
@@ -1102,7 +1172,7 @@ class EpicInstaller {
         await new Promise(r => setTimeout(r, 300 * (i + 1)));
       }
     }
-    throw Error(`часть ${c.key} не скачалась (${last?.message})`);
+    throw Error(t('часть {0} не скачалась ({1})', [c.key, last?.message]));
   }
   async download(job, assets, p, done, temp) {
     const queue = p.chunks.filter(c => !done.has(c.key));
@@ -1123,8 +1193,8 @@ class EpicInstaller {
             throw (abort = e);
           }
           for (const t of c.targets) {
-            const h = await pool.get(d.safeTarget(job.installDir, t.file) + (temp ? TMP : ''));
-            await h.write(data, t.chunkOffset, t.size, t.fileOffset);
+            const file = d.safeTarget(job.installDir, t.file) + (temp ? TMP : '');
+            await pool.write(file, data, t.chunkOffset, t.size, t.fileOffset);
             job.written = (job.written || 0) + t.size;
           }
           done.add(c.key);
@@ -1150,26 +1220,39 @@ class EpicInstaller {
     }
   }
   // Files whose SHA-1 differs from the manifest (all files when `names` is null).
+  // Large files are hashed on other cores, two at a time (read in 16 MiB pieces,
+  // so a hard disk seeks rarely between them); small ones, where opening the file
+  // costs more than reading it, 8 at a time.
   async badFiles(job, manifest, names, temp) {
     const wanted = names ? new Set(names) : null;
-    const bad = [];
+    const list = manifest.files.filter(f => (!wanted || wanted.has(f.filename)) && !f.symlinkTarget);
+    const bad = new Set();
     let n = 0;
-    for (const f of manifest.files) {
-      if (wanted && !wanted.has(f.filename)) continue;
-      if (f.symlinkTarget) continue;
+    const check = async f => {
       const file = d.safeTarget(job.installDir, f.filename) + (temp ? TMP : '');
       try {
-        if ((await fsp.stat(file)).size !== f.size || !(await fileSha1(file)).equals(f.hash))
-          bad.push(f.filename);
+        if ((await fsp.stat(file)).size !== f.size || !(await fileSha1(file, f.size)).equals(f.hash))
+          bad.add(f.filename);
       } catch {
-        bad.push(f.filename);
+        bad.add(f.filename);
       }
       if (++n % 100 === 0) {
         if (job.pause) throw new Paused();
         this.publish();
       }
-    }
-    return bad;
+    };
+    const BIG = 16 * 1024 * 1024;
+    await eachLimit(
+      list.filter(f => f.size >= BIG),
+      2,
+      check
+    );
+    await eachLimit(
+      list.filter(f => f.size < BIG),
+      8,
+      check
+    );
+    return list.filter(f => bad.has(f.filename)).map(f => f.filename);
   }
   async commitTemp(job, manifest, files, removed) {
     const names = files || manifest.files.map(f => f.filename);
@@ -1280,11 +1363,11 @@ class EpicInstaller {
     if (!fs.existsSync(exe)) return;
     const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
       type: 'question',
-      buttons: ['Установить', 'Пропустить'],
+      buttons: [t('Установить'), t('Пропустить')],
       defaultId: 0,
       cancelId: 1,
-      message: `Установить компоненты для «${job.title}»?`,
-      detail: `${manifest.meta.prereqName || 'Необходимые компоненты'} — без них игра может не запуститься. Windows может попросить разрешение.`,
+      message: t('Установить компоненты для «{0}»?', [job.title]),
+      detail: `${t('{0} — без них игра может не запуститься. Windows может попросить разрешение.', [manifest.meta.prereqName || t('Необходимые компоненты')])}`,
     });
     if (response !== 0) return;
     const child = spawn(exe, api.splitArgs(manifest.meta.prereqArgs || ''), {

@@ -23,34 +23,36 @@ function esc(s) {
 const safeIcon = url => (/^https:\/\/[^\s"'<>]+$/.test(url || '') ? url : '');
 function size(bytes) {
   const mb = bytes / 1048576;
-  return mb >= 1 ? mb.toFixed(mb >= 100 ? 0 : 1) + ' МБ' : Math.max(1, Math.round(bytes / 1024)) + ' КБ';
+  return mb >= 1
+    ? mb.toFixed(mb >= 100 ? 0 : 1) + (' ' + t('МБ'))
+    : Math.max(1, Math.round(bytes / 1024)) + (' ' + t('КБ'));
 }
 
 function renderTabs() {
   $('#tabs').innerHTML = view.tabs
-    .map(t => {
-      const icon = safeIcon(t.favicon);
-      const mark = t.loading
+    .map(ts => {
+      const icon = safeIcon(ts.favicon);
+      const mark = ts.loading
         ? '<span class="dot loading"></span>'
         : icon
           ? `<img src="${esc(icon)}" alt="" referrerpolicy="no-referrer">`
           : '<span class="dot"></span>';
-      return `<div class="tab${t.id === view.active ? ' active' : ''}" role="tab" aria-selected="${t.id === view.active}" data-tab="${t.id}" title="${esc(t.title)}">${mark}<span class="title">${esc(t.title)}</span><button class="close" data-close="${t.id}" title="Закрыть (Ctrl+W)" aria-label="Закрыть вкладку">×</button></div>`;
+      return `<div class="tab${ts.id === view.active ? ' active' : ''}" role="tab" aria-selected="${ts.id === view.active}" data-tab="${ts.id}" title="${esc(ts.title)}">${mark}<span class="title">${esc(ts.title)}</span><button class="close" data-close="${ts.id}" title="${t('Закрыть (Ctrl+W)')}" aria-label="${t('Закрыть вкладку')}">×</button></div>`;
     })
     .join('');
 }
 function renderNav() {
-  const t = view.tabs.find(x => x.id === view.active);
-  $('#back').disabled = !t?.canBack;
-  $('#forward').disabled = !t?.canForward;
-  $('#reload').textContent = t?.loading ? '✕' : '↻';
-  $('#reload').title = t?.loading ? 'Остановить' : 'Обновить (F5)';
-  if (!editing) $('#address').value = t?.url || '';
-  $('#lock').className = 'lock' + (t?.url ? (t.secure ? ' secure' : ' insecure') : '');
-  $('#lock').title = t?.url ? (t.secure ? 'Защищённое соединение' : 'Соединение не защищено') : '';
-  $('#signed').hidden = !t?.signedIn;
-  $('#crashed').hidden = !t?.crashed;
-  document.title = t?.title ? `${t.title} — Браузер Nexus` : 'Браузер Nexus';
+  const ts = view.tabs.find(x => x.id === view.active);
+  $('#back').disabled = !ts?.canBack;
+  $('#forward').disabled = !ts?.canForward;
+  $('#reload').textContent = ts?.loading ? '✕' : '↻';
+  $('#reload').title = ts?.loading ? t('Остановить') : t('Обновить (F5)');
+  if (!editing) $('#address').value = ts?.url || '';
+  $('#lock').className = 'lock' + (ts?.url ? (ts.secure ? ' secure' : ' insecure') : '');
+  $('#lock').title = ts?.url ? (ts.secure ? t('Защищённое соединение') : t('Соединение не защищено')) : '';
+  $('#signed').hidden = !ts?.signedIn;
+  $('#crashed').hidden = !ts?.crashed;
+  document.title = ts?.title ? t('{0} — Браузер Nexus', [ts.title]) : t('Браузер Nexus');
 }
 function renderDownloads() {
   const box = $('#downloads');
@@ -60,13 +62,14 @@ function renderDownloads() {
         .map(d => {
           const progress =
             d.state === 'completed'
-              ? `<small>${size(d.received)}</small><button data-open="${d.id}">Открыть</button><button data-show="${d.id}">В папке</button>`
+              ? `<small>${size(d.received)}</small><button data-open="${d.id}">${t('Открыть')}</button><button data-show="${d.id}">${t('В папке')}</button>`
               : d.state === 'progressing' || d.state === 'paused'
-                ? `<small>${size(d.received)}${d.total ? ' из ' + size(d.total) : ''}</small><button data-cancel="${d.id}">Отмена</button>`
-                : `<small>${d.state === 'cancelled' ? 'отменено' : 'не загрузилось'}</small>`;
+                ? `<small>${size(d.received)}${d.total ? ' ' + t('из') + ' ' + size(d.total) : ''}</small><button data-cancel="${d.id}">${t('Отмена')}</button>`
+                : `<small>${d.state === 'cancelled' ? t('отменено') : t('не загрузилось')}</small>`;
           return `<div class="download"><span class="name" title="${esc(d.name)}">${esc(d.name)}</span>${progress}</div>`;
         })
-        .join('') + '<button id="dismiss-downloads" title="Убрать завершённые">Скрыть</button>'
+        .join('') +
+      `<button id="dismiss-downloads" title="${t('Убрать завершённые')}">${t('Скрыть')}</button>`
     : '';
 }
 let lastHeight = 0;

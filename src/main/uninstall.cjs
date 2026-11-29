@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Removing a game from this PC directly in Nexus (Steam and Epic Games).
 //   Steam: the game folder (steamapps\common\…), its appmanifest, Workshop
 //          content and shader cache of the app. Steam notices the removed
@@ -38,15 +39,16 @@ const same = (a, b) => path.resolve(a).toLowerCase() === path.resolve(b).toLower
 
 // Why a folder must not be removed for this game ('' when it may).
 function folderRisk(dir, otherDirs = [], env = process.env) {
-  if (!dir || !path.isAbsolute(dir)) return 'папка игры неизвестна';
+  if (!dir || !path.isAbsolute(dir)) return t('папка игры неизвестна');
   const d = path.resolve(dir);
-  if (same(d, path.parse(d).root)) return 'это корень диска';
+  if (same(d, path.parse(d).root)) return t('это корень диска');
   // System and user folders of this OS (see ../os.cjs).
   const protectedDirs = system.protectedDirs({ env });
-  if (protectedDirs.some(p => same(d, p) || inside(p, d))) return 'это системная или пользовательская папка';
+  if (protectedDirs.some(p => same(d, p) || inside(p, d)))
+    return t('это системная или пользовательская папка');
   for (const other of otherDirs) {
     if (!other) continue;
-    if (same(other, d) || inside(other, d)) return 'в этой папке установлена другая игра';
+    if (same(other, d) || inside(other, d)) return t('в этой папке установлена другая игра');
   }
   return '';
 }
@@ -76,7 +78,7 @@ class Uninstaller {
           state: 'error',
           provider: x.provider,
           uninstallFailed: true,
-          error: 'Удаление не завершено: ' + x.error,
+          error: t('Удаление не завершено:') + ' ' + x.error,
         },
       ]),
       ...[...this.jobs].map(([id, j]) => [
@@ -103,9 +105,9 @@ class Uninstaller {
   plan(game, offer) {
     if (offer.provider === 'steam') {
       const dir = offer.installDir;
-      if (!dir || !offer.manifestFile) throw Error('Nexus не нашёл папку игры Steam');
+      if (!dir || !offer.manifestFile) throw Error(t('Nexus не нашёл папку игры Steam'));
       const steamapps = path.dirname(offer.manifestFile);
-      if (!inside(dir, path.join(steamapps, 'common'))) throw Error('папка игры не в библиотеке Steam');
+      if (!inside(dir, path.join(steamapps, 'common'))) throw Error(t('папка игры не в библиотеке Steam'));
       const id = String(offer.appId);
       return {
         dir,
@@ -118,8 +120,8 @@ class Uninstaller {
       const dir = offer.installLocation;
       // Heroic / Legendary keep their own list of installs: Nexus does not edit it.
       if (offer.via === 'legendary')
-        throw Error('Эта игра установлена через Heroic или Legendary — удалите её там');
-      if (!dir || !offer.manifestFile) throw Error('Nexus не нашёл папку игры Epic');
+        throw Error(t('Эта игра установлена через Heroic или Legendary — удалите её там'));
+      if (!dir || !offer.manifestFile) throw Error(t('Nexus не нашёл папку игры Epic'));
       return {
         dir,
         files: [offer.manifestFile],
@@ -129,7 +131,7 @@ class Uninstaller {
         dlcOf: offer.appId,
       };
     }
-    throw Error('Удалять с диска можно только игры Steam и Epic Games');
+    throw Error(t('Удалять с диска можно только игры Steam и Epic Games'));
   }
   async uninstall(gameId, provider) {
     // Pressed again while it runs: nothing new to do.
@@ -138,14 +140,14 @@ class Uninstaller {
     const left = this.failed.get(gameId);
     const offer = game?.offers.find(o => o.provider === provider && o.installed);
     if (!offer && left) return this.retry(gameId, game, left);
-    if (!game || !offer) throw Error('Игра не установлена');
-    if (this.ctx.epicInstall?.moves?.has(gameId)) throw Error('Игра сейчас переносится');
+    if (!game || !offer) throw Error(t('Игра не установлена'));
+    if (this.ctx.epicInstall?.moves?.has(gameId)) throw Error(t('Игра сейчас переносится'));
     if (this.ctx.epicInstall?.jobs.has(gameId))
-      throw Error('Сначала остановите загрузку игры на странице «Загрузки»');
-    if (this.ctx.running?.isRunning(gameId)) throw Error('Сначала закройте игру');
+      throw Error(t('Сначала остановите загрузку игры на странице «Загрузки»'));
+    if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
     const plan = this.plan(game, offer);
     const risk = folderRisk(plan.dir, [...this.otherFolders(gameId), ...plan.roots]);
-    if (risk) throw Error(`Nexus не удалит ${plan.dir}: ${risk}`);
+    if (risk) throw Error(t('Nexus не удалит {0}: {1}', [plan.dir, risk]));
     this.jobs.set(gameId, { provider, done: 0, total: 0 });
     this.ctx.hub.publish();
     // In the background: big games take a while; the downloads view shows the progress.
@@ -164,7 +166,7 @@ class Uninstaller {
     } catch (e) {
       this.jobs.delete(gameId);
       this.ctx.hub.publish();
-      this.ctx.toast?.(`«${game.name}» не удалена: ${e.message}`);
+      this.ctx.toast?.(t('«{0}» не удалена: {1}', [game.name, e.message]));
       throw e;
     }
     await this.remove(gameId, game, plan, job.total, {
@@ -177,11 +179,11 @@ class Uninstaller {
   // A removal that stopped half way: the rest of the folder, then the extras.
   async retry(gameId, game, left) {
     const risk = folderRisk(left.dir, this.otherFolders(gameId));
-    if (risk) throw Error(`Nexus не удалит ${left.dir}: ${risk}`);
+    if (risk) throw Error(t('Nexus не удалит {0}: {1}', [left.dir, risk]));
     const plan = { dir: left.dir, files: [], extraDirs: left.extraDirs || [], roots: [] };
     this.jobs.set(gameId, { provider: left.provider, done: 0, total: 0 });
     this.ctx.hub.publish();
-    const name = game?.name || left.name || 'Игра';
+    const name = game?.name || left.name || t('Игра');
     (async () => {
       const job = this.jobs.get(gameId);
       job.total = await folderBytes(left.dir).catch(() => 0);
@@ -214,7 +216,7 @@ class Uninstaller {
         await fsp.rm(extra, { recursive: true, force: true }).catch(() => {});
       if (this.failed.delete(gameId)) this.saveFailed();
       this.ctx.log.info('uninstall', `${gameId}: removed ${size} bytes`);
-      this.ctx.toast?.(`«${game.name}» удалена. Освобождено ${(size / 1024 ** 3).toFixed(1)} ГБ.`);
+      this.ctx.toast?.(t('«{0}» удалена. Освобождено {1} ГБ.', [game.name, (size / 1024 ** 3).toFixed(1)]));
     } catch (e) {
       // The manifests are gone (the clients count the game as removed); the rest waits for "Удалить снова".
       this.failed.set(gameId, {
@@ -225,7 +227,9 @@ class Uninstaller {
         error: e.message,
       });
       this.saveFailed();
-      this.ctx.toast?.(`«${game.name}» удалена не полностью: ${e.message}. Нажмите «Удалить снова».`);
+      this.ctx.toast?.(
+        t('«{0}» удалена не полностью: {1}. Нажмите «Удалить снова».', [game.name, e.message])
+      );
       throw e;
     } finally {
       await hooks.after?.().catch(() => {});
@@ -255,7 +259,7 @@ class Uninstaller {
             await fsp.rm(p, { force: true });
           } catch (err) {
             if (err.code === 'EBUSY' || err.code === 'EPERM')
-              throw Error(`файл занят другой программой: ${path.relative(dir, p)}`);
+              throw Error(t('файл занят другой программой: {0}', [path.relative(dir, p)]));
             throw err;
           }
           job.done += size;
@@ -322,7 +326,7 @@ class Uninstaller {
       timeout: 15000,
     }).catch(() => {});
     for (let i = 0; i < 10 && (await runningNow()); i++) await new Promise(r => setTimeout(r, 500));
-    if (await runningNow()) throw Error('Epic Games Launcher не закрылся');
+    if (await runningNow()) throw Error(t('Epic Games Launcher не закрылся'));
     return /epicgameslauncher\.exe$/i.test(exe) && path.isAbsolute(exe) ? exe : null;
   }
   startEpicLauncher(exe) {

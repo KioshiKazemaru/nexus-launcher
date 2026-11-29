@@ -57,28 +57,28 @@ function featuredItems() {
 function featuredLabel(g) {
   if (g.featured === 'recommended')
     return {
-      title: 'Рекомендуем вам',
-      note: g.reason ? reasonText(g.reason) : 'Подходит под ваши любимые метки',
+      title: t('Рекомендуем вам'),
+      note: g.reason ? reasonText(g.reason) : t('Подходит под ваши любимые метки'),
       kind: 'recommended',
     };
   if (g.featured === 'new') {
     const at = Number(g.released) || 0;
     return {
-      title: 'Новинка',
+      title: t('Новинка'),
       note: at
-        ? 'Вышла ' + new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' })
-        : 'Недавно вышла',
+        ? t('Вышла') + ' ' + new Date(at).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long' })
+        : t('Недавно вышла'),
       kind: 'new',
     };
   }
   if (g.featured === 'epic')
     return {
-      title: 'Скидка в Epic Games',
-      note: g.storeOffers?.[0]?.releaseDate ? 'Дата выхода: ' + g.storeOffers[0].releaseDate : '',
+      title: t('Скидка в Epic Games'),
+      note: g.storeOffers?.[0]?.releaseDate ? t('Дата выхода:') + ' ' + g.storeOffers[0].releaseDate : '',
       kind: 'top',
     };
   return {
-    title: 'Лидер продаж',
+    title: t('Лидер продаж'),
     note: releaseLabel(g) === 'Популярный товар' ? '' : releaseLabel(g),
     kind: 'top',
   };
@@ -88,15 +88,15 @@ function reviewLine(g, short = false) {
   const r = g?.reviews;
   if (!r?.label) return '';
   const tone = r.score >= 7 ? 'positive' : r.score >= 5 ? 'mixed' : 'negative';
-  const count = Number(r.count || 0).toLocaleString('ru-RU');
-  return `<span class="review-summary ${tone}" title="${esc(`Положительных обзоров: ${r.percent}% из ${count}`)}">${esc(r.label)}${short ? '' : ` <small>(${count})</small>`}</span>`;
+  const count = Number(r.count || 0).toLocaleString(I18N.locale());
+  return `<span class="review-summary ${tone}" title="${esc(t('Положительных обзоров: {0}% из {1}', [r.percent, count]))}">${esc(r.label)}${short ? '' : ` <small>(${count})</small>`}</span>`;
 }
 function releaseLabel(g) {
   const at = Number(g?.released) || 0;
   if (at > Date.now())
-    return `Выходит ${new Date(at).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long', year: 'numeric' })}`;
-  if (at && Date.now() - at < 30 * 86400000) return 'Новинка';
-  return 'Популярный товар';
+    return `${t('Выходит')} ${new Date(at).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long', year: 'numeric' })}`;
+  if (at && Date.now() - at < 30 * 86400000) return t('Новинка');
+  return t('Популярный товар');
 }
 function gameScreens(g, count = 4) {
   const offers = priceOffers(g);
@@ -106,13 +106,13 @@ function gameScreens(g, count = 4) {
   return (source?.screenshots || []).map(safeImage).filter(Boolean).slice(0, count);
 }
 function gameDescription(g) {
-  return g?.desc || priceOffers(g).find(o => o.description)?.description || '';
+  return (g?.desc && t(g.desc)) || priceOffers(g).find(o => o.description)?.description || '';
 }
 function showcaseArrow(items, index, step) {
   const next = items[(index + step + items.length) % items.length];
   const art = safeImage(next.capsule) || artwork(next);
   const left = step < 0;
-  return `<button class="carousel-arrow ${left ? 'left' : 'right'}" data-feature-step="${step}" aria-label="${left ? 'Предыдущая игра' : 'Следующая игра'}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span aria-hidden="true">${left ? '‹' : '›'}</span></button>`;
+  return `<button class="carousel-arrow ${left ? 'left' : 'right'}" data-feature-step="${step}" aria-label="${left ? t('Предыдущая игра') : t('Следующая игра')}">${art ? `<img src="${esc(art)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span aria-hidden="true">${left ? '‹' : '›'}</span></button>`;
 }
 function showcase() {
   const items = featuredItems();
@@ -124,24 +124,24 @@ function showcase() {
     screens = gameScreens(g),
     tags = (g.tags || []).filter(t => t !== 'Моя библиотека').slice(0, 4);
   currentFeatured = g.id;
-  return `<div id="showcase-block"><div class="section-head"><h2>ПОПУЛЯРНОЕ И РЕКОМЕНДУЕМОЕ</h2>${homeStatus()}</div><section class="store-showcase" aria-roledescription="карусель" aria-label="${esc(`${g.name}, ${index + 1} из ${items.length}`)}"><button class="showcase-image" data-detail="${esc(g.id)}">${
+  return `<div id="showcase-block"><div class="section-head"><h2>${t('ПОПУЛЯРНОЕ И РЕКОМЕНДУЕМОЕ')}</h2>${homeStatus()}</div><section class="store-showcase" aria-roledescription="${t('карусель')}" aria-label="${esc(t('{0}, {1} из {2}', [g.name, index + 1, items.length]))}"><button class="showcase-image" data-detail="${esc(g.id)}">${
     main
       ? `<img id="showcase-main" src="${esc(main)}" data-default="${esc(main)}" data-fallback="${esc(artwork(g))}" alt="${esc(g.name)}" referrerpolicy="no-referrer">`
-      : '<span class="cover-missing">Обложка недоступна</span>'
+      : `<span class="cover-missing">${t('Обложка недоступна')}</span>`
   }</button><div class="showcase-info"><h2>${esc(g.name)}</h2>${
     screens.length
-      ? `<div class="screenshot-grid">${screens.map(src => `<img src="${esc(src)}" data-showcase-shot="${esc(src)}" alt="Скриншот ${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>`
-      : `<div class="showcase-description">${esc(gameDescription(g) || 'Описание появится, когда магазин его пришлёт.')}</div>`
+      ? `<div class="screenshot-grid">${screens.map(src => `<img src="${esc(src)}" data-showcase-shot="${esc(src)}" alt="${t('Скриншот {0}', [esc(g.name)])}" loading="lazy" referrerpolicy="no-referrer">`).join('')}</div>`
+      : `<div class="showcase-description">${esc(gameDescription(g) || t('Описание появится, когда магазин его пришлёт.'))}</div>`
   }${(() => {
     const label = featuredLabel(g);
     return `<div class="showcase-status"><span class="feature-label ${label.kind}">${esc(label.title)}</span>${reviewLine(g)}</div>${label.note ? `<div class="feature-note">${esc(label.note)}</div>` : ''}`;
-  })()}${
-    tags.length ? `<div class="showcase-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''
-  }<div class="showcase-bottom"><div class="showcase-prices">${priceOffers(g)
+  })()}${tags.length ? `<div class="showcase-tags">${tags.map(tag => `<span>${tagText(tag)}</span>`).join('')}</div>` : ''}<div class="showcase-bottom"><div class="showcase-prices">${priceOffers(
+    g
+  )
     .map(o => `<div><span>${names[o.provider]}</span>${salePrice(o)}</div>`)
     .join(
       ''
-    )}</div><button class="secondary" data-detail="${esc(g.id)}">Подробнее →</button></div></div>${items.length > 1 ? showcaseArrow(items, index, -1) + showcaseArrow(items, index, 1) : ''}</section>${items.length > 1 ? `<div class="carousel-dots">${items.map((item, i) => `<button class="${i === index ? 'active' : ''}" data-feature-index="${i}" aria-label="${esc(item.name)}" aria-pressed="${i === index}"></button>`).join('')}</div>` : ''}</div>`;
+    )}</div><button class="secondary" data-detail="${esc(g.id)}">${t('Подробнее')} →</button></div></div>${items.length > 1 ? showcaseArrow(items, index, -1) + showcaseArrow(items, index, 1) : ''}</section>${items.length > 1 ? `<div class="carousel-dots">${items.map((item, i) => `<button class="${i === index ? 'active' : ''}" data-feature-index="${i}" aria-label="${esc(item.name)}" aria-pressed="${i === index}"></button>`).join('')}</div>` : ''}</div>`;
 }
 // Updates only the carousel (auto-rotation must not rebuild the whole page).
 function updateShowcase(keepCurrent = false) {
@@ -171,12 +171,13 @@ function updateShowcase(keepCurrent = false) {
 function homeStatus() {
   const home = homeState.get(state.settings.storeCountry || 'US');
   const label = home?.loading
-    ? 'Обновляем подборки…'
+    ? t('Обновляем подборки…')
     : home?.checkedAt
-      ? 'Обновлено в ' +
-        new Date(home.checkedAt).toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' })
+      ? t('Обновлено в') +
+        ' ' +
+        new Date(home.checkedAt).toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' })
       : 'Steam + Epic Games';
-  return `<span class="home-status">${esc(label)}<button class="ghost" id="refresh-home" title="Обновить витрину" aria-label="Обновить витрину">↻</button></span>`;
+  return `<span class="home-status">${esc(label)}<button class="ghost" id="refresh-home" title="${t('Обновить витрину')}" aria-label="${t('Обновить витрину')}">↻</button></span>`;
 }
 // Every store item loaded on this page (store front, sales, opened lists).
 function allStoreGames() {
@@ -204,18 +205,13 @@ function categoryTiles(pool) {
     .sort((a, b) => b[1] - a[1])
     .slice(0, 8);
   if (top.length < 4) return '';
-  return `<div class="section-head"><h2>КАТЕГОРИИ</h2><span>По меткам игр на витрине</span></div><div class="category-grid">${top
+  return `<div class="section-head"><h2>${t('КАТЕГОРИИ')}</h2><span>${t('По меткам игр на витрине')}</span></div><div class="category-grid">${top
     .map(([tag, n]) => {
       const cover = pool.find(g => g.tags?.includes(tag) && (safeImage(g.capsule) || artwork(g)));
       const src = cover ? safeImage(cover.capsule) || artwork(cover) : '';
-      return `<button class="category-tile ${storeTag === tag ? 'active' : ''}" data-store-tag="${esc(tag)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${esc(tag)}</span><small>${n} ${plural(n, 'игра', 'игры', 'игр')}</small></button>`;
+      return `<button class="category-tile ${storeTag === tag ? 'active' : ''}" data-store-tag="${esc(tag)}">${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<span>${tagText(tag)}</span><small>${n} ${plural(n, 'игра', 'игры', 'игр')}</small></button>`;
     })
     .join('')}</div>`;
-}
-function plural(n, one, few, many) {
-  const a = n % 10,
-    b = n % 100;
-  return a === 1 && b !== 11 ? one : a >= 2 && a <= 4 && (b < 12 || b > 14) ? few : many;
 }
 // "До 10 $": inexpensive games of the region, like the price shelf of the Steam store.
 const CHEAP_LIMIT = { USD: 10, EUR: 10, GBP: 10, RUB: 500, KZT: 5000, UAH: 400, PLN: 40 };
@@ -237,15 +233,15 @@ function cheapShelf(pool) {
     )
     .slice(0, 12);
   if (items.length < 3) return '';
-  return `<div class="section-head"><h2>ДО ${esc(money({ amount: limit, currency }).toUpperCase())}</h2><span>Недорогие игры Steam и Epic Games</span></div><div class="sale-rail">${items.map(g => card(g)).join('')}</div>`;
+  return `<div class="section-head"><h2>${t('ДО {0}', [esc(money({ amount: limit, currency }).toUpperCase())])}</h2><span>${t('Недорогие игры Steam и Epic Games')}</span></div><div class="sale-rail">${items.map(g => card(g)).join('')}</div>`;
 }
 const storeListLabels = {
-  featured: 'Актуальное',
-  new: 'Новинки',
-  top: 'Лидеры',
-  coming: 'Скоро',
-  sales: 'Скидки',
-  free: 'Бесплатные',
+  featured: t('Актуальное'),
+  new: t('Новинки'),
+  top: t('Лидеры'),
+  coming: t('Скоро'),
+  sales: t('Скидки'),
+  free: t('Бесплатные'),
 };
 // Each list exists for both stores; "Все" takes turns between Steam and Epic.
 const listStores = () => (listStore === 'all' ? ['steam', 'epic'] : [listStore]);
@@ -290,20 +286,29 @@ function previewContent(item, { shots = 4 } = {}) {
     ),
   ].slice(0, 6);
   const description =
-    g.desc || offers.find(o => o.description || o.desc)?.description || offers.find(o => o.desc)?.desc || '';
+    (g.desc && t(g.desc)) ||
+    offers.find(o => o.description || o.desc)?.description ||
+    offers.find(o => o.desc)?.desc ||
+    '';
   const released =
     offers.find(o => o.releaseDate)?.releaseDate ||
     (g.released
-      ? new Date(g.released).toLocaleDateString('ru-RU', { day: 'numeric', month: 'short', year: 'numeric' })
+      ? new Date(g.released).toLocaleDateString(I18N.locale(), {
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        })
       : '');
   const facts = [
-    released ? `<div><span>Дата выхода:</span> ${esc(released)}</div>` : '',
-    reviewLine(g) ? `<div><span>Обзоры:</span> ${reviewLine(g)}</div>` : '',
-    `<div><span>Магазины:</span> ${[...new Set(offers.map(o => names[o.provider]).filter(Boolean))].join(' · ') || '—'}</div>`,
+    released ? `<div><span>${t('Дата выхода:')}</span> ${esc(released)}</div>` : '',
+    reviewLine(g) ? `<div><span>${t('Обзоры:')}</span> ${reviewLine(g)}</div>` : '',
+    `<div><span>${t('Магазины:')}</span> ${[...new Set(offers.map(o => names[o.provider]).filter(Boolean))].join(' · ') || '—'}</div>`,
   ].join('');
   return `<strong>${esc(g.name)}</strong><div class="preview-facts">${facts}</div>${description ? `<p>${esc(description)}</p>` : ''}${
-    tags.length ? `<div class="preview-tags">${tags.map(t => `<span>${esc(t)}</span>`).join('')}</div>` : ''
-  }<div class="preview-images ${pictures.length ? '' : 'no-shots'}">${pictures.length ? pictures.map(src => `<img src="${esc(src)}" alt="Скриншот ${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">`).join('') : `<div class="preview-cover">${artTag(g)}</div>`}</div><div class="preview-prices">${offers.map(o => `<div><span>${names[o.provider]}</span>${salePrice(o)}</div>`).join('')}</div>`;
+    tags.length
+      ? `<div class="preview-tags">${tags.map(tag => `<span>${tagText(tag)}</span>`).join('')}</div>`
+      : ''
+  }<div class="preview-images ${pictures.length ? '' : 'no-shots'}">${pictures.length ? pictures.map(src => `<img src="${esc(src)}" alt="${t('Скриншот {0}', [esc(g.name)])}" loading="lazy" referrerpolicy="no-referrer">`).join('') : `<div class="preview-cover">${artTag(g)}</div>`}</div><div class="preview-prices">${offers.map(o => `<div><span>${names[o.provider]}</span>${salePrice(o)}</div>`).join('')}</div>`;
 }
 function storeLists() {
   const states = listStores()
@@ -319,7 +324,7 @@ function storeLists() {
   const note = states.map(x => x.note).filter(Boolean)[0] || '';
   const items = storePlatform(listItems()).slice(0, 9),
     selected = items.find(x => x.id === listPreviewId) || items[0];
-  return `<section class="store-lists"><div class="store-list-tabs" role="tablist" aria-label="Списки игр">${Object.entries(
+  return `<section class="store-lists"><div class="store-list-tabs" role="tablist" aria-label="${t('Списки игр')}">${Object.entries(
     storeListLabels
   )
     .map(
@@ -328,8 +333,8 @@ function storeLists() {
     )
     .join(
       ''
-    )}<span class="list-tabs-gap"></span><div class="list-store-switch" role="group" aria-label="Магазин списка">${[
-    ['all', 'Все'],
+    )}<span class="list-tabs-gap"></span><div class="list-store-switch" role="group" aria-label="${t('Магазин списка')}">${[
+    ['all', t('Все')],
     ['steam', 'Steam'],
     ['epic', 'Epic Games'],
   ]
@@ -343,12 +348,13 @@ function storeLists() {
     items
       .map(g => {
         const o = priceOffers(g).find(x => x.provider === 'steam') || priceOffers(g)[0];
-        return `<button class="store-list-row ${selected?.id === g.id ? 'selected' : ''}" data-detail="${esc(g.id)}" data-list-preview="${esc(g.id)}" data-price-game="${esc(g.id)}">${artTag(g)}<span class="list-row-copy"><strong>${esc(g.name)}</strong><small>${ownershipBadge(g) || (g.tags || []).slice(0, 4).map(esc).join(', ')}</small><em>${[
+        return `<button class="store-list-row ${selected?.id === g.id ? 'selected' : ''}" data-detail="${esc(g.id)}" data-list-preview="${esc(g.id)}" data-price-game="${esc(g.id)}">${artTag(g)}<span class="list-row-copy"><strong>${esc(g.name)}</strong><small>${ownershipBadge(g) || (g.tags || []).slice(0, 4).map(tagText).join(', ')}</small><em>${[
           o?.releaseDate
-            ? 'Дата выхода: ' + esc(o.releaseDate)
+            ? t('Дата выхода:') + ' ' + esc(o.releaseDate)
             : g.released
-              ? 'Дата выхода: ' +
-                new Date(g.released).toLocaleDateString('ru-RU', {
+              ? t('Дата выхода:') +
+                ' ' +
+                new Date(g.released).toLocaleDateString(I18N.locale(), {
                   day: 'numeric',
                   month: 'short',
                   year: 'numeric',
@@ -363,8 +369,8 @@ function storeLists() {
           .join(' · ')}</em></span><span class="list-row-price">${salePrice(o)}</span></button>`;
       })
       .join('') ||
-    `<div class="empty"><h2>${current?.loading ? 'Загружаем игры…' : 'Здесь пока нет предложений'}</h2><p>${esc(current?.error || 'Попробуйте другой раздел или регион каталога.')}</p></div>`
-  }</div><div id="store-list-preview" class="store-list-preview" aria-live="polite">${selected ? previewContent(selected) : '<p>Наведите указатель на игру, чтобы увидеть её описание и скриншоты.</p>'}</div></div></section>`;
+    `<div class="empty"><h2>${current?.loading ? t('Загружаем игры…') : t('Здесь пока нет предложений')}</h2><p>${esc(current?.error || t('Попробуйте другой раздел или регион каталога.'))}</p></div>`
+  }</div><div id="store-list-preview" class="store-list-preview" aria-live="polite">${selected ? previewContent(selected) : `<p>${t('Наведите указатель на игру, чтобы увидеть её описание и скриншоты.')}</p>`}</div></div></section>`;
 }
 // Several connected accounts of one store: let the user choose the buyer.
 function connectedAccounts(provider) {
@@ -374,25 +380,25 @@ function accountSelect(provider, id) {
   const list = connectedAccounts(provider);
   if (list.length < 2) return '';
   const chosen = state.accounts?.[provider]?.purchaseAccount;
-  return `<label class="account-select">Аккаунт ${names[provider]} <select id="${id}">${list
+  return `<label class="account-select">${t('Аккаунт {0}', [names[provider]])} <select id="${id}">${list
     .map(a => `<option value="${esc(a.key)}" ${a.key === chosen ? 'selected' : ''}>${esc(a.name)}</option>`)
     .join('')}</select></label>`;
 }
 function dateRange(g) {
-  const f = t => new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+  const f = t => new Date(t).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long' });
   return `${f(g.start)} — ${f(g.end)}`;
 }
 function freeShelf() {
   const free = state.free;
   if (!free || (!free.current?.length && !free.upcoming?.length) || storeProvider === 'steam') return '';
   const tile = (g, now) =>
-    `<article class="free-card ${now ? 'now' : 'soon'}" ${g.id ? `data-preview="${esc(g.id)}"` : ''}><div class="free-art">${safeImage(g.image) ? `<img src="${esc(safeImage(g.image))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="cover-missing">Обложка недоступна</span>'}<span class="free-label">${now ? 'Бесплатно сейчас' : 'Скоро бесплатно'}</span></div><strong>${esc(g.name)}</strong><small>${esc(dateRange(g))}${g.originalPrice ? ' · обычно ' + esc(g.originalPrice) : ''}</small>${now && g.url ? `<button class="primary" data-claim="${esc(g.appId)}" ${demo ? 'disabled' : ''}>Забрать в Epic ↗</button>` : ''}</article>`;
-  return `<div class="section-head"><h2>БЕСПЛАТНО В EPIC GAMES</h2><span>Раздачи недели · забирайте в официальном магазине</span>${accountSelect('epic', 'claim-account')}</div><div class="free-rail">${(free.current || []).map(g => tile(g, true)).join('')}${(free.upcoming || []).map(g => tile(g, false)).join('')}</div>`;
+    `<article class="free-card ${now ? 'now' : 'soon'}" ${g.id ? `data-preview="${esc(g.id)}"` : ''}><div class="free-art">${safeImage(g.image) ? `<img src="${esc(safeImage(g.image))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="cover-missing">${t('Обложка недоступна')}</span>`}<span class="free-label">${now ? t('Бесплатно сейчас') : t('Скоро бесплатно')}</span></div><strong>${esc(g.name)}</strong><small>${esc(dateRange(g))}${g.originalPrice ? ' · ' + t('обычно') + ' ' + esc(g.originalPrice) : ''}</small>${now && g.url ? `<button class="primary" data-claim="${esc(g.appId)}" ${demo ? 'disabled' : ''}>${t('Забрать в Epic')} ↗</button>` : ''}</article>`;
+  return `<div class="section-head"><h2>${t('БЕСПЛАТНО В EPIC GAMES')}</h2><span>${t('Раздачи недели · забирайте в официальном магазине')}</span>${accountSelect('epic', 'claim-account')}</div><div class="free-rail">${(free.current || []).map(g => tile(g, true)).join('')}${(free.upcoming || []).map(g => tile(g, false)).join('')}</div>`;
 }
 function dlcShelf() {
   const items = dlcState.get(state.settings.storeCountry || 'US')?.items || [];
   if (!items.length) return '';
-  return `<div class="section-head"><h2>ДОПОЛНЕНИЯ ДЛЯ ВАШИХ ИГР</h2><span>Steam · для игр в библиотеке или на ПК</span></div><div class="dlc-rail">${items.map(g => card(g)).join('')}</div>`;
+  return `<div class="section-head"><h2>${t('ДОПОЛНЕНИЯ ДЛЯ ВАШИХ ИГР')}</h2><span>${t('Steam · для игр в библиотеке или на ПК')}</span></div><div class="dlc-rail">${items.map(g => card(g)).join('')}</div>`;
 }
 async function requestDlc() {
   if (
@@ -474,24 +480,31 @@ function updateRecommendations() {
   if (block) block.outerHTML = recommendationsShelf();
 }
 function reasonText(r) {
-  if (!r) return 'Подходит под ваши любимые метки';
+  if (!r) return t('Подходит под ваши любимые метки');
   const where = r.provider === 'epic' ? ' (Epic Games)' : r.provider === 'both' ? ' (Steam + Epic)' : '';
-  return `Потому что вы играли в ${r.name}${where}${r.minutes >= 60 ? ' · ' + hours(r.minutes) : ''}`;
+  return t('Потому что вы играли в {0}{1}{2}', [
+    r.name,
+    where,
+    r.minutes >= 60 ? ' · ' + hours(r.minutes) : '',
+  ]);
 }
 function recommendationsShelf() {
   if (demo || !api?.recommendations) return '';
   const country = state.settings.storeCountry || 'US',
     rec = recState.get(country);
   const head = (sub, button = true) =>
-    `<div class="section-head"><h2>РЕКОМЕНДОВАНО НА ОСНОВЕ ИГР, В КОТОРЫЕ ВЫ ИГРАЕТЕ</h2><span class="home-status">${sub}${button ? '<button class="ghost" id="refresh-recs" title="Подобрать заново" aria-label="Подобрать заново">↻</button>' : ''}</span></div>`;
+    `<div class="section-head"><h2>${t('РЕКОМЕНДОВАНО НА ОСНОВЕ ИГР, В КОТОРЫЕ ВЫ ИГРАЕТЕ')}</h2><span class="home-status">${sub}${button ? `<button class="ghost" id="refresh-recs" title="${t('Подобрать заново')}" aria-label="${t('Подобрать заново')}">↻</button>` : ''}</span></div>`;
   if (!hasAccountGames())
-    return `<section id="recommendations" class="rec-section">${head('Steam + Epic Games', false)}<div class="rec-empty"><p>Войдите в Steam или Epic Games — Nexus изучит игры обоих аккаунтов и время в них и подберёт похожие, как это делает Steam.</p><button class="secondary" data-page="accounts">Перейти к аккаунтам</button></div></section>`;
+    return `<section id="recommendations" class="rec-section">${head('Steam + Epic Games', false)}<div class="rec-empty"><p>${t('Войдите в Steam или Epic Games — Nexus изучит игры обоих аккаунтов и время в них и подберёт похожие, как это делает Steam.')}</p><button class="secondary" data-page="accounts">${t('Перейти к аккаунтам')}</button></div></section>`;
   if (!rec || (rec.loading && !rec.items?.length))
-    return `<section id="recommendations" class="rec-section">${head('Подбираем…', false)}<div class="rec-empty"><p>Изучаем вашу библиотеку Steam и Epic Games…</p></div></section>`;
+    return `<section id="recommendations" class="rec-section">${head(t('Подбираем…'), false)}<div class="rec-empty"><p>${t('Изучаем вашу библиотеку Steam и Epic Games…')}</p></div></section>`;
   const count = (n, store) => (n ? `${n} ${plural(n, 'игры', 'игр', 'игр')} ${store}` : '');
   const based = rec.basedOn
-    ? 'На основе ' +
-      [count(rec.basedOn.steam, 'Steam'), count(rec.basedOn.epic, 'Epic Games')].filter(Boolean).join(' и ')
+    ? t('На основе') +
+      ' ' +
+      [count(rec.basedOn.steam, 'Steam'), count(rec.basedOn.epic, 'Epic Games')]
+        .filter(Boolean)
+        .join(' ' + t('и') + ' ')
     : 'Steam + Epic Games';
   // Live store data (prices) wins, but the reason and match belong to the recommendation.
   const items = storePlatform(
@@ -511,16 +524,16 @@ function recommendationsShelf() {
   );
   const profile = (rec.profile || []).slice(0, 6);
   if (!items.length)
-    return `<section id="recommendations" class="rec-section">${head(esc(based))}<div class="rec-empty"><p>${esc(rec.error || 'Пока нечего предложить: в библиотеке мало игр с метками Steam или всё подходящее у вас уже есть.')}</p></div></section>`;
-  return `<section id="recommendations" class="rec-section">${head(esc(based) + (rec.loading ? ' · обновляем…' : ''))}${
+    return `<section id="recommendations" class="rec-section">${head(esc(based))}<div class="rec-empty"><p>${esc(rec.error || t('Пока нечего предложить: в библиотеке мало игр с метками Steam или всё подходящее у вас уже есть.'))}</p></div></section>`;
+  return `<section id="recommendations" class="rec-section">${head(esc(based) + (rec.loading ? ' · ' + t('обновляем…') : ''))}${
     profile.length
-      ? `<div class="rec-profile"><span>Ваши любимые метки:</span>${profile.map(t => `<button class="rec-tag" data-store-tag="${esc(t.tag)}" title="${esc(t.share + '% вашего игрового профиля')}">${esc(t.tag)}</button>`).join('')}</div>`
+      ? `<div class="rec-profile"><span>${t('Ваши любимые метки:')}</span>${profile.map(ts => `<button class="rec-tag" data-store-tag="${esc(ts.tag)}" title="${esc(ts.share + t('% вашего игрового профиля'))}">${tagText(ts.tag)}</button>`).join('')}</div>`
       : ''
   }<div class="rec-rail">${items
     .map(g => {
       const o = priceOffers(g).find(x => x.provider === 'steam') || priceOffers(g)[0];
       const src = safeImage(g.capsule) || artwork(g);
-      return `<article class="rec-card" data-price-game="${esc(g.id)}" data-preview="${esc(g.id)}"><button class="heart ${has('wishlist', g.id) ? 'saved' : ''}" data-wish="${esc(g.id)}" aria-label="${has('wishlist', g.id) ? 'Убрать из' : 'Добавить в'} желаемое: ${esc(g.name)}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="rec-open" data-detail="${esc(g.id)}">${src ? `<img src="${esc(src)}" data-fallback="${esc(artwork(g))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">` : '<span class="cover-missing">Обложка недоступна</span>'}<span class="rec-reason">${esc(reasonText(g.reason))}</span><span class="rec-body"><strong>${esc(g.name)}</strong><small>${(g.tags || []).slice(0, 3).map(esc).join(' · ')}</small><span class="rec-meta">${reviewLine(g, true)}${g.match ? `<em>Совпадение ${g.match}%</em>` : ''}</span><span class="rec-price">${salePrice(o)}</span></span></button></article>`;
+      return `<article class="rec-card" data-price-game="${esc(g.id)}" data-preview="${esc(g.id)}"><button class="heart ${has('wishlist', g.id) ? 'saved' : ''}" data-wish="${esc(g.id)}" aria-label="${t('{0} желаемое: {1}', [has('wishlist', g.id) ? t('Убрать из') : t('Добавить в'), esc(g.name)])}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="rec-open" data-detail="${esc(g.id)}">${src ? `<img src="${esc(src)}" data-fallback="${esc(artwork(g))}" alt="${esc(g.name)}" loading="lazy" referrerpolicy="no-referrer">` : `<span class="cover-missing">${t('Обложка недоступна')}</span>`}<span class="rec-reason">${esc(reasonText(g.reason))}</span><span class="rec-body"><strong>${esc(g.name)}</strong><small>${(g.tags || []).slice(0, 3).map(tagText).join(' · ')}</small><span class="rec-meta">${reviewLine(g, true)}${g.match ? `<em>${t('Совпадение {0}%', [g.match])}</em>` : ''}</span><span class="rec-price">${salePrice(o)}</span></span></button></article>`;
     })
     .join('')}</div></section>`;
 }
@@ -532,8 +545,8 @@ function storeSearchTop(items) {
     .map(([p, r]) => names[p] + ': ' + r.total)
     .join(' · ');
   const errors = providers.filter(([, p]) => !p.ok).map(([, p]) => p.error);
-  return `<div class="section-head"><h2>Результаты поиска · «${esc(query)}»</h2><button class="ghost" id="retry-search">↻ Обновить</button></div><div class="search-status">${searchState.loading ? 'Загрузка…' : items.length + ' карточек'} · ${counts}</div>
- ${errors.length ? `<div class="notice warning">${errors.map(esc).join(' · ')}. Результаты доступного магазина показаны ниже.</div>` : ''}${searchState.error ? `<div class="notice warning">${esc(searchState.error)}</div>` : ''}`;
+  return `<div class="section-head"><h2>${t('Результаты поиска · «{0}»', [esc(query)])}</h2><button class="ghost" id="retry-search">↻ ${t('Обновить')}</button></div><div class="search-status">${searchState.loading ? t('Загрузка…') : items.length + (' ' + t('карточек'))} · ${counts}</div>
+ ${errors.length ? `<div class="notice warning">${t('{0}. Результаты доступного магазина показаны ниже.', [errors.map(esc).join(' · ')])}</div>` : ''}${searchState.error ? `<div class="notice warning">${esc(searchState.error)}</div>` : ''}`;
 }
 // Top of the store without a search: showcase, shelves and the catalog heading.
 function storeHomeTop(home, pool, items) {
@@ -543,20 +556,20 @@ function storeHomeTop(home, pool, items) {
   // Only failures are worth a line; successful counts were technical noise.
   const failed = Object.entries(home?.providers || {}).filter(([, v]) => !v.ok);
   const loading = home?.loading
-    ? '<div class="store-loading">Загружаем подборки Steam и Epic Games…</div>'
+    ? `<div class="store-loading">${t('Загружаем подборки Steam и Epic Games…')}</div>`
     : '';
   const catalogNote = storeTag
-    ? '<button class="ghost" data-store-tag-clear>✕ Сбросить метку</button>'
-    : `<small>${items.length} ${plural(items.length, 'игра', 'игры', 'игр')} · Steam выбирается первым</small>`;
+    ? `<button class="ghost" data-store-tag-clear>✕ ${t('Сбросить метку')}</button>`
+    : `<small>${t('{0} {1} · Steam выбирается первым', [items.length, plural(items.length, 'игра', 'игры', 'игр')])}</small>`;
   return `${(showcase() || loading) + recommendationsShelf()}
  ${home?.error ? `<div class="notice warning">${esc(home.error)}</div>` : ''}${
    failed.length
-     ? `<div class="notice warning">${failed.map(([, v]) => esc(v.error)).join(' · ')}. Показаны предложения доступного магазина.</div>`
+     ? `<div class="notice warning">${t('{0}. Показаны предложения доступного магазина.', [failed.map(([, v]) => esc(v.error)).join(' · ')])}</div>`
      : ''
  }
- ${discounted.length ? `<div class="section-head"><h2>СКИДКИ И ПРЕДЛОЖЕНИЯ</h2><button class="ghost" id="show-sales">Все скидки</button></div><div class="sale-rail">${discounted.map(g => card(g)).join('')}</div>` : ''}
+ ${discounted.length ? `<div class="section-head"><h2>${t('СКИДКИ И ПРЕДЛОЖЕНИЯ')}</h2><button class="ghost" id="show-sales">${t('Все скидки')}</button></div><div class="sale-rail">${discounted.map(g => card(g)).join('')}</div>` : ''}
  ${freeShelf() + dlcShelf() + categoryTiles(pool) + storeLists() + cheapShelf(pool)}
- <div class="section-head" id="store-catalog"><h2>${storeTag ? 'МЕТКА: ' + esc(storeTag.toUpperCase()) : 'ВСЕ ИГРЫ НА ВИТРИНЕ'}</h2>${catalogNote}</div>`;
+ <div class="section-head" id="store-catalog"><h2>${storeTag ? t('МЕТКА:') + ' ' + esc(t(storeTag).toUpperCase()) : t('ВСЕ ИГРЫ НА ВИТРИНЕ')}</h2>${catalogNote}</div>`;
 }
 function store() {
   const searching = !!query.trim();
@@ -576,9 +589,9 @@ function store() {
   return `${notice()}
  ${searching ? storeSearchTop(items) : storeHomeTop(home, pool, items)}
  ${priceControls()}<div class="grid">${items.map(g => card(g)).join('')}</div>
- ${empty ? '<div class="empty"><h2>Нет подходящих игр</h2><p>Измените поиск, диапазон цены или выбранный магазин. Если подборки недоступны, нажмите «Обновить витрину».</p></div>' : ''}
- ${more ? `<div class="load-more"><button class="secondary" id="more-results" ${searchState.loading ? 'disabled' : ''}>Показать ещё</button></div>` : ''}
- <p class="footnote">Цены относятся к выбранному региону. Поиск, сравнение и карточки остаются в Nexus; покупку подтверждает официальный магазин.</p>`;
+ ${empty ? `<div class="empty"><h2>${t('Нет подходящих игр')}</h2><p>${t('Измените поиск, диапазон цены или выбранный магазин. Если подборки недоступны, нажмите «Обновить витрину».')}</p></div>` : ''}
+ ${more ? `<div class="load-more"><button class="secondary" id="more-results" ${searchState.loading ? 'disabled' : ''}>${t('Показать ещё')}</button></div>` : ''}
+ <p class="footnote">${t('Цены относятся к выбранному региону. Поиск, сравнение и карточки остаются в Nexus; покупку подтверждает официальный магазин.')}</p>`;
 }
 function libraryMode() {
   return state.settings.libraryView || 'installed';
@@ -602,20 +615,22 @@ function librarySourceLabel(g) {
   );
   if (!o || (g.offers || []).some(x => x.librarySource === 'own' && x.provider === 'steam')) return null;
   if (o.librarySource === 'family') {
-    const owners = (o.familyOwners || []).map(x => x.name || 'участник семьи');
+    const owners = (o.familyOwners || []).map(x => x.name || t('участник семьи'));
     return {
       kind: 'family',
       short: '👪',
-      text: 'Семейная библиотека' + (owners.length ? ' · владелец: ' + owners.join(', ') : ''),
+      text:
+        t('Семейная библиотека') + (owners.length ? ' · ' + t('владелец:') + ' ' + owners.join(', ') : ''),
     };
   }
   if (o.librarySource === 'unconfirmed')
     return {
       kind: 'unconfirmed',
-      short: 'Не на аккаунте',
-      text: 'Доступна через Steam (не на вашем аккаунте)',
+      short: t('Не на аккаунте'),
+      text: t('Доступна через Steam (не на вашем аккаунте)'),
     };
-  if (o.librarySource === 'local') return { kind: 'local', short: 'Найдено на ПК', text: 'Найдено на ПК' };
+  if (o.librarySource === 'local')
+    return { kind: 'local', short: t('Найдено на ПК'), text: t('Найдено на ПК') };
   return null;
 }
 function libraryGames() {
@@ -662,7 +677,7 @@ function recentGames(list) {
     .map(([g]) => g);
 }
 function hours(minutes) {
-  return (Number(minutes) / 60).toLocaleString('ru-RU', { maximumFractionDigits: 1 }) + ' ч.';
+  return (Number(minutes) / 60).toLocaleString(I18N.locale(), { maximumFractionDigits: 1 }) + (' ' + t('ч.'));
 }
 function portrait(g) {
   const src =
@@ -694,56 +709,60 @@ function libraryCard(g) {
   const sourcePill = source
     ? `<span class="pill source-${source.kind}" title="${esc(source.text)}">${esc(source.short)}</span>`
     : '';
-  return `<article class="library-card" data-price-game="${esc(g.id)}" data-library-preview="${esc(g.id)}"><button data-detail="${esc(g.id)}" class="portrait-open" title="${esc(g.name + (source ? ' · ' + source.text : ''))}">${portrait(g)}<span class="portrait-title">${esc(g.name)}</span><span class="portrait-platforms">${platforms.map(p => `<span class="pill ${p === 'steam' ? 'blue' : ''}">${names[p]}</span>`).join('')}${sourcePill}</span>${g.offers.some(o => o.installed) ? '<span class="installed-mark">✓</span>' : ''}${g.hidden ? '<span class="hidden-mark">скрыта</span>' : ''}${g.progress && Number.isFinite(g.progress.percent) ? `<span class="card-progress"><i style="width:${g.progress.percent}%"></i></span>` : ''}</button></article>`;
+  return `<article class="library-card" data-price-game="${esc(g.id)}" data-library-preview="${esc(g.id)}"><button data-detail="${esc(g.id)}" class="portrait-open" title="${esc(g.name + (source ? ' · ' + source.text : ''))}">${portrait(g)}<span class="portrait-title">${esc(g.name)}</span><span class="portrait-platforms">${platforms.map(p => `<span class="pill ${p === 'steam' ? 'blue' : ''}">${names[p]}</span>`).join('')}${sourcePill}</span>${g.offers.some(o => o.installed) ? '<span class="installed-mark">✓</span>' : ''}${g.hidden ? `<span class="hidden-mark">${t('скрыта')}</span>` : ''}${g.progress && Number.isFinite(g.progress.percent) ? `<span class="card-progress"><i style="width:${g.progress.percent}%"></i></span>` : ''}</button></article>`;
 }
 function accountLibraryLine(a) {
   const x = a.library || {},
-    source = x.source === 'legendary' ? ' · импорт Legendary' : x.source === 'api' ? ' · Web API' : '';
+    source =
+      x.source === 'legendary' ? ' · ' + t('импорт Legendary') : x.source === 'api' ? ' · Web API' : '';
   const text =
     x.status === 'loading'
-      ? `Проверяем библиотеку…${x.count ? ' Сохранено ' + x.count + ' игр' + source : ''}`
+      ? t('Проверяем библиотеку…{0}', [
+          x.count ? ' ' + t('Сохранено') + ' ' + x.count + (' ' + t('игр')) + source : '',
+        ])
       : x.status === 'ready'
         ? x.count +
-          ' игр' +
+          (' ' + t('игр')) +
           source +
-          (x.metadataLoading ? ' · уточняем названия…' : '') +
+          (x.metadataLoading ? ' · ' + t('уточняем названия…') : '') +
           ' · ' +
-          new Date(x.checkedAt).toLocaleString('ru-RU')
+          new Date(x.checkedAt).toLocaleString(I18N.locale())
         : x.status === 'error'
-          ? esc(x.message) + (x.count ? ' · сохранено ' + x.count + ' игр' + source : '')
+          ? esc(x.message) +
+            (x.count ? ' · ' + t('сохранено') + ' ' + x.count + (' ' + t('игр')) + source : '')
           : a.status === 'connected'
-            ? 'Ожидает синхронизации'
-            : 'Войдите в аккаунт';
-  return `<div><b>${names[a.provider]} · ${esc(a.name || 'аккаунт')}</b><span>${text}</span></div>`;
+            ? t('Ожидает синхронизации')
+            : t('Войдите в аккаунт');
+  return `<div><b>${names[a.provider]} · ${esc(a.name || t('аккаунт'))}</b><span>${text}</span></div>`;
 }
 function libraryStatus() {
   if (libraryMode() !== 'owned') return '';
   const list = (state.accountList ? state.libraryAccounts || [] : []).filter(a => a.status === 'connected');
   if (list.length)
-    return `<div class="collection-sync">${list.map(accountLibraryLine).join('')}</div>${state.libraryState?.epic?.status === 'error' ? `<div class="epic-import-hint">Epic не отдал библиотеку. Можно повторить вход или импортировать список <code>legendary list --json &gt; epic-games.json</code>: <button class="secondary" id="import-legendary">Импортировать JSON Legendary</button></div>` : ''}${suggestionsPanel()}`;
+    return `<div class="collection-sync">${list.map(accountLibraryLine).join('')}</div>${state.libraryState?.epic?.status === 'error' ? `<div class="epic-import-hint">${t('Epic не отдал библиотеку. Можно повторить вход или импортировать список')} <code>legendary list --json &gt; epic-games.json</code>: <button class="secondary" id="import-legendary">${t('Импортировать JSON Legendary')}</button></div>` : ''}${suggestionsPanel()}`;
   return `<div class="collection-sync">${['steam', 'epic']
     .map(p => {
       const x = state.libraryState?.[p] || {},
         a = state.accounts[p],
-        source = x.source === 'legendary' ? ' · импорт Legendary' : '';
-      return `<div><b>${names[p]}</b><span>${x.status === 'loading' ? `Проверяем библиотеку…${x.count ? ' Сохранено ' + x.count + ' игр' + source : ''}` : x.status === 'ready' ? x.count + ' игр' + source + ' · ' + new Date(x.checkedAt).toLocaleString('ru-RU') : x.status === 'error' ? esc(x.message) + (x.count ? ' · сохранено ' + x.count + ' игр' + source : '') : a?.status === 'connected' ? 'Ожидает синхронизации' : 'Войдите в аккаунт'}</span></div>`;
+        source = x.source === 'legendary' ? ' · ' + t('импорт Legendary') : '';
+      return `<div><b>${names[p]}</b><span>${x.status === 'loading' ? t('Проверяем библиотеку…{0}', [x.count ? ' ' + t('Сохранено') + ' ' + x.count + (' ' + t('игр')) + source : '']) : x.status === 'ready' ? x.count + (' ' + t('игр')) + source + ' · ' + new Date(x.checkedAt).toLocaleString(I18N.locale()) : x.status === 'error' ? esc(x.message) + (x.count ? ' · ' + t('сохранено') + ' ' + x.count + (' ' + t('игр')) + source : '') : a?.status === 'connected' ? t('Ожидает синхронизации') : t('Войдите в аккаунт')}</span></div>`;
     })
     .join(
       ''
-    )}</div>${state.accounts.epic?.status === 'connected' && state.libraryState?.epic?.status === 'error' ? `<div class="epic-import-hint">Epic не открыл библиотеку через сайт. Экспортируйте список командой <code>legendary list --json &gt; epic-games.json</code>, затем <button class="secondary" id="import-legendary">Импортировать JSON Legendary</button>. Файл должен быть от аккаунта ${esc(state.accounts.epic.name)}.</div>` : ''}`;
+    )}</div>${state.accounts.epic?.status === 'connected' && state.libraryState?.epic?.status === 'error' ? `<div class="epic-import-hint">${t('Epic не открыл библиотеку через сайт. Экспортируйте список командой')} <code>legendary list --json &gt; epic-games.json</code>${t(', затем')} <button class="secondary" id="import-legendary">${t('Импортировать JSON Legendary')}</button>${t('. Файл должен быть от аккаунта {0}.', [esc(state.accounts.epic.name)])}</div>` : ''}`;
 }
 function suggestionsPanel() {
   const list = state.suggestions || [];
   if (!list.length || demo) return '';
-  return `<details class="merge-suggestions" ${suggestionsOpen ? 'open' : ''}><summary>Возможно, одна и та же игра в двух магазинах (${list.length})</summary>${list
+  return `<details class="merge-suggestions" ${suggestionsOpen ? 'open' : ''}><summary>${t('Возможно, одна и та же игра в двух магазинах ({0})', [list.length])}</summary>${list
     .slice(0, 10)
     .map(
       x =>
-        `<div class="merge-row"><span><b>Steam:</b> ${esc(x.aName)}</span><span><b>Epic:</b> ${esc(x.bName)}</span><small>совпадение ${Math.round(x.score * 100)}%</small><button class="secondary" data-link-a="${esc(x.a)}" data-link-b="${esc(x.b)}">Объединить</button></div>`
+        `<div class="merge-row"><span><b>Steam:</b> ${esc(x.aName)}</span><span><b>Epic:</b> ${esc(x.bName)}</span><small>${t('совпадение {0}%', [Math.round(x.score * 100)])}</small><button class="secondary" data-link-a="${esc(x.a)}" data-link-b="${esc(x.b)}">${t('Объединить')}</button></div>`
     )
     .join(
       ''
-    )}<p class="hint">Объединение влияет только на отображение в Nexus. Разделить игру можно на её странице.</p></details>`;
+    )}<p class="hint">${t('Объединение влияет только на отображение в Nexus. Разделить игру можно на её странице.')}</p></details>`;
 }
 function collectionName() {
   return (state.settings.collections || []).find(c => c.id === collectionFilter)?.name || '';
@@ -753,19 +772,19 @@ function libraryTools() {
   const parts = [];
   if (collectionFilter)
     parts.push(
-      `<button class="ghost" data-collection="">← Все игры</button>${demo ? '' : `<button class="ghost" data-delete-collection="${esc(collectionFilter)}">Удалить коллекцию</button>`}`
+      `<button class="ghost" data-collection="">← ${t('Все игры')}</button>${demo ? '' : `<button class="ghost" data-delete-collection="${esc(collectionFilter)}">${t('Удалить коллекцию')}</button>`}`
     );
   if (hidden)
     parts.push(
-      `<label class="check"><input type="checkbox" id="show-hidden" ${showHidden ? 'checked' : ''}> Показать скрытые (${hidden})</label>`
+      `<label class="check"><input type="checkbox" id="show-hidden" ${showHidden ? 'checked' : ''}> ${t('Показать скрытые ({0})', [hidden])}</label>`
     );
   return parts.length ? `<div class="library-tools">${parts.join('')}</div>` : '';
 }
 function sortControl() {
-  return `<label class="library-sort">Порядок <select id="library-sort"><option value="name" ${librarySort === 'name' ? 'selected' : ''}>По названию</option><option value="recent" ${librarySort === 'recent' ? 'selected' : ''}>Недавно запущенные</option><option value="playtime" ${librarySort === 'playtime' ? 'selected' : ''}>Больше всего времени</option></select></label>`;
+  return `<label class="library-sort">${t('Порядок')} <select id="library-sort"><option value="name" ${librarySort === 'name' ? 'selected' : ''}>${t('По названию')}</option><option value="recent" ${librarySort === 'recent' ? 'selected' : ''}>${t('Недавно запущенные')}</option><option value="playtime" ${librarySort === 'playtime' ? 'selected' : ''}>${t('Больше всего времени')}</option></select></label>`;
 }
 function epicImportPanel() {
-  return `<section class="settings-card epic-import-panel"><h3>Запасной импорт Epic · Legendary</h3><p>Нужен только если Epic не отдаёт библиотеку после входа. После входа в Legendary выполните <code>legendary list --json &gt; epic-games.json</code> в CMD и выберите полученный файл. Дополнения и Unreal-ассеты не смешиваются с играми. Перед импортом Nexus спросит, какому из подключённых аккаунтов Epic принадлежит файл.</p><button class="secondary" id="import-legendary" ${state.accounts.epic?.status === 'connected' ? '' : 'disabled'}>Импортировать JSON Legendary</button><p class="hint">Nexus читает только названия и идентификаторы игр, не переносит пароли или сеанс Legendary. Импортированный список остаётся доступным при повторном входе в тот же аккаунт.</p></section>`;
+  return `<section class="settings-card epic-import-panel"><h3>${t('Запасной импорт Epic · Legendary')}</h3><p>${t('Нужен только если Epic не отдаёт библиотеку после входа. После входа в Legendary выполните')} <code>legendary list --json &gt; epic-games.json</code> ${t('в CMD и выберите полученный файл. Дополнения и Unreal-ассеты не смешиваются с играми. Перед импортом Nexus спросит, какому из подключённых аккаунтов Epic принадлежит файл.')}</p><button class="secondary" id="import-legendary" ${state.accounts.epic?.status === 'connected' ? '' : 'disabled'}>${t('Импортировать JSON Legendary')}</button><p class="hint">${t('Nexus читает только названия и идентификаторы игр, не переносит пароли или сеанс Legendary. Импортированный список остаётся доступным при повторном входе в тот же аккаунт.')}</p></section>`;
 }
 function library() {
   let list = filteredLibrary();
@@ -774,18 +793,18 @@ function library() {
   if (page === 'wishlist') return wishlistPage();
   const home = page === 'library' && !collectionFilter && !query.trim();
   const recent = home ? recentGames(list).slice(0, 8) : [];
-  return `${notice()}<div class="library-heading"><h1>${page === 'favorites' ? 'Избранное' : page === 'recent' ? 'Недавние игры' : collectionName() || 'Библиотека'}</h1><div class="library-view" role="group" aria-label="Состав библиотеки"><button data-library-view="installed" class="${libraryMode() === 'installed' ? 'active' : ''}">↓ Скачанные</button><button data-library-view="owned" class="${libraryMode() === 'owned' ? 'active' : ''}">▦ Имеющиеся</button></div><button class="ghost" id="sync-libraries">↻ Обновить аккаунты</button></div>${libraryTools()}<div id="library-status">${libraryStatus()}</div>
+  return `${notice()}<div class="library-heading"><h1>${page === 'favorites' ? t('Избранное') : page === 'recent' ? t('Недавние игры') : collectionName() || t('Библиотека')}</h1><div class="library-view" role="group" aria-label="${t('Состав библиотеки')}"><button data-library-view="installed" class="${libraryMode() === 'installed' ? 'active' : ''}">↓ ${t('Скачанные')}</button><button data-library-view="owned" class="${libraryMode() === 'owned' ? 'active' : ''}">▦ ${t('Имеющиеся')}</button></div><button class="ghost" id="sync-libraries">↻ ${t('Обновить аккаунты')}</button></div>${libraryTools()}<div id="library-status">${libraryStatus()}</div>
  ${home ? newsShelf() : ''}
- ${recent.length ? `<div class="shelf-title"><h2>Недавние игры</h2></div><div class="recent-shelf">${recent.map(libraryCard).join('')}</div>` : ''}
- <div class="shelf-title"><h2>${libraryMode() === 'installed' ? 'Скачанные игры' : 'Игры на аккаунтах'} <span>(${list.length})</span></h2><div class="library-platforms">${[
-   ['all', 'Все'],
+ ${recent.length ? `<div class="shelf-title"><h2>${t('Недавние игры')}</h2></div><div class="recent-shelf">${recent.map(libraryCard).join('')}</div>` : ''}
+ <div class="shelf-title"><h2>${libraryMode() === 'installed' ? t('Скачанные игры') : t('Игры на аккаунтах')} <span>(${list.length})</span></h2><div class="library-platforms">${[
+   ['all', t('Все')],
    ['steam', 'Steam'],
    ['epic', 'Epic Games'],
  ]
    .map(([p, n]) => `<button class="${filter === p ? 'active' : ''}" data-list-filter="${p}">${n}</button>`)
    .join('')}${sortControl()}</div></div>
- ${list.length ? `<div class="library-grid">${list.slice(0, libraryLimit).map(libraryCard).join('')}</div>${list.length > libraryLimit ? `<div class="load-more" id="library-more-sentinel"><button class="secondary" id="library-more">Показать ещё (${list.length - libraryLimit})</button></div>` : ''}` : `<div class="empty"><h2>${libraryMode() === 'owned' ? 'Библиотека аккаунтов пока пуста' : 'Скачанные игры не найдены'}</h2><p>${libraryMode() === 'owned' ? 'После синхронизации здесь появятся приобретённые игры, включая неустановленные. Статус каждого аккаунта показан выше.' : 'Обновите список игр на ПК или добавьте исполняемый файл.'}</p><button class="primary" ${libraryMode() === 'owned' ? 'id="sync-libraries"' : 'id="empty-scan"'}>${libraryMode() === 'owned' ? '↻ Повторить синхронизацию' : 'Найти игры на компьютере'}</button></div>`}
- <p class="footnote">${libraryMode() === 'owned' ? '«Имеющиеся» — подтверждённая или сохранённая библиотека подключённого аккаунта. Список может быть недоступен из-за настроек приватности или ограничений сервиса.' : '«Скачанные» — игры на этом компьютере. Право запуска проверяет официальный клиент.'}</p>`;
+ ${list.length ? `<div class="library-grid">${list.slice(0, libraryLimit).map(libraryCard).join('')}</div>${list.length > libraryLimit ? `<div class="load-more" id="library-more-sentinel"><button class="secondary" id="library-more">${t('Показать ещё ({0})', [list.length - libraryLimit])}</button></div>` : ''}` : `<div class="empty"><h2>${libraryMode() === 'owned' ? t('Библиотека аккаунтов пока пуста') : t('Скачанные игры не найдены')}</h2><p>${libraryMode() === 'owned' ? t('После синхронизации здесь появятся приобретённые игры, включая неустановленные. Статус каждого аккаунта показан выше.') : t('Обновите список игр на ПК или добавьте исполняемый файл.')}</p><button class="primary" ${libraryMode() === 'owned' ? 'id="sync-libraries"' : 'id="empty-scan"'}>${libraryMode() === 'owned' ? '↻ ' + t('Повторить синхронизацию') : t('Найти игры на компьютере')}</button></div>`}
+ <p class="footnote">${libraryMode() === 'owned' ? t('«Имеющиеся» — подтверждённая или сохранённая библиотека подключённого аккаунта. Список может быть недоступен из-за настроек приватности или ограничений сервиса.') : t('«Скачанные» — игры на этом компьютере. Право запуска проверяет официальный клиент.')}</p>`;
 }
 function selectedLibraryOffer(g) {
   const offers = g?.offers || [];

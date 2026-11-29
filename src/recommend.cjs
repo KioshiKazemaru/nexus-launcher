@@ -20,6 +20,18 @@ const GENERIC_TAGS = new Set([
   'Карточки обмена Steam',
   'Мастерская Steam',
   'Облачные сохранения Steam',
+  // The same tags when Steam answers in English (the «Язык» setting).
+  'Singleplayer',
+  'Multiplayer',
+  'Great Soundtrack',
+  'Free to Play',
+  'Early Access',
+  'Controller Support',
+  'Full controller support',
+  'Steam Achievements',
+  'Steam Trading Cards',
+  'Steam Workshop',
+  'Steam Cloud',
 ]);
 // Broad tags stay in the profile but are poor search queries (thousands of games).
 const BROAD_TAGS = new Set([
@@ -30,6 +42,13 @@ const BROAD_TAGS = new Set([
   'Стратегия',
   'Симулятор',
   'Ролевая игра',
+  'Indie',
+  'Action',
+  'Adventure',
+  'Casual',
+  'Strategy',
+  'Simulation',
+  'RPG',
 ]);
 // Earlier tags of a game describe it better (Steam orders them by votes).
 const positionWeight = i => Math.max(0.3, 1 - i * 0.12);

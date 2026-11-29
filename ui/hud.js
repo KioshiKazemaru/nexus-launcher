@@ -7,11 +7,15 @@ const notices = document.querySelector('#hud-notices');
 function show(ev) {
   const text =
     ev.type === 'achievement'
-      ? { title: 'Достижение получено', body: ev.name, icon: ev.icon }
+      ? { title: t('Достижение получено'), body: ev.name, icon: ev.icon }
       : ev.entry?.type === 'game'
-        ? { title: ev.entry.name, body: `Играет в ${ev.entry.game || 'игру'}`, icon: ev.entry.avatar }
+        ? {
+            title: ev.entry.name,
+            body: t('Играет в {0}', [ev.entry.game || t('игру')]),
+            icon: ev.entry.avatar,
+          }
         : ev.entry?.type === 'online'
-          ? { title: ev.entry.name, body: 'Теперь в сети', icon: ev.entry.avatar }
+          ? { title: ev.entry.name, body: t('Теперь в сети'), icon: ev.entry.avatar }
           : null;
   if (!text) return;
   const el = document.createElement('div');

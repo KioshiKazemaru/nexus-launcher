@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // "Параметры запуска" of a game, like Steam's game properties: extra
 // command-line arguments given to the game when Nexus starts it.
 
@@ -10,7 +11,7 @@ function cleanOptions(text) {
     .replace(/[\r\n\t]+/g, ' ')
     .replace(/[\u0000-\u001f\u007f]/g, '')
     .trim();
-  if (s.length > MAX) throw Error(`Параметры запуска длиннее ${MAX} символов`);
+  if (s.length > MAX) throw Error(t('Параметры запуска длиннее {0} символов', [MAX]));
   return s;
 }
 

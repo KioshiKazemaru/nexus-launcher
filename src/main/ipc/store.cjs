@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../../ui/i18n.js');
 // The store: catalogue, prices and their watches, region, wishlist, purchase windows.
 const { bool, optionalAccount, wrappers } = require('./helpers.cjs');
 
@@ -52,7 +53,7 @@ function registerStoreIpc(register, ctx) {
     'preferred',
     save(({ id, provider }) => {
       if (!['steam', 'epic', 'custom'].includes(provider) || typeof id !== 'string' || id.length > 200)
-        throw Error('Некорректная платформа');
+        throw Error(t('Некорректная платформа'));
       settings.preferred[id] = provider;
     })
   );
@@ -85,7 +86,7 @@ function registerStoreIpc(register, ctx) {
   // «Войти в магазин Epic»: the official store window, signed in with a one-time code.
   register('epicStoreSignIn', async key => {
     const target = accounts.checkoutTarget('epic', optionalAccount(key));
-    if (!target.account) throw Error('Сначала подключите аккаунт Epic Games');
+    if (!target.account) throw Error(t('Сначала подключите аккаунт Epic Games'));
     const url = await store.epicStoreSignInUrl(target.account);
     ctx.windows.open({
       key: target.key,
@@ -113,7 +114,7 @@ function registerStoreIpc(register, ctx) {
   register(
     'noticeRemove',
     withState(id => {
-      if (typeof id !== 'string' || id.length > 40) throw Error('Некорректное уведомление');
+      if (typeof id !== 'string' || id.length > 40) throw Error(t('Некорректное уведомление'));
       ctx.notices.remove(id);
     })
   );

@@ -72,8 +72,8 @@ function saveDraft() {
 function renderTabs() {
   $('#tabs').innerHTML = tabs
     .map(
-      t =>
-        `<span class="tab ${t.conv === active ? 'active' : ''} ${t.unread ? 'has-unread' : ''}" role="tab" aria-selected="${t.conv === active}"><button class="tab-open" data-tab="${esc(t.conv)}" title="${esc(t.name)} · ${PROVIDER_NAMES[t.provider]}">${avatarTag(t, 'avatar small')}<span>${esc(t.name)}</span>${t.unread ? `<b class="unread">${t.unread}</b>` : ''}</button><button class="tab-close" data-close="${esc(t.conv)}" aria-label="Закрыть чат с ${esc(t.name)}">×</button></span>`
+      ts =>
+        `<span class="tab ${ts.conv === active ? 'active' : ''} ${ts.unread ? 'has-unread' : ''}" role="tab" aria-selected="${ts.conv === active}"><button class="tab-open" data-tab="${esc(ts.conv)}" title="${esc(ts.name)} · ${PROVIDER_NAMES[ts.provider]}">${avatarTag(ts, 'avatar small')}<span>${esc(ts.name)}</span>${ts.unread ? `<b class="unread">${ts.unread}</b>` : ''}</button><button class="tab-close" data-close="${esc(ts.conv)}" aria-label="${t('Закрыть чат с {0}', [esc(ts.name)])}">×</button></span>`
     )
     .join('');
 }
@@ -90,11 +90,11 @@ function messagesHtml(list) {
       prev = null;
     }
     const grouped = prev && prev.from === m.from && m.at - prev.at < 5 * 60000;
-    const who = m.from === 'me' ? 'Вы' : tab?.name || 'Друг';
+    const who = m.from === 'me' ? t('Вы') : tab?.name || t('Друг');
     const state = m.pending
-      ? `<small class="msg-state">⏳ ${m.wait === 'restart' ? 'перезапустите Steam один раз — сообщение уйдёт само' : 'отправится, как только Steam сможет'} <button class="link" data-retry="${esc(m.id)}" data-drop="1">Отменить</button></small>`
+      ? `<small class="msg-state">⏳ ${m.wait === 'restart' ? t('перезапустите Steam один раз — сообщение уйдёт само') : t('отправится, как только Steam сможет')} <button class="link" data-retry="${esc(m.id)}" data-drop="1">${t('Отменить')}</button></small>`
       : m.failed
-        ? `<small class="msg-state failed">Не отправлено: ${esc(m.failed)} <button class="link" data-retry="${esc(m.id)}">Повторить</button> <button class="link" data-retry="${esc(m.id)}" data-drop="1">Удалить</button></small>`
+        ? `<small class="msg-state failed">${t('Не отправлено: {0}', [esc(m.failed)])} <button class="link" data-retry="${esc(m.id)}">${t('Повторить')}</button> <button class="link" data-retry="${esc(m.id)}" data-drop="1">${t('Удалить')}</button></small>`
         : '';
     html += `<div class="msg ${m.from === 'me' ? 'mine' : 'theirs'} ${grouped ? 'grouped' : ''} ${m.pending ? 'pending' : ''}">${grouped ? '' : `<div class="msg-head"><strong>${esc(who)}</strong><time>${timeText(m.at)}</time></div>`}${messageBody(m)}${state}</div>`;
     prev = m;
@@ -115,13 +115,13 @@ function messageBody(m) {
     if (src && brokenImages.has(src)) src = '';
     if (src && shown.has(src)) continue; // the same picture twice in one message: once
     if (src && shown.add(src))
-      media += `<button class="chat-img" data-img="${esc(src)}" data-link="${esc(p.url)}" title="Открыть картинку"><img src="${esc(src)}" alt="${esc(shared?.title || 'Картинка')}" loading="lazy" referrerpolicy="no-referrer"></button>`;
+      media += `<button class="chat-img" data-img="${esc(src)}" data-link="${esc(p.url)}" title="${t('Открыть картинку')}"><img src="${esc(src)}" alt="${esc(shared?.title || t('Картинка'))}" loading="lazy" referrerpolicy="no-referrer"></button>`;
     else if (p.url)
-      text += `<a href="#" data-link="${esc(p.url)}" title="Открыть в браузере">${esc(p.shared ? 'Скриншот Steam' : p.url)}</a>`;
+      text += `<a href="#" data-link="${esc(p.url)}" title="${t('Открыть в браузере')}">${esc(p.shared ? t('Скриншот Steam') : p.url)}</a>`;
     else text += esc(p.text);
   }
   // A message that is only a picture shows just the picture.
-  const title = esc(new Date(m.at).toLocaleString('ru-RU'));
+  const title = esc(new Date(m.at).toLocaleString(I18N.locale()));
   return `${text.trim() ? `<p title="${title}">${text}</p>` : ''}${media ? `<div class="chat-media">${media}</div>` : ''}`;
 }
 async function loadShared(id) {
@@ -135,7 +135,7 @@ function openViewer(src, link) {
   const box = document.createElement('div');
   box.id = 'viewer';
   box.className = 'viewer';
-  box.innerHTML = `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer"><div class="viewer-bar"><button class="ghost" data-link="${esc(link || src)}">Открыть в браузере</button><button class="ghost" data-viewer-close>Закрыть (Esc)</button></div>`;
+  box.innerHTML = `<img src="${esc(src)}" alt="" referrerpolicy="no-referrer"><div class="viewer-bar"><button class="ghost" data-link="${esc(link || src)}">${t('Открыть в браузере')}</button><button class="ghost" data-viewer-close>${t('Закрыть (Esc)')}</button></div>`;
   document.body.append(box);
 }
 function closeViewer() {
@@ -147,7 +147,7 @@ function render() {
   if (!tab) {
     $('#chat').dataset.conv = '';
     $('#chat').innerHTML =
-      '<div class="chat-empty"><h2>Нет открытых чатов</h2><p>Выберите друга в окне «Друзья», чтобы написать ему.</p></div>';
+      `<div class="chat-empty"><h2>${t('Нет открытых чатов')}</h2><p>${t('Выберите друга в окне «Друзья», чтобы написать ему.')}</p></div>`;
     return;
   }
   const c = conversation(tab.conv);
@@ -156,13 +156,14 @@ function render() {
   const fresh = root.dataset.conv !== tab.conv;
   if (fresh) {
     root.dataset.conv = tab.conv;
-    root.innerHTML =
-      '<div id="chat-head" class="chat-head"></div><p id="chat-note" class="chat-note" hidden></p><div id="messages" class="messages"></div><p id="chat-error" class="chat-error" role="alert" hidden></p><form id="composer" class="composer"><textarea id="input" rows="2" maxlength="2000" aria-label="Сообщение"></textarea><button type="submit" id="send" aria-label="Отправить">➤</button></form>';
+    root.innerHTML = `<div id="chat-head" class="chat-head"></div><p id="chat-note" class="chat-note" hidden></p><div id="messages" class="messages"></div><p id="chat-error" class="chat-error" role="alert" hidden></p><form id="composer" class="composer"><textarea id="input" rows="2" maxlength="2000" aria-label="${t('Сообщение')}"></textarea><button type="submit" id="send" aria-label="${t('Отправить')}">➤</button></form>`;
     $('#input').value = c.draft || '';
   }
   $('#chat-head').innerHTML =
     `${avatarTag(tab, 'avatar big')}<div class="friend-text"><strong>${esc(tab.name)}</strong><small class="${esc(tab.status)}">${esc(statusLine(tab))} · ${PROVIDER_NAMES[tab.provider]}</small></div>${
-      tab.provider === 'steam' ? `<button class="ghost" data-profile="${esc(tab.id)}">Профиль</button>` : ''
+      tab.provider === 'steam'
+        ? `<button class="ghost" data-profile="${esc(tab.id)}">${t('Профиль')}</button>`
+        : ''
     }`;
   const note = $('#chat-note');
   note.hidden = !c.warning;
@@ -170,10 +171,10 @@ function render() {
   const box = $('#messages');
   const atBottom = fresh || box.scrollHeight - box.scrollTop - box.clientHeight < 40;
   box.innerHTML = !c.loaded
-    ? '<p class="chat-note">Загружаем переписку…</p>'
+    ? `<p class="chat-note">${t('Загружаем переписку…')}</p>`
     : c.messages.length
       ? messagesHtml(c.messages)
-      : '<p class="chat-note">Сообщений пока нет. Напишите первым!</p>';
+      : `<p class="chat-note">${t('Сообщений пока нет. Напишите первым!')}</p>`;
   if (atBottom) box.scrollTop = box.scrollHeight;
   const err = $('#chat-error');
   err.hidden = !c.error;
@@ -181,10 +182,10 @@ function render() {
   // Epic does not deliver messages from other programs: the input is off.
   $('#input').disabled = !!c.readonly;
   $('#input').placeholder = c.readonly
-    ? 'Писать друзьям Epic можно только в Epic Games Launcher или в игре'
+    ? t('Писать друзьям Epic можно только в Epic Games Launcher или в игре')
     : c.state === 'connecting'
-      ? 'Подключаемся к чату Steam…'
-      : 'Сообщение для ' + tab.name;
+      ? t('Подключаемся к чату Steam…')
+      : t('Сообщение для') + ' ' + tab.name;
   $('#send').disabled = sending || !!c.readonly;
 }
 function addMessage(conv, msg) {
@@ -209,7 +210,7 @@ async function send() {
     conversation(conv).draft = '';
     if (conv === active) input.value = '';
   } catch (e) {
-    conversation(conv).error = 'Не отправлено: ' + e.message;
+    conversation(conv).error = t('Не отправлено:') + ' ' + e.message;
   }
   sending = false;
   if (conv === active) {
@@ -267,7 +268,7 @@ document.addEventListener(
     a.href = '#';
     a.className = 'chat-img-broken';
     a.dataset.link = btn.dataset.link || btn.dataset.img;
-    a.title = 'Картинка не загрузилась — открыть в браузере';
+    a.title = t('Картинка не загрузилась — открыть в браузере');
     a.textContent = '🖼 ' + a.dataset.link;
     btn.replaceWith(a);
   },

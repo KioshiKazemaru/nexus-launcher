@@ -1,10 +1,11 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Store accounts: several Steam accounts (one browser partition each) and
 // several Epic accounts (OAuth refresh tokens). Account keys:
 //   steam:<slot>      slot 0 uses the legacy partition "nexus-steam"
 //   epic:<accountId>  32-hex Epic account id
 const crypto = require('node:crypto');
-const { session, shell } = require('electron');
+const { session, shell, clipboard } = require('electron');
 const {
   AccountMonitor,
   verifyAccount,
@@ -140,8 +141,9 @@ class AccountsService {
         try {
           await s.cookies.set(c);
         } catch {
-          this.ctx.storage.warning =
-            'Часть сессии не восстановлена. При необходимости войдите в магазин снова.';
+          this.ctx.storage.warning = t(
+            'Часть сессии не восстановлена. При необходимости войдите в магазин снова.'
+          );
         }
       }
     }
@@ -219,7 +221,7 @@ class AccountsService {
   }
   async check(key) {
     if (key.startsWith('epic:')) return this.tokens.profile(key.slice(5));
-    if (!key.startsWith('steam:')) throw Error('Неизвестный аккаунт');
+    if (!key.startsWith('steam:')) throw Error(t('Неизвестный аккаунт'));
     if (!this.sessions.has(key)) throw new SignedOut();
     const s = this.session(key);
     const cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
@@ -251,7 +253,7 @@ class AccountsService {
     );
     if (other) {
       const e = Error('duplicate');
-      e.publicMessage = 'Этот аккаунт Steam уже подключён в другом слоте.';
+      e.publicMessage = t('Этот аккаунт Steam уже подключён в другом слоте.');
       throw e;
     }
     return profile;
@@ -308,7 +310,7 @@ class AccountsService {
       let key = add ? free.find(k => k !== 'steam:0') || null : free[0] || null;
       if (!key && !add) key = 'steam:0';
       if (!key) {
-        if (this.ctx.settings.steamSlots.length >= 5) throw Error('Можно подключить до 5 аккаунтов Steam');
+        if (this.ctx.settings.steamSlots.length >= 5) throw Error(t('Можно подключить до 5 аккаунтов Steam'));
         const slot = Math.max(...this.ctx.settings.steamSlots) + 1;
         this.ctx.settings.steamSlots.push(slot);
         this.ctx.storage.saveSettings();
@@ -354,7 +356,7 @@ class AccountsService {
       });
       return { key: 'epic-login' };
     }
-    throw Error('Неизвестный магазин');
+    throw Error(t('Неизвестный магазин'));
   }
   async captureEpicCode(url, wc, partition) {
     if (!epicOAuth.isRedirectPage(url)) return;
@@ -368,7 +370,7 @@ class AccountsService {
       this.ctx.focusMain();
     } catch (e) {
       this.ctx.log?.warn('epic-login', e.message);
-      this.ctx.toast?.(e.message);
+      this.ctx.toast?.(e);
     }
   }
   async signInEpic(code, partition) {
@@ -398,17 +400,52 @@ class AccountsService {
   // the redirect page of the system browser and pastes it into Nexus.
   async epicCode(input) {
     const code = epicOAuth.extractAuthCode(input);
-    if (!code) throw Error('Вставьте authorizationCode (32 символа) или весь JSON со страницы Epic');
+    if (!code) throw Error(t('Вставьте authorizationCode (32 символа) или весь JSON со страницы Epic'));
     return this.signInEpic(code);
   }
   openInBrowser(provider) {
+    if (provider === 'epic') this.watchClipboardForEpicCode();
     return shell.openExternal(provider === 'epic' ? epicOAuth.LOGIN_URL : STEAM_LOGIN);
+  }
+  // After «Войти через браузер» the user only copies the page (Ctrl+A, Ctrl+C):
+  // for 5 minutes Nexus looks at the clipboard for an Epic authorizationCode and
+  // connects by itself. The text is read only here, never stored or sent.
+  watchClipboardForEpicCode() {
+    clearInterval(this.clipboardTimer);
+    const read = () => {
+      try {
+        return epicOAuth.extractAuthCode(clipboard.readText());
+      } catch {
+        return '';
+      }
+    };
+    const before = read();
+    const until = Date.now() + 5 * 60000;
+    let busy = false;
+    this.clipboardTimer = setInterval(async () => {
+      if (Date.now() > until) return clearInterval(this.clipboardTimer);
+      const code = read();
+      if (!code || code === before || busy) return;
+      busy = true;
+      clearInterval(this.clipboardTimer);
+      try {
+        await this.signInEpic(code);
+        this.captureSessions().catch(e => this.ctx.log?.warn('vault', e.message));
+        this.ctx.toast?.(t('Аккаунт Epic Games подключён — код взят из буфера обмена.'));
+        this.ctx.focusMain?.();
+      } catch (e) {
+        this.ctx.log?.warn('epic-login', e.message);
+        this.ctx.toast?.(e);
+      }
+    }, 1500);
+    this.clipboardTimer.unref?.();
   }
   // A login window closed without signing in must not leave an empty slot or partition behind.
   // Only a login window for a new, never verified slot that ends signed out
   // removes the slot. Closing a store/checkout window, or a network error
   // during the check, never removes an account.
   async windowClosed(key, purpose) {
+    if (purpose === 'login') this.ctx.welcome?.send({ type: 'loginClosed' });
     if (key.startsWith('steam:') && this.steamKeys().includes(key)) {
       this.stopLogin(key);
       const slot = Number(key.split(':')[1]);
@@ -480,7 +517,7 @@ class AccountsService {
   }
   async setRemember(provider, enabled) {
     if (enabled && !this.ctx.storage.encryptionAvailable())
-      throw Error(`${noVault(this.ctx.storage.platform)} Вход можно использовать без сохранения.`);
+      throw Error(t('{0} Вход можно использовать без сохранения.', [noVault(this.ctx.storage.platform)]));
     const previous = this.ctx.settings.remember[provider];
     this.ctx.settings.remember[provider] = enabled;
     try {
@@ -513,7 +550,7 @@ class AccountsService {
     const connected = this.connected(provider);
     const wanted = accountKey || this.ctx.settings.purchaseAccount[provider];
     const account = connected.find(a => a.key === wanted) || connected[0];
-    if (accountKey && account?.key !== accountKey) throw Error('Этот аккаунт сейчас не подключён');
+    if (accountKey && account?.key !== accountKey) throw Error(t('Этот аккаунт сейчас не подключён'));
     // Only an explicit purchase/claim remembers the choice (not lookups such as wishlist import).
     if (accountKey && remember && this.ctx.settings.purchaseAccount[provider] !== accountKey) {
       this.ctx.settings.purchaseAccount[provider] = accountKey;

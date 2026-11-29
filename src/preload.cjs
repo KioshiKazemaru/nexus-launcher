@@ -1,6 +1,9 @@
 'use strict';
 const { contextBridge, ipcRenderer } = require('electron');
 
+// The interface language, read by ui/i18n.js before the page's own scripts run.
+contextBridge.exposeInMainWorld('nexusI18n', { lang: ipcRenderer.sendSync('nexus:lang') });
+
 // Every channel here must be registered in main.cjs. Results are unwrapped:
 // { ok: true, data } → data, { ok: false, error } → thrown Error.
 const channels = [
@@ -37,6 +40,7 @@ const channels = [
   'add',
   'steamRoot',
   'autoStart',
+  'language',
   'autoUpdate',
   'betaUpdates',
   'launchSetting',
@@ -92,6 +96,7 @@ const channels = [
   'saveDiagnostics',
   'reportProblem',
   'openLogs',
+  'welcomeAgain',
   'clearCache',
   'quitApp',
   'yearReview',

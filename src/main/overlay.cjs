@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // The in-game overlay, like Steam's Shift+Tab: a window over the game with
 // the session, the friends (chat opens on top), the game's achievements and
 // the FPS counter switch. A small click-through corner window (the "HUD")
@@ -246,8 +247,9 @@ class Overlay {
   startFps() {
     const exe = this.presentMon();
     if (!exe) {
-      this.fpsError =
-        'Для счётчика FPS нужен PresentMon — он входит в AMD Software и Intel PresentMon. Установите одно из них.';
+      this.fpsError = t(
+        'Для счётчика FPS нужен PresentMon — он входит в AMD Software и Intel PresentMon. Установите одно из них.'
+      );
       this.sendHud({ kind: 'fps', fps: 0, error: this.fpsError });
       return;
     }
@@ -277,7 +279,7 @@ class Overlay {
     });
     child.stderr.on('data', () => {});
     child.on('error', e => {
-      this.fpsError = `Счётчик FPS не запустился: ${e.message}`;
+      this.fpsError = t('Счётчик FPS не запустился: {0}', [e.message]);
       this.stopFps();
     });
     child.on('exit', code => {
@@ -285,8 +287,9 @@ class Overlay {
       this.fpsProc = null;
       clearInterval(this.fpsTimer);
       if (code)
-        this.fpsError =
-          'PresentMon не смог читать кадры: запустите Nexus от имени администратора или установите AMD Software / Intel PresentMon.';
+        this.fpsError = t(
+          'PresentMon не смог читать кадры: запустите Nexus от имени администратора или установите AMD Software / Intel PresentMon.'
+        );
       this.sendHud({ kind: 'fps', fps: 0, error: this.fpsError });
     });
     this.fpsTimer = setInterval(() => this.sendHud({ kind: 'fps', fps: this.fpsMeter.fps() }), 1000);

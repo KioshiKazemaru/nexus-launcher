@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Optional third-party services. Each one needs a free personal key that the
 // user enters in "Аккаунты"; without a key the feature is simply off.
 //
@@ -26,14 +27,14 @@ async function json(fetcher, url, options = {}) {
     signal: AbortSignal.timeout(15000),
   });
   if (r.status === 401 || r.status === 403) {
-    const e = Error('Ключ API отклонён сервисом');
+    const e = Error(t('Ключ API отклонён сервисом'));
     e.status = r.status;
     throw e;
   }
-  if (r.status === 429) throw Error('Сервис ограничил частоту запросов, повторите позже');
+  if (r.status === 429) throw Error(t('Сервис ограничил частоту запросов, повторите позже'));
   if (!r.ok) throw Error(`HTTP ${r.status}`);
   const text = await r.text();
-  if (text.length > 5_000_000) throw Error('Слишком большой ответ');
+  if (text.length > 5_000_000) throw Error(t('Слишком большой ответ'));
   return JSON.parse(text);
 }
 
@@ -54,7 +55,7 @@ function parseItadShopLookup(data) {
 }
 
 async function itadLookupSteam(fetcher, key, appIds) {
-  if (!validKey(key)) throw Error('Укажите ключ IsThereAnyDeal');
+  if (!validKey(key)) throw Error(t('Укажите ключ IsThereAnyDeal'));
   const out = {};
   for (let i = 0; i < appIds.length; i += 200) {
     const body = appIds.slice(i, i + 200).map(id => `app/${id}`);
@@ -83,7 +84,7 @@ function parseItadTitleLookup(data) {
 }
 
 async function itadLookupTitle(fetcher, key, title) {
-  if (!validKey(key)) throw Error('Укажите ключ IsThereAnyDeal');
+  if (!validKey(key)) throw Error(t('Укажите ключ IsThereAnyDeal'));
   const u = new URL(`${ITAD}/games/lookup/v1`);
   u.search = new URLSearchParams({ key, title: String(title).slice(0, 200) });
   return parseItadTitleLookup(await json(fetcher, u.href));
@@ -95,7 +96,7 @@ const money = p =>
     : null;
 
 function parseItadPrices(data) {
-  if (!Array.isArray(data)) throw Error('IsThereAnyDeal вернул неизвестный формат цен');
+  if (!Array.isArray(data)) throw Error(t('IsThereAnyDeal вернул неизвестный формат цен'));
   const out = {};
   for (const g of data) {
     if (!UUID.test(g?.id || '')) continue;
@@ -118,7 +119,7 @@ function parseItadPrices(data) {
 }
 
 async function itadPrices(fetcher, key, ids, country) {
-  if (!validKey(key)) throw Error('Укажите ключ IsThereAnyDeal');
+  if (!validKey(key)) throw Error(t('Укажите ключ IsThereAnyDeal'));
   const valid = ids.filter(id => UUID.test(id)).slice(0, 200);
   if (!valid.length) return {};
   const u = new URL(`${ITAD}/games/prices/v3`);
@@ -138,7 +139,7 @@ const IGDB_SOURCE = { steam: 1, epic: 26 };
 
 async function twitchToken(fetcher, clientId, clientSecret) {
   if (!validKey(clientId, /^[a-z0-9]{20,64}$/i) || !validKey(clientSecret, /^[a-z0-9]{20,64}$/i))
-    throw Error('Укажите Client ID и Client Secret приложения Twitch для IGDB');
+    throw Error(t('Укажите Client ID и Client Secret приложения Twitch для IGDB'));
   const u = new URL('https://id.twitch.tv/oauth2/token');
   u.search = new URLSearchParams({
     client_id: clientId,
@@ -146,7 +147,7 @@ async function twitchToken(fetcher, clientId, clientSecret) {
     grant_type: 'client_credentials',
   });
   const data = await json(fetcher, u.href, { method: 'POST' });
-  if (typeof data.access_token !== 'string') throw Error('Twitch не выдал токен для IGDB');
+  if (typeof data.access_token !== 'string') throw Error(t('Twitch не выдал токен для IGDB'));
   return { token: data.access_token, expiresAt: Date.now() + (Number(data.expires_in) || 3600) * 1000 };
 }
 
@@ -171,7 +172,7 @@ function igdbCover(imageId) {
 }
 
 function parseIgdbGames(data) {
-  if (!Array.isArray(data)) throw Error('IGDB вернул неизвестный формат');
+  if (!Array.isArray(data)) throw Error(t('IGDB вернул неизвестный формат'));
   return data
     .filter(g => Number.isInteger(g?.id))
     .map(g => ({
@@ -240,7 +241,7 @@ function parseSgdbGrids(data) {
 }
 
 async function sgdbPortrait(fetcher, key, { steamAppId, title }) {
-  if (!validKey(key, /^[a-f0-9]{32}$/i)) throw Error('Укажите ключ SteamGridDB');
+  if (!validKey(key, /^[a-f0-9]{32}$/i)) throw Error(t('Укажите ключ SteamGridDB'));
   const headers = { Authorization: `Bearer ${key}` };
   const grids = async path =>
     parseSgdbGrids(

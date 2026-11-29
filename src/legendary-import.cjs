@@ -1,7 +1,8 @@
+const { t } = require('../ui/i18n.js');
 const { imageUrl } = require('./providers.cjs');
 function parseLegendaryList(json, accountId) {
   if (!Array.isArray(json) || json.length > 10000)
-    throw Error('Ожидается JSON-массив команды legendary list --json');
+    throw Error(t('Ожидается JSON-массив команды legendary list --json'));
   const result = new Map();
   for (const game of json) {
     if (!game || typeof game !== 'object' || Array.isArray(game)) continue;
@@ -39,7 +40,7 @@ function parseLegendaryList(json, accountId) {
       source: 'legendary-import',
     });
   }
-  if (json.length && !result.size) throw Error('В файле нет подходящих игр Epic Games для Windows');
+  if (json.length && !result.size) throw Error(t('В файле нет подходящих игр Epic Games для Windows'));
   return [...result.values()];
 }
 module.exports = { parseLegendaryList };

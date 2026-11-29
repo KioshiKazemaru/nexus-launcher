@@ -32,38 +32,38 @@ function gameMenuHtml(g) {
       ? item(
           'shortcut',
           state.settings.shortcuts?.[g.id]
-            ? 'Удалить ярлык с рабочего стола'
-            : 'Добавить ярлык на рабочий стол'
+            ? t('Удалить ярлык с рабочего стола')
+            : t('Добавить ярлык на рабочий стол')
         )
       : '';
   const manage = [
     shortcut,
-    gameMenuDir(o) && installed ? item('folder', 'Обзор локальных файлов') : '',
-    installed && o.provider !== 'custom' ? item('verify', 'Проверить целостность файлов') : '',
+    gameMenuDir(o) && installed ? item('folder', t('Обзор локальных файлов')) : '',
+    installed && o.provider !== 'custom' ? item('verify', t('Проверить целостность файлов')) : '',
     '<hr>',
-    item('hide', g.hidden ? 'Показать игру' : 'Скрыть игру'),
-    installed && o.provider !== 'custom' ? item('uninstall', 'Удалить с устройства') : '',
+    item('hide', g.hidden ? t('Показать игру') : t('Скрыть игру')),
+    installed && o.provider !== 'custom' ? item('uninstall', t('Удалить с устройства')) : '',
   ].join('');
   const main = running
-    ? item('stop', '■ Закрыть игру', 'class="gm-strong"')
+    ? item('stop', '■ ' + t('Закрыть игру'), 'class="gm-strong"')
     : item(
         'play',
-        installed ? 'Играть' : state.progress?.[g.id]?.nexus ? 'Продолжить загрузку' : 'Установить',
+        installed ? t('Играть') : state.progress?.[g.id]?.nexus ? t('Продолжить загрузку') : t('Установить'),
         `class="gm-strong" ${demo ? 'disabled' : ''}`
       );
   return (
     main +
     '<hr>' +
-    item('favorite', has('favorites', g.id) ? 'Убрать из избранного' : 'Добавить в избранное') +
+    item('favorite', has('favorites', g.id) ? t('Убрать из избранного') : t('Добавить в избранное')) +
     sub(
-      'Добавить в',
-      (inCollections || '<span class="gm-empty">Коллекций пока нет</span>') +
-        (demo ? '' : '<hr>' + item('new-collection', 'Новая коллекция…'))
+      t('Добавить в'),
+      (inCollections || `<span class="gm-empty">${t('Коллекций пока нет')}</span>`) +
+        (demo ? '' : '<hr>' + item('new-collection', t('Новая коллекция…')))
     ) +
-    sub('Управление', manage) +
+    sub(t('Управление'), manage) +
     '<hr>' +
-    item('store', 'Страница в магазине') +
-    item('properties', 'Свойства…')
+    item('store', t('Страница в магазине')) +
+    item('properties', t('Свойства…'))
   );
 }
 function closeGameMenu() {
@@ -167,7 +167,7 @@ const GAME_MENU_ACTIONS = {
     state.settings.shortcuts = { ...(state.settings.shortcuts || {}) };
     if (r.exists) state.settings.shortcuts[id] = true;
     else delete state.settings.shortcuts[id];
-    toast(r.exists ? 'Ярлык добавлен на рабочий стол' : 'Ярлык удалён с рабочего стола');
+    toast(r.exists ? t('Ярлык добавлен на рабочий стол') : t('Ярлык удалён с рабочего стола'));
     render();
   },
   properties: id => openProps(id),

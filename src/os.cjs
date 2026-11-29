@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // What differs between Windows, macOS and Linux: where Steam and Epic keep
 // their files, what a game file looks like, which folders are never removed
 // and which features exist. Everything takes the platform as a parameter, so
@@ -157,10 +158,10 @@ function protectedDirs(options) {
 function customGame(p = platform()) {
   if (p === 'win32')
     return {
-      filters: [{ name: 'Игры и программы', extensions: ['exe'] }],
+      filters: [{ name: t('Игры и программы'), extensions: ['exe'] }],
       properties: ['openFile'],
       accepts: file => /\.exe$/i.test(file),
-      hint: 'Выберите .exe',
+      hint: t('Выберите .exe'),
       title: file => path.win32.basename(file).replace(/\.exe$/i, ''),
       absolute: file => /^[A-Za-z]:[\\/]/.test(file),
       processName: /^[\w .()+-]{1,100}\.exe$/i,
@@ -168,14 +169,18 @@ function customGame(p = platform()) {
     };
   const base = file => path.posix.basename(String(file).replace(/\/+$/, ''));
   return {
-    filters: p === 'darwin' ? [{ name: 'Приложения', extensions: ['app', '*'] }] : [],
+    filters: p === 'darwin' ? [{ name: t('Приложения'), extensions: ['app', '*'] }] : [],
     properties: ['openFile'],
     // Windows programs need Wine or Proton: those games are added to Steam instead.
     accepts: file => !/\.(exe|msi|bat|dll)$/i.test(file),
     hint:
       p === 'darwin'
-        ? 'Выберите приложение (.app) или исполняемый файл. Игры для Windows (.exe) на macOS не запускаются.'
-        : 'Выберите исполняемый файл игры (.sh, .AppImage, .x86_64…). Игры для Windows (.exe) добавьте в Steam: он запустит их через Proton.',
+        ? t(
+            'Выберите приложение (.app) или исполняемый файл. Игры для Windows (.exe) на macOS не запускаются.'
+          )
+        : t(
+            'Выберите исполняемый файл игры (.sh, .AppImage, .x86_64…). Игры для Windows (.exe) добавьте в Steam: он запустит их через Proton.'
+          ),
     title: file => base(file).replace(/\.(app|sh|AppImage|x86_64|x86|bin|run)$/i, ''),
     absolute: file => String(file).startsWith('/'),
     processName: /^[\w .()+-]{1,100}$/,

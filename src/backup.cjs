@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Export / import of Nexus settings. The backup never contains secrets:
 // cookies, Epic tokens and API keys stay in the encrypted vault of this PC.
 // Account slots and web partitions belong to this PC and are not restored.
@@ -132,9 +133,9 @@ function backupCustomGames(settings, data) {
 
 // Validates and merges a backup into settings. Returns the library cache to restore.
 function restoreBackup(settings, data, size = 0) {
-  if (size > MAX_BYTES) throw Error('Файл резервной копии слишком большой');
+  if (size > MAX_BYTES) throw Error(t('Файл резервной копии слишком большой'));
   if (data?.format !== FORMAT || data.version !== 1 || typeof data.settings !== 'object')
-    throw Error('Это не резервная копия Nexus');
+    throw Error(t('Это не резервная копия Nexus'));
   const s = data.settings;
   for (const k of LIST_FIELDS)
     if (Array.isArray(s[k])) settings[k] = [...new Set(s[k].filter(x => isStr(x)))].slice(0, 5000);

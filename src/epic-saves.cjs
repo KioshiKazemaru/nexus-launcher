@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Epic Games cloud saves in the format of the Epic Games Launcher, so saves
 // made by Nexus and by the official launcher are the same thing.
 //
@@ -46,7 +47,8 @@ class Reader {
     this.pos = 0;
   }
   need(n) {
-    if (this.pos + n > this.buf.length) throw Error('Повреждённое сохранение Epic: неожиданный конец данных');
+    if (this.pos + n > this.buf.length)
+      throw Error(t('Повреждённое сохранение Epic: неожиданный конец данных'));
   }
   u8() {
     this.need(1);
@@ -208,9 +210,9 @@ function chunkPath(info, version = 18) {
 
 // ---- chunks ------------------------------------------------------------------
 
-function readChunk(buf) {
+function chunkHeader(buf) {
   const r = new Reader(buf);
-  if (r.u32() !== CHUNK_MAGIC) throw Error('Повреждённое сохранение Epic: это не чанк');
+  if (r.u32() !== CHUNK_MAGIC) throw Error(t('Повреждённое сохранение Epic: это не чанк'));
   const version = r.u32();
   const headerSize = r.u32();
   r.u32(); // compressed size
@@ -226,14 +228,26 @@ function readChunk(buf) {
     r.guid(); // secret guid
     r.bytes(16); // encryption tag
   }
-  if (storedAs & 0x2) throw Error('Зашифрованные сохранения Epic не поддерживаются');
-  let data = buf.subarray(headerSize);
-  if (storedAs & 0x1) data = zlib.inflateSync(data);
+  if (storedAs & 0x2) throw Error(t('Зашифрованные сохранения Epic не поддерживаются'));
+  return { guid, compressed: !!(storedAs & 0x1), body: buf.subarray(headerSize) };
+}
+function readChunk(buf) {
+  const { guid, compressed, body } = chunkHeader(buf);
+  return { guid, data: compressed ? zlib.inflateSync(body) : body };
+}
+// The same, unpacked in libuv's thread pool: game downloads unpack tens of chunks
+// a second, and inflateSync would hold up the main process (and the window) meanwhile.
+async function readChunkAsync(buf) {
+  const { guid, compressed, body } = chunkHeader(buf);
+  if (!compressed) return { guid, data: body };
+  const data = await new Promise((resolve, reject) =>
+    zlib.inflate(body, (e, out) => (e ? reject(e) : resolve(out)))
+  );
   return { guid, data };
 }
 // file data (≤ 1 MiB) → { info for the manifest, bytes to upload }
 function writeChunk(data, guid = newGuid()) {
-  if (data.length > CHUNK_SIZE) throw Error('Чанк больше 1 МиБ');
+  if (data.length > CHUNK_SIZE) throw Error(t('Чанк больше 1 МиБ'));
   const padded = Buffer.alloc(CHUNK_SIZE);
   data.copy(padded);
   const hash = rollingHash(padded);
@@ -262,19 +276,19 @@ function writeChunk(data, guid = newGuid()) {
 
 function readManifest(buf) {
   const r = new Reader(buf);
-  if (r.u32() !== MANIFEST_MAGIC) throw Error('Повреждённое сохранение Epic: это не манифест');
+  if (r.u32() !== MANIFEST_MAGIC) throw Error(t('Повреждённое сохранение Epic: это не манифест'));
   const headerSize = r.u32();
   r.u32(); // uncompressed size
   r.u32(); // compressed size
   const sha = r.bytes(20);
   const storedAs = r.u8();
   const version = r.u32();
-  if (storedAs & 0x2) throw Error('Зашифрованные сохранения Epic не поддерживаются');
+  if (storedAs & 0x2) throw Error(t('Зашифрованные сохранения Epic не поддерживаются'));
   let body = buf.subarray(headerSize);
   if (storedAs & 0x1) {
     body = zlib.inflateSync(body);
     if (!crypto.createHash('sha1').update(body).digest().equals(sha))
-      throw Error('Повреждённое сохранение Epic: контрольная сумма не совпадает');
+      throw Error(t('Повреждённое сохранение Epic: контрольная сумма не совпадает'));
   }
   const b = new Reader(body);
   // meta
@@ -505,12 +519,12 @@ function unpackSave(manifest, chunkData) {
   return manifest.files.map(f => {
     const pieces = f.parts.map(p => {
       const data = chunkData.get(guidKey(p.guid));
-      if (!data) throw Error(`В облачном сохранении не хватает части файла ${f.filename}`);
+      if (!data) throw Error(t('В облачном сохранении не хватает части файла {0}', [f.filename]));
       return data.subarray(p.offset, p.offset + p.size);
     });
     const data = Buffer.concat(pieces);
     if (!crypto.createHash('sha1').update(data).digest().equals(f.hash))
-      throw Error(`Файл ${f.filename} из облака повреждён`);
+      throw Error(t('Файл {0} из облака повреждён', [f.filename]));
     return { path: f.filename, data };
   });
 }
@@ -573,6 +587,7 @@ module.exports = {
   CHUNK_SIZE,
   rollingHash,
   readChunk,
+  readChunkAsync,
   writeChunk,
   readManifest,
   writeManifest,

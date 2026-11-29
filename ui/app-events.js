@@ -8,6 +8,17 @@
 // buttons of the profile pages.
 const CLICK_BY_DATA = [
   [
+    el => el.dataset.settingsSection,
+    async el => {
+      settingsSection = el.dataset.settingsSection;
+      settingsQuery = '';
+      const input = $('#settings-search');
+      if (input) input.value = '';
+      applySettingsFilter();
+      $('#main').scrollTop = 0;
+    },
+  ],
+  [
     el => el.dataset.unwatch,
     async el => {
       state = await call('removeWatch', el.dataset.unwatch);
@@ -85,8 +96,8 @@ const CLICK_BY_DATA = [
       render();
       toast(
         r.result.viaLibrary
-          ? 'Открыта библиотека Epic Games: выберите игру там.'
-          : 'Установка передана Epic Games Launcher.'
+          ? t('Открыта библиотека Epic Games: выберите игру там.')
+          : t('Установка передана Epic Games Launcher.')
       );
     },
   ],
@@ -107,7 +118,7 @@ const CLICK_BY_DATA = [
         installDlg = null;
         renderInstallDialog();
         render();
-        toast('Загрузка началась — прогресс на странице «Загрузки».');
+        toast(t('Загрузка началась — прогресс на странице «Загрузки».'));
       } catch (e) {
         x.busy = false;
         x.error = '';
@@ -128,8 +139,8 @@ const CLICK_BY_DATA = [
       render();
       toast(
         r.result.missing
-          ? `Игра найдена. Не хватает или повреждено файлов: ${r.result.missing} — Nexus докачает их.`
-          : 'Игра найдена и добавлена — можно играть.'
+          ? t('Игра найдена. Не хватает или повреждено файлов: {0} — Nexus докачает их.', [r.result.missing])
+          : t('Игра найдена и добавлена — можно играть.')
       );
     },
   ],
@@ -147,7 +158,7 @@ const CLICK_BY_DATA = [
       state = r.state;
       storageState.data = null;
       render();
-      if (r.result.how === 'moving') toast(`Переносим игру в ${r.result.to}…`);
+      if (r.result.how === 'moving') toast(t('Переносим игру в {0}…', [r.result.to]));
     },
   ],
   [
@@ -164,7 +175,7 @@ const CLICK_BY_DATA = [
       const r = await call('moveGame', librarySelection);
       state = r.state;
       render();
-      if (r.result.how === 'moving') toast(`Переносим игру в ${r.result.to}…`);
+      if (r.result.how === 'moving') toast(t('Переносим игру в {0}…', [r.result.to]));
     },
   ],
   [
@@ -175,7 +186,7 @@ const CLICK_BY_DATA = [
       state = r.state;
       ownedDlcState.delete(librarySelection);
       render();
-      toast('Дополнение добавлено в загрузки.');
+      toast(t('Дополнение добавлено в загрузки.'));
     },
   ],
   [
@@ -189,8 +200,8 @@ const CLICK_BY_DATA = [
       if (action === 'update' || action === 'repair')
         toast(
           action === 'update'
-            ? 'Обновление началось — прогресс на странице «Загрузки».'
-            : 'Проверяем файлы игры…'
+            ? t('Обновление началось — прогресс на странице «Загрузки».')
+            : t('Проверяем файлы игры…')
         );
     },
   ],
@@ -318,7 +329,7 @@ const CLICK_BY_DATA = [
     async el => {
       const provider = el.dataset.login || el.dataset.loginAdd;
       await call('login', { provider, add: !!el.dataset.loginAdd });
-      toast('Вход выполняется на официальной странице магазина.');
+      toast(t('Вход выполняется на официальной странице магазина.'));
     },
   ],
   [
@@ -329,7 +340,9 @@ const CLICK_BY_DATA = [
         account: $('#claim-account')?.value || undefined,
       });
       toast(
-        `Открыта страница раздачи в Epic Games${r?.account ? ' · аккаунт ' + r.account : ''}. Нажмите «Получить» и подтвердите заказ.`
+        t('Открыта страница раздачи в Epic Games{0}. Нажмите «Получить» и подтвердите заказ.', [
+          r?.account ? ' · ' + t('аккаунт') + ' ' + r.account : '',
+        ])
       );
     },
   ],
@@ -349,7 +362,7 @@ const CLICK_BY_DATA = [
       state = await call('deleteCollection', el.dataset.deleteCollection);
       collectionFilter = null;
       render();
-      toast('Коллекция удалена. Игры остались в библиотеке.');
+      toast(t('Коллекция удалена. Игры остались в библиотеке.'));
     },
   ],
   [
@@ -363,15 +376,15 @@ const CLICK_BY_DATA = [
       state = r.state;
       render();
       const res = r.result;
-      if (res.how === 'started') toast('Удаление началось — прогресс на странице «Загрузки».');
-      else if (res.how === 'running') toast('Игра уже удаляется — прогресс на странице «Загрузки».');
+      if (res.how === 'started') toast(t('Удаление началось — прогресс на странице «Загрузки».'));
+      else if (res.how === 'running') toast(t('Игра уже удаляется — прогресс на странице «Загрузки».'));
       else if (res.how === 'client')
         toast(
           res.result?.how === 'canceled'
-            ? 'Действие отменено.'
+            ? t('Действие отменено.')
             : res.result?.viaLibrary
-              ? 'Открыта библиотека Epic Games: удалите игру там.'
-              : 'Запрос на удаление передан клиенту — подтвердите его там.'
+              ? t('Открыта библиотека Epic Games: удалите игру там.')
+              : t('Запрос на удаление передан клиенту — подтвердите его там.')
         );
     },
   ],
@@ -389,15 +402,15 @@ const CLICK_BY_DATA = [
       render();
       toast(
         r.result.how === 'client-install'
-          ? 'Устанавливаем лаунчер. После входа в аккаунт игра откроется в нём.'
+          ? t('Устанавливаем лаунчер. После входа в аккаунт игра откроется в нём.')
           : r.result.how === 'canceled'
-            ? 'Действие отменено.'
+            ? t('Действие отменено.')
             : r.result.viaLibrary
-              ? 'Открыта библиотека Epic Games: выберите игру там.'
+              ? t('Открыта библиотека Epic Games: выберите игру там.')
               : {
-                  verify: 'Проверка файлов запущена в клиенте.',
-                  uninstall: 'Запрос на удаление передан клиенту — подтвердите его там.',
-                  install: 'Установка передана клиенту.',
+                  verify: t('Проверка файлов запущена в клиенте.'),
+                  uninstall: t('Запрос на удаление передан клиенту — подтвердите его там.'),
+                  install: t('Установка передана клиенту.'),
                 }[el.dataset.clientAction]
       );
     },
@@ -411,7 +424,7 @@ const CLICK_BY_DATA = [
         box.innerHTML = list
           .slice()
           .reverse()
-          .map(h => `<li>${new Date(h.at).toLocaleString('ru-RU')} · ${esc(money(h))}</li>`)
+          .map(h => `<li>${new Date(h.at).toLocaleString(I18N.locale())} · ${esc(money(h))}</li>`)
           .join('');
       el.remove();
     },
@@ -421,7 +434,7 @@ const CLICK_BY_DATA = [
     async el => {
       state = await call('linkGames', { a: el.dataset.linkA, b: el.dataset.linkB });
       render();
-      toast('Игры объединены');
+      toast(t('Игры объединены'));
     },
   ],
   [
@@ -430,7 +443,7 @@ const CLICK_BY_DATA = [
       state = await call('splitGame', el.dataset.split);
       librarySelection = null;
       render();
-      toast('Игра разделена по магазинам');
+      toast(t('Игра разделена по магазинам'));
     },
   ],
   [
@@ -439,10 +452,10 @@ const CLICK_BY_DATA = [
       const name = el.dataset.saveKey || el.dataset.clearKey;
       const input = document.querySelector(`[data-key-input="${name}"]`);
       const value = el.dataset.clearKey ? '' : input?.value.trim() || '';
-      if (el.dataset.saveKey && !value) throw Error('Введите ключ');
+      if (el.dataset.saveKey && !value) throw Error(t('Введите ключ'));
       state = await call('setKey', { name, value });
       render();
-      toast(value ? 'Ключ сохранён' : 'Ключ удалён');
+      toast(value ? t('Ключ сохранён') : t('Ключ удалён'));
     },
   ],
   [
@@ -451,8 +464,10 @@ const CLICK_BY_DATA = [
       await call('browser', el.dataset.browser);
       toast(
         el.dataset.browser === 'epic'
-          ? 'Войдите в браузере, затем скопируйте authorizationCode со страницы и вставьте его в поле «Код из браузера».'
-          : 'Открыт системный браузер. Его сессия хранится отдельно от Nexus.'
+          ? t(
+              'Войдите в браузере, затем скопируйте authorizationCode со страницы и вставьте его в поле «Код из браузера».'
+            )
+          : t('Открыт системный браузер. Его сессия хранится отдельно от Nexus.')
       );
     },
   ],
@@ -461,7 +476,7 @@ const CLICK_BY_DATA = [
     async el => {
       state = await call('forget', el.dataset.forget);
       render();
-      toast('Сессия Nexus удалена. Официальный клиент остаётся в своём аккаунте.');
+      toast(t('Сессия Nexus удалена. Официальный клиент остаётся в своём аккаунте.'));
     },
   ],
   [
@@ -524,8 +539,8 @@ CLICK_BY_ID['epic-sync'] = async el => {
     state = r.state;
     toast(
       r.result?.supported
-        ? 'Сохранения синхронизированы с облаком Epic.'
-        : 'Эта игра не использует облачные сохранения Epic.'
+        ? t('Сохранения синхронизированы с облаком Epic.')
+        : t('Эта игра не использует облачные сохранения Epic.')
     );
   } finally {
     el.disabled = false;
@@ -535,7 +550,9 @@ CLICK_BY_ID['library-hide'] = async el => {
   const g = activeGames().find(x => x.id === librarySelection);
   state = await call('setHidden', { id: librarySelection, hidden: !g?.hidden });
   toast(
-    g?.hidden ? 'Игра снова видна в библиотеке' : 'Игра скрыта. Её можно показать флажком «Показать скрытые».'
+    g?.hidden
+      ? t('Игра снова видна в библиотеке')
+      : t('Игра скрыта. Её можно показать флажком «Показать скрытые».')
   );
   if (!g?.hidden && !showHidden) librarySelection = null;
   render();
@@ -547,7 +564,7 @@ CLICK_BY_ID['import-collections'] = async el => {
     state = r.state;
     render();
     toast(
-      `Коллекций: ${r.report.collections}${r.report.dynamic ? ` (динамических: ${r.report.dynamic})` : ''}, скрытых: +${r.report.hidden}, избранных: +${r.report.favorites}${r.report.errors.length ? '. ' + r.report.errors.join('; ') : ''}`
+      `${t('Коллекций: {0}{1}, скрытых: +{2}, избранных: +{3}{4}', [r.report.collections, r.report.dynamic ? ` ${t('(динамических: {0})', [r.report.dynamic])}` : '', r.report.hidden, r.report.favorites, r.report.errors.length ? '. ' + r.report.errors.join('; ') : ''])}`
     );
   } finally {
     el.disabled = false;
@@ -555,27 +572,34 @@ CLICK_BY_ID['import-collections'] = async el => {
 };
 CLICK_BY_ID['export-backup'] = async el => {
   const r = await call('exportBackup');
-  if (r) toast('Резервная копия сохранена: ' + r.file);
+  if (r) toast(t('Резервная копия сохранена:') + ' ' + r.file);
 };
 CLICK_BY_ID['import-backup'] = async el => {
   const r = await call('importBackup');
   if (r?.result) {
     state = r.state;
     render();
-    toast('Настройки восстановлены');
+    toast(t('Настройки восстановлены'));
   }
 };
 CLICK_BY_ID['save-diagnostics'] = async el => {
   const r = await call('saveDiagnostics');
-  if (r) toast('Диагностика сохранена: ' + r.file + '. Токены и ключи в ней скрыты.');
+  if (r) toast(t('Диагностика сохранена:') + ' ' + r.file + t('. Токены и ключи в ней скрыты.'));
 };
 // The report is saved by the user, then GitHub's form opens: nothing leaves the computer by itself.
 CLICK_BY_ID['report-problem'] = async el => {
   const r = await call('reportProblem');
   if (r)
     toast(
-      `Отчёт ${r.file} сохранён в папку «${r.folder}». Форма GitHub открыта в браузере Nexus — прикрепите к ней этот файл.`
+      t(
+        'Отчёт {0} сохранён в папку «{1}». Форма GitHub открыта в браузере Nexus — прикрепите к ней этот файл.',
+        [r.file, r.folder]
+      )
     );
+};
+CLICK_BY_ID['welcome-again'] = async () => {
+  await call('welcomeAgain');
+  toast(t('Окно входа появится при следующем запуске, если ни один аккаунт не будет подключён.'));
 };
 CLICK_BY_ID['open-logs'] = async el => {
   await call('openLogs');
@@ -584,7 +608,7 @@ CLICK_BY_ID['clear-cache'] = async el => {
   el.disabled = true;
   const r = await call('clearCache');
   el.disabled = false;
-  if (r) toast(r.freedMB ? `Кэш очищен: освобождено ${r.freedMB} МБ.` : 'Кэш уже пуст.');
+  if (r) toast(r.freedMB ? t('Кэш очищен: освобождено {0} МБ.', [r.freedMB]) : t('Кэш уже пуст.'));
 };
 CLICK_BY_ID['library-favorite'] = async el => {
   await toggle('favorites', librarySelection);
@@ -606,7 +630,7 @@ CLICK_BY_ID['import-legendary'] = async el => {
   try {
     state = await call('importLegendary');
     render();
-    toast('Список Epic импортирован для подключённого аккаунта.');
+    toast(t('Список Epic импортирован для подключённого аккаунта.'));
   } finally {
     el.disabled = false;
   }
@@ -624,7 +648,7 @@ async function syncWishlists(el) {
     render();
     const { steam, epic, removed, errors } = r.report;
     toast(
-      `Желаемое синхронизировано: новых из Steam ${steam}, из Epic ${epic}${removed ? `, убрано ${removed}` : ''}${errors.length ? '. ' + errors.join('; ') : ''}`
+      `${t('Желаемое синхронизировано: новых из Steam {0}, из Epic {1}{2}{3}', [steam, epic, removed ? t(', убрано {0}', [removed]) : '', errors.length ? '. ' + errors.join('; ') : ''])}`
     );
   } finally {
     el.disabled = false;
@@ -659,14 +683,14 @@ CLICK_BY_ID['refresh-detail-price'] = async el => {
 };
 CLICK_BY_ID['watch-price'] = async el => {
   state = await call('watchPrice', { id: detailId, provider: selectedProvider });
-  toast('Отслеживание включено. Цены будут проверяться каждый час, пока Nexus открыт.');
+  toast(t('Отслеживание включено. Цены будут проверяться каждый час, пока Nexus открыт.'));
 };
 CLICK_BY_ID['open-tracking'] = async el => {
   await setPage('tracking');
 };
 CLICK_BY_ID['check-prices'] = async el => {
   el.disabled = true;
-  el.textContent = 'Проверяем…';
+  el.textContent = t('Проверяем…');
   try {
     state = await call('checkPrices');
     render();
@@ -695,11 +719,11 @@ CLICK_BY_ID['refresh-recs'] = async el => {
 for (const id of ['library-stop', 'detail-stop'])
   CLICK_BY_ID[id] = async el => {
     el.disabled = true;
-    el.textContent = 'Закрываем…';
+    el.textContent = t('Закрываем…');
     const id = el.id === 'library-stop' ? librarySelection : detailId;
     const r = await call('closeGame', id);
     state = r.state || state;
-    if (r.result === 'kept') toast('Игра продолжает работать.');
+    if (r.result === 'kept') toast(t('Игра продолжает работать.'));
     render();
     renderDetail();
     return;
@@ -714,7 +738,9 @@ CLICK_BY_ID['check-game-updates'] = async el => {
   render();
   const n = Object.keys(r.result || {}).length;
   toast(
-    n ? `Обновления есть у ${n} ${plural(n, 'игры', 'игр', 'игр')}` : 'Все установленные игры Epic обновлены'
+    n
+      ? t('Обновления есть у {0} {1}', [n, plural(n, 'игры', 'игр', 'игр')])
+      : t('Все установленные игры Epic обновлены')
   );
   return;
 };
@@ -731,7 +757,7 @@ for (const id of ['scan', 'empty-scan'])
       state = await call('scan');
       demo = false;
       render();
-      toast(`Найдено игр: ${state.games.length}`);
+      toast(t('Найдено игр: {0}', [state.games.length]));
     } finally {
       el.disabled = false;
     }
@@ -838,12 +864,12 @@ const CHANGE_BY_DATA = [
     el => el.dataset.target,
     async el => {
       const value = el.value.trim();
-      if (!el.checkValidity()) throw Error('Введите неотрицательную цену');
+      if (!el.checkValidity()) throw Error(t('Введите неотрицательную цену'));
       state = await call('priceTarget', {
         key: el.dataset.target,
         target: value === '' ? null : Number(value),
       });
-      toast('Желаемая цена сохранена');
+      toast(t('Желаемая цена сохранена'));
     },
   ],
   [
@@ -910,15 +936,25 @@ const CHANGE_BY_ID = {
   'notify-giveaways': async el => (state = await call('notifyGiveaways', el.checked)),
   'notify-wish-sales': async el => (state = await call('notifyWishSales', el.checked)),
   'auto-update': async el => (state = await call('autoUpdate', el.checked)),
+  // The windows of Nexus reload in the new language (main.cjs setLanguage).
+  'ui-language': async el => {
+    // The window reloads in the new language: it comes back to this settings section.
+    try {
+      sessionStorage.setItem(REOPEN_KEY, JSON.stringify({ page: 'settings', section: 'language' }));
+    } catch {}
+    state = await call('language', el.value);
+  },
   'beta-updates': async el => {
     state = await call('betaUpdates', el.checked);
-    toast(el.checked ? 'Nexus будет предлагать и бета-версии' : 'Только обычные версии Nexus');
+    toast(el.checked ? t('Nexus будет предлагать и бета-версии') : t('Только обычные версии Nexus'));
   },
   'download-limit': async el => {
-    if (!el.checkValidity()) throw Error('Укажите скорость от 0 до 10000 МБ/с');
+    if (!el.checkValidity()) throw Error(t('Укажите скорость от 0 до 10000 МБ/с'));
     state = await call('downloadSettings', { downloadLimit: Math.round(Number(el.value || 0) * 1024) });
     toast(
-      Number(el.value) ? `Загрузки Nexus ограничены ${el.value} МБ/с` : 'Скорость загрузок не ограничена'
+      Number(el.value)
+        ? t('Загрузки Nexus ограничены {0} МБ/с', [el.value])
+        : t('Скорость загрузок не ограничена')
     );
   },
   'schedule-enabled': saveSchedule,
@@ -944,7 +980,7 @@ document.addEventListener('submit', event => {
         process: event.target.querySelector('input').value,
       });
       render();
-      toast('Сохранено');
+      toast(t('Сохранено'));
     });
     return;
   }
@@ -952,13 +988,13 @@ document.addEventListener('submit', event => {
     event.preventDefault();
     run(async () => {
       const name = event.target.querySelector('input').value.trim();
-      if (!name) throw Error('Введите название коллекции');
+      if (!name) throw Error(t('Введите название коллекции'));
       state = await call('createCollection', name);
       const c = state.settings.collections.find(x => x.name === name);
       if (c && librarySelection)
         state = await call('setInCollection', { collection: c.id, id: librarySelection, include: true });
       render();
-      toast('Коллекция создана');
+      toast(t('Коллекция создана'));
     });
     return;
   }
@@ -969,7 +1005,7 @@ document.addEventListener('submit', event => {
       state = await call('epicCode', input.value);
       input.value = '';
       render();
-      toast('Аккаунт Epic Games подключён');
+      toast(t('Аккаунт Epic Games подключён'));
     });
     return;
   }
@@ -978,7 +1014,7 @@ document.addEventListener('submit', event => {
   run(async () => {
     const b = event.target.querySelector('button');
     b.disabled = true;
-    b.textContent = 'Загрузка…';
+    b.textContent = t('Загрузка…');
     try {
       state = await call('steamImport', {
         steamId: $('#steam-id').value.trim(),
@@ -986,12 +1022,18 @@ document.addEventListener('submit', event => {
       });
       $('#api-key').value = '';
       render();
-      toast('Библиотека Steam импортирована.');
+      toast(t('Библиотека Steam импортирована.'));
     } finally {
       b.disabled = false;
-      b.textContent = 'Импортировать';
+      b.textContent = t('Импортировать');
     }
   });
+});
+// «Настройки»: the search filters the cards without rebuilding the page.
+document.addEventListener('input', e => {
+  if (e.target.id !== 'settings-search') return;
+  settingsQuery = e.target.value;
+  applySettingsFilter();
 });
 $('#search').addEventListener('input', e => {
   query = e.target.value;
@@ -1008,7 +1050,12 @@ $('#search').addEventListener('input', e => {
 // ---- the top menus, like the Steam client ------------------------------------------
 // «Nexus», «Вид», «Друзья», «Игры», «Справка» and the drop-downs of МАГАЗИН, БИБЛИОТЕКА,
 // СООБЩЕСТВО and the account name. Links (data-open-link) open in the browser.
-const MENU_STATUS_TEXT = { online: 'В сети', away: 'Нет на месте', invisible: 'Невидимка', off: 'Не в сети' };
+const MENU_STATUS_TEXT = {
+  online: t('В сети'),
+  away: t('Нет на месте'),
+  invisible: t('Невидимка'),
+  off: t('Не в сети'),
+};
 // Brings a part of a page into view once the page is drawn.
 function scrollToPart(selector) {
   requestAnimationFrame(() => $(selector)?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
@@ -1020,10 +1067,10 @@ const MENU_ACTIONS = {
     const u = state.updater || {};
     toast(
       u.status === 'manual' || u.status === 'downloading' || u.status === 'ready'
-        ? `Вышла новая версия Nexus ${u.version || ''}`.trim()
+        ? t('Вышла новая версия Nexus {0}', [u.version || '']).trim()
         : u.status === 'error'
-          ? 'Не удалось проверить обновления: ' + (u.error || 'нет связи с GitHub')
-          : `У вас последняя версия Nexus ${state.version || ''}`.trim()
+          ? t('Не удалось проверить обновления:') + ' ' + (u.error || t('нет связи с GitHub'))
+          : t('У вас последняя версия Nexus {0}', [state.version || '']).trim()
     );
   },
   'export-backup': el => CLICK_BY_ID['export-backup'](el),
@@ -1031,6 +1078,8 @@ const MENU_ACTIONS = {
   diagnostics: el => CLICK_BY_ID['save-diagnostics'](el),
   report: el => CLICK_BY_ID['report-problem'](el),
   logs: el => CLICK_BY_ID['open-logs'](el),
+  hotkeys: () => showHotkeys(),
+  settings: () => openSettings(),
   quit: () => call('quitApp'),
   friends: () => call('openFriendsWindow'),
   // Обсуждения, Мастерская, Торговая площадка: a Nexus window signed in to Steam.
@@ -1049,7 +1098,7 @@ const MENU_ACTIONS = {
       : await call('libraryView', 'owned');
     await setPage('library');
     if (!hiddenCount())
-      toast('Скрытых игр нет. Скрыть игру можно кнопкой «Скрыть» на её странице в библиотеке.');
+      toast(t('Скрытых игр нет. Скрыть игру можно кнопкой «Скрыть» на её странице в библиотеке.'));
   },
   recommendations: async () => {
     await setPage('store');
@@ -1066,7 +1115,10 @@ const MENU_ACTIONS = {
   },
   about: () =>
     toast(
-      `Nexus ${state.version || ''} — открытый лаунчер для Steam и Epic Games. Лицензия MIT. Nexus не связан с Valve и Epic Games.`
+      t(
+        'Nexus {0} — открытый лаунчер для Steam и Epic Games. Лицензия MIT. Nexus не связан с Valve и Epic Games.',
+        [state.version || '']
+      )
     ),
 };
 // Check marks on the status, the number of friends online, the account name on the tab.
@@ -1084,14 +1136,14 @@ function renderClientMenu() {
       ...new Map((friendsState.data?.steam || []).flatMap(x => x.friends).map(f => [f.id, f])).values(),
     ];
     const online = steamAll.filter(f => f.status !== 'offline').length;
-    list.textContent = friendsState.data ? `Список друзей (${online} в сети)` : 'Список друзей';
+    list.textContent = friendsState.data ? t('Список друзей ({0} в сети)', [online]) : t('Список друзей');
   }
   const persona = $('#nav-persona');
   if (persona) {
     const accounts = (state?.accountList || []).filter(a => a.status === 'connected' && a.name);
     const name = (accounts.find(a => a.provider === 'steam') || accounts[0])?.name;
-    persona.textContent = (name || 'Профиль').toUpperCase();
-    persona.title = name ? `Профиль ${name}` : 'Профиль';
+    persona.textContent = (name || t('Профиль')).toUpperCase();
+    persona.title = name ? t('Профиль {0}', [name]) : t('Профиль');
   }
 }
 document.addEventListener('click', event =>
@@ -1103,11 +1155,11 @@ document.addEventListener('click', event =>
     el.closest('.nav-group')?.classList.add('closed');
     document.activeElement?.blur?.();
     if (el.dataset.setStatus) {
-      if (demo) throw Error('В демонстрационном режиме статус не меняется');
+      if (demo) throw Error(t('В демонстрационном режиме статус не меняется'));
       await call('setStatus', el.dataset.setStatus);
       state.settings.myStatus = el.dataset.setStatus;
       renderClientMenu();
-      toast('Ваш статус: ' + MENU_STATUS_TEXT[el.dataset.setStatus]);
+      toast(t('Ваш статус:') + ' ' + MENU_STATUS_TEXT[el.dataset.setStatus]);
       return;
     }
     await MENU_ACTIONS[el.dataset.menuAction]?.(el);

@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Orchestrates optional services (IsThereAnyDeal, IGDB, SteamGridDB).
 // Keys live in the encrypted vault (vault.keys); results are cached on disk so
 // lookups happen once per game, in the background, with a small rate limit.
@@ -66,11 +67,11 @@ class IntegrationsService {
     };
   }
   setKey(name, value) {
-    if (!Object.hasOwn(KEY_RULES, name)) throw Error('Неизвестный ключ');
+    if (!Object.hasOwn(KEY_RULES, name)) throw Error(t('Неизвестный ключ'));
     const v = typeof value === 'string' ? value.trim() : '';
-    if (v && !KEY_RULES[name].test(v)) throw Error('Ключ имеет неверный формат');
+    if (v && !KEY_RULES[name].test(v)) throw Error(t('Ключ имеет неверный формат'));
     if (v && !this.ctx.storage.encryptionAvailable())
-      throw Error(`${noVault(this.ctx.storage.platform)} Ключ не может быть сохранён.`);
+      throw Error(t('{0} Ключ не может быть сохранён.', [noVault(this.ctx.storage.platform)]));
     const previous = this.ctx.vault.keys;
     const keys = { ...this.keys() };
     if (v) keys[name] = v;

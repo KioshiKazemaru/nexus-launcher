@@ -226,6 +226,25 @@ test('start completes: tray icon, no start error; close keeps Nexus in the tray'
   assert.equal(mainWindow.isVisible(), false);
 });
 
+test('«Язык»: the setting is saved, windows ask for the new language and reload', async () => {
+  const lang = () => {
+    const event = {};
+    T.listeners.get('nexus:lang')(event);
+    return event.returnValue;
+  };
+  assert.equal(lang(), 'ru');
+  const before = mainWindow.webContents.reloads || 0;
+  let next = await call('language', 'en');
+  assert.equal(next.settings.language, 'en');
+  assert.equal(lang(), 'en');
+  await wait(100);
+  assert.equal(mainWindow.webContents.reloads || 0, before + 1, 'the main window reloads');
+  next = await call('language', 'nonsense');
+  assert.equal(next.settings.language, 'system');
+  next = await call('language', 'ru');
+  assert.equal(lang(), 'ru');
+});
+
 test('launch options, status and overlay settings are saved; bad values are refused', async () => {
   const state = await call('state');
   const id = state.games[0]?.id;

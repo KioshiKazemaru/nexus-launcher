@@ -25,7 +25,7 @@ test('top menus: every action is handled and every page exists', () => {
   assert.ok(actions.length > 10);
   for (const a of new Set(actions))
     assert.ok(new RegExp(`\n  '?${a}'?: `).test(events), `MENU_ACTIONS has ${a}`);
-  const pages = new Set(['store', 'library', 'recent', 'favorites', 'downloads', 'storage', 'activity', 'news', 'profile', 'wishlist', 'tracking', 'accounts', 'review', 'community']);
+  const pages = new Set(['store', 'library', 'recent', 'favorites', 'downloads', 'storage', 'activity', 'news', 'profile', 'wishlist', 'tracking', 'accounts', 'settings', 'review', 'community']);
   for (const [, p] of header.matchAll(/data-page="(\w+)"/g)) assert.ok(pages.has(p), p);
   const statuses = [...header.matchAll(/data-set-status="(\w+)"/g)].map(m => m[1]);
   const { STATUSES } = require('../src/presence.cjs');

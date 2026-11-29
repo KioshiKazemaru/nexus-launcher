@@ -4,9 +4,9 @@
 // The webview lives outside #content, so redrawing a page never reloads it.
 /* global page, demo, api, call, esc, $ */
 const COMMUNITY_PAGES = {
-  discussions: { name: 'Обсуждения', url: 'https://steamcommunity.com/discussions/' },
-  workshop: { name: 'Мастерская', url: 'https://steamcommunity.com/workshop/' },
-  market: { name: 'Торговая площадка', url: 'https://steamcommunity.com/market/' },
+  discussions: { name: t('Обсуждения'), url: 'https://steamcommunity.com/discussions/' },
+  workshop: { name: t('Мастерская'), url: 'https://steamcommunity.com/workshop/' },
+  market: { name: t('Торговая площадка'), url: 'https://steamcommunity.com/market/' },
 };
 const COMMUNITY_HIDE_CSS =
   '#global_header, .responsive_header, #responsive_page_menu, .responsive_page_menu_ctn { display: none !important; }' +
@@ -16,7 +16,7 @@ let communitySection = 'workshop',
   communityLoaded = '';
 
 function communityCrumb() {
-  return `СООБЩЕСТВО <span>/ ${esc(COMMUNITY_PAGES[communitySection].name.toUpperCase())}</span>`;
+  return `${t('СООБЩЕСТВО')} <span>/ ${esc(COMMUNITY_PAGES[communitySection].name.toUpperCase())}</span>`;
 }
 // The page has no toolbar of its own: Nexus's «←» «→» step through the Steam pages first.
 function communityStep(step) {
@@ -62,11 +62,13 @@ function createCommunityView(url) {
   };
   v.addEventListener('did-navigate', moved);
   v.addEventListener('did-navigate-in-page', moved);
-  v.addEventListener('did-start-loading', () => ($('#community-status').textContent = 'Загрузка…'));
+  v.addEventListener('did-start-loading', () => ($('#community-status').textContent = t('Загрузка…')));
   v.addEventListener('did-stop-loading', moved);
   v.addEventListener('did-fail-load', e => {
     if (e.isMainFrame && e.errorCode !== -3)
-      $('#community-status').textContent = 'Страница Steam не загрузилась. Проверьте соединение и нажмите ↻.';
+      $('#community-status').textContent = t(
+        'Страница Steam не загрузилась. Проверьте соединение и нажмите ↻.'
+      );
   });
   $('#community').append(v);
   return v;
@@ -79,7 +81,7 @@ function renderCommunity() {
   host.hidden = !on;
   if (!on) return;
   if (demo || !api) {
-    $('#community-status').textContent = 'В демонстрационном режиме сообщество Steam не открывается.';
+    $('#community-status').textContent = t('В демонстрационном режиме сообщество Steam не открывается.');
     communityButtons();
     return;
   }

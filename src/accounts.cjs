@@ -1,9 +1,10 @@
+const { t } = require('../ui/i18n.js');
 const cheerio = require('cheerio');
 const { imageUrl } = require('./providers.cjs');
 class SignedOut extends Error {}
 function parseSteamAccount(html, url, cookieId = '') {
   const u = new URL(url);
-  if (u.origin !== 'https://store.steampowered.com') throw Error('Неверный адрес ответа Steam');
+  if (u.origin !== 'https://store.steampowered.com') throw Error(t('Неверный адрес ответа Steam'));
   if (u.pathname.startsWith('/login')) throw new SignedOut();
   const $ = cheerio.load(html);
   if (/\bg_steamID\s*=\s*(false|null|["']["'])/.test(html)) throw new SignedOut();
@@ -23,7 +24,7 @@ function parseSteamAccount(html, url, cookieId = '') {
     .attr('href')
     ?.match(/\/profiles\/(7656119\d{10})(?:\/|$)/)?.[1];
   id ||= /^7656119\d{10}$/.test(cookieId) ? cookieId : '';
-  if (!id) throw Error('Steam подтвердил вход, но не вернул идентификатор профиля');
+  if (!id) throw Error(t('Steam подтвердил вход, но не вернул идентификатор профиля'));
   const avatar = imageUrl(
     $('#global_actions .playerAvatar img, #global_actions .user_avatar img').first().attr('src')
   );
@@ -86,7 +87,7 @@ function parseEpicAccount(json) {
   if (json?.errorCode || json?.error || json?.isLoggedIn === false) throw new SignedOut();
   const profile = require('./epic-auth.cjs').epicProfile(json);
   if (profile) return profile;
-  throw Error('Epic не вернул подтверждённый профиль');
+  throw Error(t('Epic не вернул подтверждённый профиль'));
 }
 async function verifyAccount(provider, fetcher, cookieId = '') {
   const url =
@@ -99,7 +100,7 @@ async function verifyAccount(provider, fetcher, cookieId = '') {
     signal: AbortSignal.timeout(12000),
   });
   if (r.status === 401) throw new SignedOut();
-  if (!r.ok) throw Error(`Проверка ${provider}: HTTP ${r.status}`);
+  if (!r.ok) throw Error(t('Проверка {0}: HTTP {1}', [provider, r.status]));
   if (provider === 'steam') {
     // Electron's net.fetch may leave url empty when there was no redirect.
     const profile = parseSteamAccount(await r.text(), r.url || url, cookieId);
@@ -161,7 +162,7 @@ class AccountMonitor {
                 status: 'unavailable',
                 reason: String(e?.message || e).slice(0, 200),
                 message:
-                  e.publicMessage || 'Не удалось проверить вход. Повторить проверку можно в настройках.',
+                  e.publicMessage || t('Не удалось проверить вход. Повторить проверку можно в настройках.'),
               };
       }
       if (this.epochs[p] === epoch) {

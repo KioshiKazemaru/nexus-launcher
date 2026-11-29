@@ -8,6 +8,7 @@ const path = require('node:path');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-stub-'));
 process.on('exit', () => fs.rmSync(dir, { recursive: true, force: true }));
 const handlers = new Map();
+const listeners = new Map(); // ipcMain.on (synchronous messages)
 const windows = [];
 const requests = [];
 const opened = [];
@@ -90,11 +91,17 @@ class WebContents extends EventEmitter {
   send(channel, value) {
     this.sent.push([channel, value]);
   }
+  reload() {
+    this.reloads = (this.reloads || 0) + 1;
+  }
   async executeJavaScript() {
     return typeof this.scriptResult === 'function' ? this.scriptResult(this.url) : this.scriptResult;
   }
 }
 class BrowserWindow extends EventEmitter {
+  static getAllWindows() {
+    return windows.filter(w => !w.destroyed);
+  }
   constructor(options = {}) {
     super();
     this.options = options;
@@ -162,6 +169,7 @@ const app = Object.assign(new EventEmitter(), {
   setAppUserModelId() {},
   getPath: () => dir,
   getVersion: () => '0.10.0-test',
+  getLocale: () => 'ru-RU',
   quit() {},
   exit(code) {
     app.exitCode = code;
@@ -210,7 +218,7 @@ module.exports = {
     getPrimaryDisplay: () => display,
     getDisplayMatching: () => display,
   },
-  ipcMain: { handle: (name, fn) => handlers.set(name, fn) },
+  ipcMain: { handle: (name, fn) => handlers.set(name, fn), on: (name, fn) => listeners.set(name, fn) },
   dialog: {
     showErrorBox: (title, text) => dialogs.errors.push(title + ': ' + text),
     showMessageBox: async () => ({ response: 0 }),
@@ -249,6 +257,7 @@ module.exports = {
     trays,
     shortcuts,
     handlers,
+    listeners,
     windows,
     requests,
     opened,

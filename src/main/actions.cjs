@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // User actions that touch the system: launching games (with playtime tracking
 // for manually added .exe), install/uninstall/verify through the official
 // clients, collections, backups and the diagnostics report.
@@ -34,7 +35,7 @@ class ActionsService {
   }
   game(id) {
     const g = this.ctx.library.games.find(x => x.id === id);
-    if (!g) throw Error('Игра не найдена');
+    if (!g) throw Error(t('Игра не найдена'));
     return g;
   }
 
@@ -43,10 +44,10 @@ class ActionsService {
   async play({ id, provider }) {
     const g = this.game(id),
       o = g.offers.find(x => x.provider === provider);
-    if (!o) throw Error('Версия игры не найдена');
+    if (!o) throw Error(t('Версия игры не найдена'));
     // One copy at a time: a running game is closed with "Закрыть", not started again.
     if (this.ctx.running?.isRunning(id))
-      throw Error('Игра уже запущена — её можно закрыть кнопкой «Закрыть»');
+      throw Error(t('Игра уже запущена — её можно закрыть кнопкой «Закрыть»'));
     const extra = launchOptions.optionsFor(this.ctx.settings, id);
     if (this.nexusInstalls(o)) return this.installWithNexus(o, id, provider);
     const how = await this.startOffer(o, g, extra);
@@ -81,7 +82,7 @@ class ActionsService {
         ? await this.openClient(
             o.provider,
             platforms.get(o.provider).launchUri(o),
-            'установить игру',
+            t('установить игру'),
             'launcher'
           )
         : r.how;
@@ -104,13 +105,13 @@ class ActionsService {
       return this.openClient(
         'steam',
         launchOptions.steamRunUri(o.appId, extra),
-        'запустить игру',
+        t('запустить игру'),
         'launcher'
       );
     return this.openClient(
       o.provider,
       platforms.get(o.provider).launchUri(o),
-      o.installed ? 'запустить игру' : 'установить игру',
+      o.installed ? t('запустить игру') : t('установить игру'),
       'launcher'
     );
   }
@@ -120,15 +121,16 @@ class ActionsService {
       const result = await this.epic.play(o, g);
       return result.canceled ? 'canceled' : 'direct';
     } catch (e) {
-      if (/уже запущена/.test(e.message)) throw e;
+      if (e.alreadyRunning) throw e;
       this.ctx.log.warn('epic-play', `${o.appId}: ${e.message} — Epic launcher`);
       const how = await this.openClient(
         'epic',
         platforms.get('epic').launchUri(o),
-        'запустить игру',
+        t('запустить игру'),
         'launcher'
       );
-      if (how === 'launcher') this.ctx.toast?.(`${e.message}. Игра запущена через Epic Games Launcher.`);
+      if (how === 'launcher')
+        this.ctx.toast?.(`${t('{0}. Игра запущена через Epic Games Launcher.', [e.message])}`);
       return how;
     }
   }
@@ -167,15 +169,16 @@ class ActionsService {
     if (!(await this.clients.schemeRegistered('heroic'))) {
       const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
         type: 'question',
-        buttons: ['Открыть сайт Heroic', 'Отмена'],
+        buttons: [t('Открыть сайт Heroic'), t('Отмена')],
         defaultId: 0,
         cancelId: 1,
-        title: 'Нужен Heroic Games Launcher',
+        title: t('Нужен Heroic Games Launcher'),
         message: o.installed
-          ? 'Чтобы запустить игру Epic, нужен Heroic Games Launcher'
-          : 'Чтобы установить игру Epic, нужен Heroic Games Launcher',
-        detail:
-          'Epic Games Launcher для Linux не существует. Heroic — бесплатный лаунчер для игр Epic: установите его (Flatpak, AppImage или пакет дистрибутива), войдите в аккаунт Epic и повторите. Игры, установленные в Heroic, Nexus найдёт сам.',
+          ? t('Чтобы запустить игру Epic, нужен Heroic Games Launcher')
+          : t('Чтобы установить игру Epic, нужен Heroic Games Launcher'),
+        detail: t(
+          'Epic Games Launcher для Linux не существует. Heroic — бесплатный лаунчер для игр Epic: установите его (Flatpak, AppImage или пакет дистрибутива), войдите в аккаунт Epic и повторите. Игры, установленные в Heroic, Nexus найдёт сам.'
+        ),
       });
       if (response === 0) this.ctx.openUrl('https://heroicgameslauncher.com/');
       return 'canceled';
@@ -183,7 +186,7 @@ class ActionsService {
     try {
       await shell.openExternal(uri);
     } catch {
-      throw Error('Не удалось открыть Heroic Games Launcher. Запустите игру из Heroic.');
+      throw Error(t('Не удалось открыть Heroic Games Launcher. Запустите игру из Heroic.'));
     }
     if (!o.installed) this.ctx.library.expectChange();
     return 'heroic';
@@ -216,7 +219,7 @@ class ActionsService {
       return this.openClient(
         'steam',
         extra ? launchOptions.steamRunUri(o.appId, extra) : platforms.get('steam').launchUri(o),
-        'запустить игру',
+        t('запустить игру'),
         'steam'
       );
     const child = spawn(exe, ['-silent', '-applaunch', String(o.appId), ...launchOptions.splitArgs(extra)], {
@@ -279,8 +282,8 @@ class ActionsService {
   // the first process exits.
   async runCustom(o, extra = '') {
     const custom = this.ctx.settings.custom.find(x => x.id === o.appId);
-    if (!custom || !fs.existsSync(custom.exe)) throw Error('Файл игры не найден');
-    if (this.running.has(custom.id)) throw Error('Игра уже запущена');
+    if (!custom || !fs.existsSync(custom.exe)) throw Error(t('Файл игры не найден'));
+    if (this.running.has(custom.id)) throw Error(t('Игра уже запущена'));
     const started = Date.now();
     const args = launchOptions.splitArgs(extra);
     // A macOS application (.app) is opened by the system; -W waits until it quits.
@@ -298,7 +301,7 @@ class ActionsService {
       child.once('error', e =>
         reject(
           e.code === 'EACCES'
-            ? Error(`Файл игры не является исполняемым. Разрешите запуск: chmod +x "${custom.exe}"`)
+            ? Error(t('Файл игры не является исполняемым. Разрешите запуск: chmod +x "{0}"', [custom.exe]))
             : e
         )
       );
@@ -326,7 +329,10 @@ class ActionsService {
     this.stopCustom(custom.id, started);
     if (quick)
       this.ctx.toast?.(
-        `«${custom.name}» закрылся сразу после запуска — похоже, это лаунчер. Укажите процесс игры на её странице, чтобы считать время.`
+        t(
+          '«{0}» закрылся сразу после запуска — похоже, это лаунчер. Укажите процесс игры на её странице, чтобы считать время.',
+          [custom.name]
+        )
       );
   }
   sleep(ms) {
@@ -350,11 +356,11 @@ class ActionsService {
     const g = this.game(id);
     const o = g.offers.find(x => x.provider === 'custom');
     const custom = o && this.ctx.settings.custom.find(x => x.id === o.appId);
-    if (!custom) throw Error('Процесс можно указать только для игры, добавленной вручную');
+    if (!custom) throw Error(t('Процесс можно указать только для игры, добавленной вручную'));
     const value = typeof image === 'string' ? image.trim() : '';
     const rule = system.customGame();
     if (value && !rule.processName.test(value))
-      throw Error('Укажите имя файла процесса, например ' + rule.processExample);
+      throw Error(t('Укажите имя файла процесса, например') + ' ' + rule.processExample);
     if (value) custom.trackProcess = value;
     else delete custom.trackProcess;
     this.ctx.storage.saveSettings();
@@ -373,17 +379,19 @@ class ActionsService {
   }
   // install | uninstall | verify through the official client.
   async clientAction({ id, provider, action }) {
-    if (!['install', 'uninstall', 'verify'].includes(action)) throw Error('Неизвестное действие');
+    if (!['install', 'uninstall', 'verify'].includes(action)) throw Error(t('Неизвестное действие'));
     const g = this.game(id),
       o = g.offers.find(x => x.provider === provider);
-    if (!o || o.provider === 'custom') throw Error('Действие доступно только для игр Steam и Epic');
-    if (action === 'install' && o.installed) throw Error('Игра уже установлена');
-    if (action !== 'install' && !o.installed) throw Error('Игра не установлена');
+    if (!o || o.provider === 'custom') throw Error(t('Действие доступно только для игр Steam и Epic'));
+    if (action === 'install' && o.installed) throw Error(t('Игра уже установлена'));
+    if (action !== 'install' && !o.installed) throw Error(t('Игра не установлена'));
     const uri = platforms.get(provider).clientUri(action, o);
     const how = await this.openClient(
       provider,
       uri,
-      { install: 'установить игру', uninstall: 'удалить игру', verify: 'проверить файлы игры' }[action],
+      { install: t('установить игру'), uninstall: t('удалить игру'), verify: t('проверить файлы игры') }[
+        action
+      ],
       'client'
     );
     if (how !== 'client') return { uri, how, viaLibrary: false };
@@ -407,7 +415,7 @@ class ActionsService {
   deleteCollection(id) {
     const before = this.ctx.settings.collections.length;
     this.ctx.settings.collections = this.ctx.settings.collections.filter(c => c.id !== id);
-    if (before === this.ctx.settings.collections.length) throw Error('Коллекция не найдена');
+    if (before === this.ctx.settings.collections.length) throw Error(t('Коллекция не найдена'));
     this.ctx.storage.saveSettings();
     this.ctx.library.rebuild();
   }
@@ -426,9 +434,9 @@ class ActionsService {
 
   async exportBackup(main) {
     const { canceled, filePath } = await dialog.showSaveDialog(main, {
-      title: 'Резервная копия настроек Nexus',
+      title: t('Резервная копия настроек Nexus'),
       defaultPath: `nexus-backup-${new Date().toISOString().slice(0, 10)}.json`,
-      filters: [{ name: 'Резервная копия Nexus', extensions: ['json'] }],
+      filters: [{ name: t('Резервная копия Nexus'), extensions: ['json'] }],
     });
     if (canceled || !filePath) return null;
     const data = createBackup(this.ctx.settings, this.ctx.library.ownedCache, app.getVersion());
@@ -438,19 +446,19 @@ class ActionsService {
   }
   async importBackup(main) {
     const { canceled, filePaths } = await dialog.showOpenDialog(main, {
-      title: 'Восстановить настройки Nexus',
+      title: t('Восстановить настройки Nexus'),
       properties: ['openFile'],
-      filters: [{ name: 'Резервная копия Nexus', extensions: ['json'] }],
+      filters: [{ name: t('Резервная копия Nexus'), extensions: ['json'] }],
     });
     if (canceled) return null;
     const stat = await fsp.stat(filePaths[0]);
     // Checked before reading: a huge file must not be loaded into memory.
-    if (!stat.isFile() || stat.size > MAX_BYTES) throw Error('Файл резервной копии слишком большой');
+    if (!stat.isFile() || stat.size > MAX_BYTES) throw Error(t('Файл резервной копии слишком большой'));
     let data;
     try {
       data = JSON.parse(await fsp.readFile(filePaths[0], 'utf8'));
     } catch {
-      throw Error('Файл повреждён или не является JSON');
+      throw Error(t('Файл повреждён или не является JSON'));
     }
     const library = restoreBackup(this.ctx.settings, data, stat.size);
     await this.restoreCustomGames(main, backupCustomGames(this.ctx.settings, data));
@@ -472,15 +480,15 @@ class ActionsService {
   async restoreCustomGames(main, list) {
     if (!list.length) return 0;
     const shown = list.slice(0, 10).map(c => `• ${c.name}: ${c.exe}`);
-    if (list.length > shown.length) shown.push(`… и ещё ${list.length - shown.length}`);
+    if (list.length > shown.length) shown.push(t('… и ещё {0}', [list.length - shown.length]));
     const { response } = await dialog.showMessageBox(main, {
       type: 'warning',
-      buttons: ['Добавить', 'Пропустить'],
+      buttons: [t('Добавить'), t('Пропустить')],
       defaultId: 1,
       cancelId: 1,
-      title: 'Игры, добавленные вручную',
-      message: `Добавить программы из резервной копии (${list.length})?`,
-      detail: `Кнопка «Играть» запускает указанный файл. Добавляйте, только если копия ваша.\n\n${shown.join('\n')}`,
+      title: t('Игры, добавленные вручную'),
+      message: t('Добавить программы из резервной копии ({0})?', [list.length]),
+      detail: `${t('Кнопка «Играть» запускает указанный файл. Добавляйте, только если копия ваша.\n\n{0}', [shown.join('\n')])}`,
     });
     if (response !== 0) return 0;
     this.ctx.settings.custom.push(...list);
@@ -493,26 +501,38 @@ class ActionsService {
     const { accounts, library, integrations, settings } = this.ctx;
     const lines = [
       `Nexus ${app.getVersion()} · Electron ${process.versions.electron} · ${process.platform} ${os.release()} ${process.arch}`,
-      `Создано: ${new Date().toISOString()}`,
+      t('Создано: {0}', [new Date().toISOString()]),
       '',
-      '== Аккаунты ==',
+      '== ' + t('Аккаунты') + ' ==',
       ...accounts.list().map(a => `${a.key}: ${a.status}${a.message ? ' — ' + a.message : ''}`),
       '',
-      '== Библиотеки ==',
+      '== ' + t('Библиотеки') + ' ==',
       ...library
         .statusList()
-        .map(
-          a =>
-            `${a.key}: ${a.library.status} · ${a.library.count || 0} игр${a.library.message ? ' — ' + a.library.message : ''}`
+        .map(a =>
+          t('{0}: {1} · {2} игр{3}', [
+            a.key,
+            a.library.status,
+            a.library.count || 0,
+            a.library.message ? ' — ' + a.library.message : '',
+          ])
         ),
-      `Игр в объединённой библиотеке: ${library.games.length}; на диске: ${library.local.offers.length}; папки Steam: ${library.local.steamRoots.length}`,
-      `Ошибки сканирования: ${library.local.errors.join('; ') || 'нет'}`,
+      t('Игр в объединённой библиотеке: {0}; на диске: {1}; папки Steam: {2}', [
+        library.games.length,
+        library.local.offers.length,
+        library.local.steamRoots.length,
+      ]),
+      t('Ошибки сканирования: {0}', [library.local.errors.join('; ') || t('нет')]),
       '',
-      '== Сервисы ==',
+      '== ' + t('Сервисы') + ' ==',
       JSON.stringify(integrations.status()),
-      `Регион: ${settings.storeCountry}; отслеживаний цен: ${settings.priceWatches.length}; коллекций: ${settings.collections.length}`,
+      t('Регион: {0}; отслеживаний цен: {1}; коллекций: {2}', [
+        settings.storeCountry,
+        settings.priceWatches.length,
+        settings.collections.length,
+      ]),
       '',
-      '== Журнал (последние 500 строк) ==',
+      '== ' + t('Журнал (последние 500 строк)') + ' ==',
       ...this.ctx.log.tail(500),
     ];
     // Account ids are shortened, user folders hidden; tokens are already masked by the log.
@@ -522,9 +542,9 @@ class ActionsService {
   }
   async saveDiagnostics(main) {
     const { canceled, filePath } = await dialog.showSaveDialog(main, {
-      title: 'Сохранить диагностику Nexus',
+      title: t('Сохранить диагностику Nexus'),
       defaultPath: `nexus-diagnostics-${new Date().toISOString().slice(0, 10)}.txt`,
-      filters: [{ name: 'Текст', extensions: ['txt'] }],
+      filters: [{ name: t('Текст'), extensions: ['txt'] }],
     });
     if (canceled || !filePath) return null;
     await fsp.writeFile(filePath, this.diagnosticsText(), 'utf8');

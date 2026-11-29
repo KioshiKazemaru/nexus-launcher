@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // "Мастерская" on the game page (see ../workshop.cjs): what Steam installed
 // from the Workshop for an installed Steam game.
 
@@ -29,8 +30,8 @@ class WorkshopService {
       return {
         available: false,
         reason: g?.offers?.some(x => x.provider === 'steam')
-          ? 'Мастерская видна, когда игра Steam установлена.'
-          : 'У Epic Games нет общей Мастерской: моды таких игр ставятся с сайтов модов или из самой игры.',
+          ? t('Мастерская видна, когда игра Steam установлена.')
+          : t('У Epic Games нет общей Мастерской: моды таких игр ставятся с сайтов модов или из самой игры.'),
       };
     }
     const dir = this.folder(o);

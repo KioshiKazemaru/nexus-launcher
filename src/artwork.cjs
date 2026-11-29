@@ -1,3 +1,4 @@
+const { t } = require('../ui/i18n.js');
 const fs = require('node:fs/promises'),
   path = require('node:path'),
   crypto = require('node:crypto');
@@ -12,7 +13,7 @@ class ArtworkCache {
   }
   async get(url) {
     const safe = imageUrl(url);
-    if (!safe) throw Error('Недопустимый адрес изображения');
+    if (!safe) throw Error(t('Недопустимый адрес изображения'));
     if (this.pending.has(safe)) return this.pending.get(safe);
     const promise = this.load(safe);
     this.pending.set(safe, promise);
@@ -41,11 +42,11 @@ class ArtworkCache {
         signal: AbortSignal.timeout(12000),
       });
       if (!r.ok) {
-        const e = Error('Изображение недоступно');
+        const e = Error(t('Изображение недоступно'));
         e.status = r.status;
         throw e;
       }
-      if (Number(r.headers.get('content-length')) > 5000000) throw Error('Слишком большое изображение');
+      if (Number(r.headers.get('content-length')) > 5000000) throw Error(t('Слишком большое изображение'));
       const reader = r.body.getReader();
       const chunks = [];
       let size = 0;
@@ -56,7 +57,7 @@ class ArtworkCache {
           size += value.length;
           if (size > 5000000) {
             await reader.cancel();
-            throw Error('Слишком большое изображение');
+            throw Error(t('Слишком большое изображение'));
           }
           chunks.push(Buffer.from(value));
         }
@@ -103,7 +104,7 @@ class ArtworkCache {
           : bytes.subarray(0, 4).toString() === 'RIFF' && bytes.subarray(8, 12).toString() === 'WEBP'
             ? 'image/webp'
             : null;
-    if (!mime) throw Error('Неподдерживаемый формат изображения');
+    if (!mime) throw Error(t('Неподдерживаемый формат изображения'));
     return `data:${mime};base64,${bytes.toString('base64')}`;
   }
 }

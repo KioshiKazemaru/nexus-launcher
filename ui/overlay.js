@@ -6,18 +6,23 @@ let clockTimer = null;
 
 function sessionText(since) {
   const min = Math.max(0, Math.floor((Date.now() - since) / 60000));
-  return min < 60 ? `В игре ${min} мин.` : `В игре ${Math.floor(min / 60)} ч ${min % 60} мин.`;
+  return min < 60
+    ? t('В игре {0} мин.', [min])
+    : t('В игре {0} ч {1} мин.', [Math.floor(min / 60), min % 60]);
 }
 function tick() {
-  $('#ov-clock').textContent = new Date().toLocaleTimeString('ru-RU', { hour: '2-digit', minute: '2-digit' });
+  $('#ov-clock').textContent = new Date().toLocaleTimeString(I18N.locale(), {
+    hour: '2-digit',
+    minute: '2-digit',
+  });
   if (info?.game) $('#ov-session').textContent = sessionText(info.game.since);
 }
 function renderInfo() {
-  $('#ov-name').textContent = info?.game?.name || 'Игра';
+  $('#ov-name').textContent = info?.game?.name || t('Игра');
   $('#ov-fps').checked = !!info?.fps;
   $('#ov-fps-note').textContent =
-    info?.fpsError || 'FPS считает PresentMon (из AMD Software или Intel PresentMon).';
-  $('#ov-keys').textContent = `${info?.hotkey || 'Shift+Tab'} или Esc — вернуться в игру`;
+    info?.fpsError || t('FPS считает PresentMon (из AMD Software или Intel PresentMon).');
+  $('#ov-keys').textContent = t('{0} или Esc — вернуться в игру', [info?.hotkey || 'Shift+Tab']);
   tick();
 }
 async function loadFriends() {
@@ -36,7 +41,7 @@ async function loadFriends() {
               `<button class="ov-friend" data-conv="${esc(f.conv)}">${avatarTag(f)}<span><strong>${esc(f.name)}</strong><small class="${esc(f.status)}">${esc(statusLine(f))}</small></span>${f.unread ? `<b class="ov-unread">${f.unread}</b>` : ''}</button>`
           )
           .join('')
-      : '<p class="ov-hint">Никого из друзей нет в сети.</p>';
+      : `<p class="ov-hint">${t('Никого из друзей нет в сети.')}</p>`;
   } catch (e) {
     box.innerHTML = `<p class="ov-hint">${esc(e.message)}</p>`;
   }
@@ -47,10 +52,10 @@ async function loadAchievements() {
   try {
     const a = await api.achievements(info.game.id);
     if (!a?.available) {
-      box.innerHTML = `<p class="ov-hint">${esc(a?.reason || 'Достижений нет')}</p>`;
+      box.innerHTML = `<p class="ov-hint">${esc(a?.reason || t('Достижений нет'))}</p>`;
       return;
     }
-    $('#ov-ach-title').textContent = `ДОСТИЖЕНИЯ · ${a.unlocked}/${a.total}`;
+    $('#ov-ach-title').textContent = t('ДОСТИЖЕНИЯ · {0}/{1}', [a.unlocked, a.total]);
     const list = [...a.list].sort(
       (x, y) => Number(x.unlocked) - Number(y.unlocked) || (y.unlockedAt || 0) - (x.unlockedAt || 0)
     );
@@ -72,9 +77,9 @@ function notice(ev) {
     ev.type === 'achievement'
       ? `🏆 ${ev.name}${ev.description ? ' — ' + ev.description : ''}`
       : ev.entry?.type === 'game'
-        ? `${ev.entry.name} играет в ${ev.entry.game || 'игру'}`
+        ? t('{0} играет в {1}', [ev.entry.name, ev.entry.game || t('игру')])
         : ev.entry?.type === 'online'
-          ? `${ev.entry.name} теперь в сети`
+          ? t('{0} теперь в сети', [ev.entry.name])
           : '';
   if (!text) return;
   const el = document.createElement('p');
@@ -98,15 +103,41 @@ api.onSocialEvent(ev => {
   if (ev.type === 'presence' || ev.type === 'unread') loadFriends();
 });
 document.addEventListener('keydown', e => {
-  if (e.key === 'Escape') hide();
+  // Esc in the question closes only the question.
+  if (e.key === 'Escape' && !document.querySelector('dialog[open]')) hide();
 });
 document.addEventListener('click', e => {
   const friend = e.target.closest('[data-conv]');
   if (friend) api.overlayChat(friend.dataset.conv).catch(() => {});
 });
 $('#ov-back').addEventListener('click', hide);
+// A question in the overlay's style instead of the system confirm().
+function askClose(name) {
+  return new Promise(resolve => {
+    const d = document.createElement('dialog');
+    d.className = 'ov-dialog';
+    const form = document.createElement('form');
+    form.method = 'dialog';
+    const title = document.createElement('h2');
+    title.textContent = t('Закрыть «{0}»?', [name]);
+    const text = document.createElement('p');
+    text.textContent = t('Несохранённый прогресс может пропасть.');
+    const actions = document.createElement('div');
+    actions.className = 'ov-dialog-actions';
+    actions.innerHTML = `<button value="cancel">${t('Отмена')}</button><button value="ok" class="danger">${t('Закрыть игру')}</button>`;
+    form.append(title, text, actions);
+    d.append(form);
+    document.body.append(d);
+    d.addEventListener('close', () => {
+      resolve(d.returnValue === 'ok');
+      d.remove();
+    });
+    d.showModal();
+    d.querySelector('button[value=cancel]').focus();
+  });
+}
 $('#ov-close-game').addEventListener('click', async () => {
-  if (!info?.game || !confirm(`Закрыть «${info.game.name}»? Несохранённый прогресс может пропасть.`)) return;
+  if (!info?.game || !(await askClose(info.game.name))) return;
   await hide();
   api.closeGame(info.game.id).catch(() => {});
 });

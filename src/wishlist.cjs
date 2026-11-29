@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Import of store wishlists into the Nexus "Желаемое" list.
 
 const { STEAM_ID, steamImage } = require('./steam-library.cjs');
@@ -9,7 +10,7 @@ function parseSteamWishlist(json) {
   const items = json?.response?.items;
   if (!Array.isArray(items)) {
     if (json?.response && Object.keys(json.response).length === 0) return [];
-    throw Error('Steam не вернул список желаемого');
+    throw Error(t('Steam не вернул список желаемого'));
   }
   return items
     .filter(x => /^\d+$/.test(String(x?.appid)))
@@ -18,7 +19,7 @@ function parseSteamWishlist(json) {
 }
 
 async function fetchSteamWishlist(fetcher, steamId, accessToken = '') {
-  if (!STEAM_ID.test(String(steamId))) throw Error('Некорректный SteamID');
+  if (!STEAM_ID.test(String(steamId))) throw Error(t('Некорректный SteamID'));
   const u = new URL('https://api.steampowered.com/IWishlistService/GetWishlist/v1/');
   u.search = new URLSearchParams({ steamid: steamId, ...(accessToken ? { access_token: accessToken } : {}) });
   const r = await fetcher(u.href, { credentials: 'omit', signal: AbortSignal.timeout(15000) });
@@ -58,7 +59,7 @@ function epicNotSignedIn(result) {
 }
 function parseEpicWishlist(result, imageUrl) {
   if (!result || result.error)
-    throw Error('Epic не открыл список желаемого: ' + (result?.error || 'нет ответа'));
+    throw Error(t('Epic не открыл список желаемого:') + ' ' + (result?.error || t('нет ответа')));
   return (Array.isArray(result.items) ? result.items : [])
     .filter(
       x => typeof x.offerId === 'string' && /^[a-f0-9]{32}$/i.test(x.offerId) && typeof x.title === 'string'

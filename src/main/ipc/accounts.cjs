@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../../ui/i18n.js');
 // Steam and Epic accounts (sign-in, remember, forget) and the keys of outside services.
 const { bool, isAccountKey, isProvider, wrappers } = require('./helpers.cjs');
 
@@ -13,13 +14,13 @@ function registerAccountsIpc(register, ctx) {
   register(
     'remember',
     withState(({ provider, enabled }) => {
-      if (!isProvider(provider)) throw Error('Некорректные параметры');
+      if (!isProvider(provider)) throw Error(t('Некорректные параметры'));
       return accounts.setRemember(provider, bool(enabled));
     })
   );
   register('login', p => {
     const args = typeof p === 'string' ? { provider: p } : p || {};
-    if (!isProvider(args.provider)) throw Error('Неизвестный магазин');
+    if (!isProvider(args.provider)) throw Error(t('Неизвестный магазин'));
     return accounts.login({ provider: args.provider, add: args.add === true });
   });
   register(
@@ -27,13 +28,13 @@ function registerAccountsIpc(register, ctx) {
     withState(text => accounts.epicCode(text))
   );
   register('browser', p => {
-    if (!isProvider(p)) throw Error('Неизвестный магазин');
+    if (!isProvider(p)) throw Error(t('Неизвестный магазин'));
     return accounts.openInBrowser(p);
   });
   register(
     'forget',
     withState(key => {
-      if (!isAccountKey(key)) throw Error('Неизвестный аккаунт');
+      if (!isAccountKey(key)) throw Error(t('Неизвестный аккаунт'));
       return accounts.forget(key);
     })
   );

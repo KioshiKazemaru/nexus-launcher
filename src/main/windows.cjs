@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Official store windows (login, checkout) and a hidden page used to call
 // store APIs that are protected by bot checks for non-browser clients.
 
@@ -22,7 +23,7 @@ class StoreWindows {
   }
   // provider is "steam" or "epic"; key distinguishes Steam account slots.
   open({ key, provider, session, url, purpose = 'checkout', onNavigate }) {
-    if (!providerNames[provider]) throw Error('Неизвестный магазин');
+    if (!providerNames[provider]) throw Error(t('Неизвестный магазин'));
     this.purpose.set(key, purpose);
     const existing = this.get(key);
     if (existing) {
@@ -37,7 +38,7 @@ class StoreWindows {
       height: 820,
       minWidth: 850,
       minHeight: 600,
-      title: `${providerNames[provider]} · официальный сайт`,
+      title: `${t('{0} · официальный сайт', [providerNames[provider]])}`,
       backgroundColor: '#171d25',
       autoHideMenuBar: true,
       webPreferences: { session, ...secure },
@@ -107,8 +108,8 @@ class StoreWindows {
     w.loadURL(url).catch(() =>
       dialog.showMessageBox(this.getMain(), {
         type: 'warning',
-        message: 'Магазин не загрузился',
-        detail: 'Проверьте соединение или используйте кнопку «Открыть в браузере» в настройках.',
+        message: t('Магазин не загрузился'),
+        detail: t('Проверьте соединение или используйте кнопку «Открыть в браузере» в настройках.'),
       })
     );
     return w;
@@ -139,7 +140,7 @@ class PageFetcher {
     this.ready = Promise.race([
       this.window.loadURL(this.startUrl),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(Error('Страница магазина не загрузилась')), 20000);
+        timer = setTimeout(() => reject(Error(t('Страница магазина не загрузилась'))), 20000);
       }),
     ])
       .then(() => this.window)
@@ -161,7 +162,7 @@ class PageFetcher {
   // Returns a minimal Response-like object.
   async fetch(url, options = {}) {
     const u = new URL(url);
-    if (u.origin !== this.origin) throw Error('PageFetcher: другой домен');
+    if (u.origin !== this.origin) throw Error(t('PageFetcher: другой домен'));
     const w = await this.page();
     this.touch();
     const request = {

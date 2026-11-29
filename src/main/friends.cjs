@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../../ui/i18n.js');
+const { t } = i18n;
 // Friends list like Steam's "Друзья и чат": the friends of every connected
 // Steam and Epic account. Steam: list + status through the Web API with the
 // session token Nexus already uses (the Steam Community friends page as a
@@ -152,7 +154,7 @@ class FriendsService {
   // ---- comments under a Steam profile, as on Steam Community ----
   commentAccount(id) {
     const accounts = this.ctx.accounts.connected('steam');
-    if (!accounts.length) throw Error('Подключите Steam в «Аккаунтах»');
+    if (!accounts.length) throw Error(t('Подключите Steam в «Аккаунтах»'));
     const isFriend = a =>
       !!this.cache?.steam.some(g => g.account.id === a.id && g.friends.some(x => x.id === id));
     return accounts.find(a => a.id === id) || accounts.find(isFriend) || accounts[0];
@@ -160,7 +162,7 @@ class FriendsService {
   // The community "sessionid" cookie: Steam wants it in every comment request.
   async communitySession(account) {
     const s = this.ctx.accounts.session(account.key);
-    if (!s) throw Error('Войдите в Steam в «Аккаунтах»');
+    if (!s) throw Error(t('Войдите в Steam в «Аккаунтах»'));
     const cookie = async () =>
       (await s.cookies.get({ url: 'https://steamcommunity.com', name: 'sessionid' }).catch(() => []))[0]
         ?.value || '';
@@ -178,7 +180,7 @@ class FriendsService {
   }
   async commentCall(id, action, form) {
     id = String(id || '');
-    if (!/^7656119\d{10}$/.test(id)) throw Error('Профиль недоступен');
+    if (!/^7656119\d{10}$/.test(id)) throw Error(t('Профиль недоступен'));
     const account = this.commentAccount(id);
     const { s, sid } = await this.communitySession(account);
     const body = new URLSearchParams({ ...form, count: '10', feature2: '-1', sessionid: sid });
@@ -196,21 +198,21 @@ class FriendsService {
   // Badges of a Steam profile, read from its community page (all pages, up to 20).
   async badges(id) {
     id = String(id || '');
-    if (!/^7656119\d{10}$/.test(id)) throw Error('Профиль недоступен');
+    if (!/^7656119\d{10}$/.test(id)) throw Error(t('Профиль недоступен'));
     const hit = this.badgeCache?.get(id);
     if (hit && Date.now() - hit.at < PROFILE_MS) return hit.value;
     const account = this.commentAccount(id);
     const s = this.ctx.accounts.session(account.key);
     const get = async page => {
       const r = await (s || { fetch: this.ctx.publicFetch }).fetch(
-        `https://steamcommunity.com/profiles/${id}/badges/?l=russian${page > 1 ? '&p=' + page : ''}`,
+        `https://steamcommunity.com/profiles/${id}/badges/?l=${i18n.steamLanguage()}${page > 1 ? '&p=' + page : ''}`,
         { credentials: 'include', signal: AbortSignal.timeout(20000) }
       );
       if (!r.ok) throw Error(`Steam: HTTP ${r.status}`);
       return f.parseBadgePage(await r.text());
     };
     const first = await get(1);
-    if (first.private && !first.badges.length) throw Error('Значки этого профиля скрыты');
+    if (first.private && !first.badges.length) throw Error(t('Значки этого профиля скрыты'));
     const badges = [...first.badges];
     for (let p = 2; p <= Math.min(first.pages, 20); p++) badges.push(...(await get(p)).badges);
     const value = { id, badges };
@@ -234,24 +236,24 @@ class FriendsService {
   }
   postComment(id, text) {
     const comment = String(text || '').trim();
-    if (!comment) throw Error('Комментарий пустой');
-    if (comment.length > 1000) throw Error('Steam принимает комментарии до 1000 символов');
+    if (!comment) throw Error(t('Комментарий пустой'));
+    if (comment.length > 1000) throw Error(t('Steam принимает комментарии до 1000 символов'));
     this.forgetComments(String(id));
     return this.commentCall(id, 'post', { comment, start: '0' });
   }
   deleteComment(id, commentId) {
-    if (!/^\d{1,25}$/.test(String(commentId || ''))) throw Error('Комментарий не найден');
+    if (!/^\d{1,25}$/.test(String(commentId || ''))) throw Error(t('Комментарий не найден'));
     this.forgetComments(String(id));
     return this.commentCall(id, 'delete', { gidcomment: String(commentId), start: '0' });
   }
   // "Играющие друзья" for a Steam game, like the game page of the Steam client.
   async gameFriends(appId) {
     appId = String(appId || '');
-    if (!/^\d{1,10}$/.test(appId)) throw Error('Это не игра Steam');
+    if (!/^\d{1,10}$/.test(appId)) throw Error(t('Это не игра Steam'));
     const hit = this.games.get(appId);
     if (hit && Date.now() - hit.at < GAME_MS) return this.decorateGame(hit.value);
     const accounts = this.ctx.accounts.connected('steam');
-    if (!accounts.length) throw Error('Подключите Steam в «Аккаунтах»');
+    if (!accounts.length) throw Error(t('Подключите Steam в «Аккаунтах»'));
     await this.list().catch(() => {});
     const value = Object.fromEntries(GAME_LISTS.map(k => [k, []]));
     const seen = new Set();
@@ -320,7 +322,7 @@ class FriendsService {
   // A Steam profile page inside Nexus: who, status, level, games, games in common.
   async profile(id) {
     id = String(id || '');
-    if (!/^7656119\d{10}$/.test(id)) throw Error('Профиль недоступен');
+    if (!/^7656119\d{10}$/.test(id)) throw Error(t('Профиль недоступен'));
     const hit = this.profiles.get(id);
     if (hit && Date.now() - hit.at < PROFILE_MS) return this.decorateProfile(hit.value);
     const { account, friend } = await this.profileAccount(id);
@@ -331,7 +333,7 @@ class FriendsService {
       });
     const parts = await this.fetchProfile(account, id, soft);
     const person = f.parseSteamLinkDetails(parts.details)[0];
-    if (!person) throw Error('Steam не отдал этот профиль');
+    if (!person) throw Error(t('Steam не отдал этот профиль'));
     if (person.gameId && !person.game) {
       const client = this.ctx.presence?.clients?.get(String(account.id));
       person.game = (await this.ctx.presence?.appName(client, Number(person.gameId)).catch(() => '')) || '';
@@ -345,7 +347,7 @@ class FriendsService {
   // my own profile goes through my own account.
   async profileAccount(id) {
     const accounts = this.ctx.accounts.connected('steam');
-    if (!accounts.length) throw Error('Подключите Steam в «Аккаунтах»');
+    if (!accounts.length) throw Error(t('Подключите Steam в «Аккаунтах»'));
     // Only needed with several Steam accounts, and only when the list is not loaded yet.
     if (accounts.length > 1 && !accounts.some(a => a.id === id) && !this.cache)
       await this.list().catch(() => {});
@@ -512,7 +514,7 @@ class FriendsService {
         credentials: 'include',
         signal: AbortSignal.timeout(15000),
       });
-      if (!r.ok) throw Error(`страница друзей: HTTP ${r.status}`);
+      if (!r.ok) throw Error(t('страница друзей: HTTP {0}', [r.status]));
       return f.parseSteamFriendsPage(await r.text());
     }
   }
@@ -534,7 +536,7 @@ class FriendsService {
     }
     return ids.map(id => ({
       id,
-      name: names.get(id) || 'Игрок Epic',
+      name: names.get(id) || t('Игрок Epic'),
       avatar: '',
       status: 'unknown',
       game: '',

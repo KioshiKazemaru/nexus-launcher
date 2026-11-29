@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // Steam account library without a personal Web API key.
 //
 // Order of sources (first that works wins):
@@ -69,7 +71,7 @@ function parseOwnedGames(json, accountId) {
   const games = json?.response?.games;
   if (!Array.isArray(games)) {
     if (json?.response && json.response.game_count === 0) return [];
-    throw Error('Steam не вернул список игр (GetOwnedGames)');
+    throw Error(t('Steam не вернул список игр (GetOwnedGames)'));
   }
   const out = new Map();
   for (const g of games) {
@@ -93,11 +95,11 @@ async function sessionToken(fetcher, accountId) {
     cache: 'no-store',
     signal: AbortSignal.timeout(9000),
   });
-  if (!config.ok) throw Error(`Steam: HTTP ${config.status} при получении токена сессии`);
+  if (!config.ok) throw Error(t('Steam: HTTP {0} при получении токена сессии', [config.status]));
   const token = parseAsyncConfig(await config.json());
-  if (!token) throw Error('Steam не выдал токен сессии');
+  if (!token) throw Error(t('Steam не выдал токен сессии'));
   const sub = tokenSteamId(token);
-  if (sub && sub !== accountId) throw Error('Токен Steam относится к другому аккаунту');
+  if (sub && sub !== accountId) throw Error(t('Токен Steam относится к другому аккаунту'));
   return token;
 }
 
@@ -149,7 +151,7 @@ async function fetchOwnedWithToken(fetcher, accountId) {
     include_played_free_games: '1',
     include_free_sub: '0',
     skip_unvetted_apps: '0',
-    language: 'russian',
+    language: i18n.steamLanguage(),
   });
   const r = await fetcher(u.href, {
     credentials: 'omit',
@@ -169,7 +171,7 @@ async function fetchOwnedWithToken(fetcher, accountId) {
 const LIBRARY_APP_TYPES = new Set([0, 1, 6]);
 function parseStoreItems(json) {
   const items = json?.response?.store_items;
-  if (!Array.isArray(items)) throw Error('Steam не вернул сведения о приложениях');
+  if (!Array.isArray(items)) throw Error(t('Steam не вернул сведения о приложениях'));
   const out = new Map();
   for (const item of items) {
     if (!/^\d+$/.test(String(item?.appid))) continue;
@@ -211,7 +213,7 @@ async function storeItems(fetcher, appIds, country = 'US') {
     u.search = new URLSearchParams({
       input_json: JSON.stringify({
         ids: chunk.map(appid => ({ appid: Number(appid) })),
-        context: { language: 'russian', country_code: country },
+        context: { language: i18n.steamLanguage(), country_code: country },
         data_request: { include_basic_info: true, include_assets: true },
       }),
     });
@@ -228,7 +230,7 @@ async function storeItems(fetcher, appIds, country = 'US') {
 // store shows them ("Скидка действует до 18 ноября"). Map appid → sale.
 function parseSaleInfo(json) {
   const items = json?.response?.store_items;
-  if (!Array.isArray(items)) throw Error('Steam не вернул цены');
+  if (!Array.isArray(items)) throw Error(t('Steam не вернул цены'));
   const out = new Map();
   for (const item of items) {
     const p = item?.best_purchase_option;
@@ -261,7 +263,7 @@ async function saleInfo(fetcher, appIds, country = 'US') {
     u.search = new URLSearchParams({
       input_json: JSON.stringify({
         ids: appIds.slice(i, i + 100).map(appid => ({ appid: Number(appid) })),
-        context: { language: 'russian', country_code: country },
+        context: { language: i18n.steamLanguage(), country_code: country },
         data_request: { include_all_purchase_options: true, include_assets: true },
       }),
     });
@@ -275,7 +277,7 @@ async function saleInfo(fetcher, appIds, country = 'US') {
 // --- the DLC of one game: names, prices, pictures (one GetItems per 100) ---
 function parseDlcItems(json) {
   const items = json?.response?.store_items;
-  if (!Array.isArray(items)) throw Error('Steam не вернул дополнения');
+  if (!Array.isArray(items)) throw Error(t('Steam не вернул дополнения'));
   const out = [];
   for (const item of items) {
     if (!/^\d+$/.test(String(item?.appid)) || typeof item.name !== 'string' || item.visible === false)
@@ -305,7 +307,7 @@ async function dlcItems(fetcher, appIds, country = 'US') {
     u.search = new URLSearchParams({
       input_json: JSON.stringify({
         ids: appIds.slice(i, i + 100).map(appid => ({ appid: Number(appid) })),
-        context: { language: 'russian', country_code: country },
+        context: { language: i18n.steamLanguage(), country_code: country },
         data_request: { include_assets: true, include_release: true },
       }),
     });
@@ -322,7 +324,7 @@ async function dlcItems(fetcher, appIds, country = 'US') {
 // covers up to 100 apps; tag ids are named through GetTagList.
 function parseStoreDetails(json, tagNames = new Map()) {
   const items = json?.response?.store_items;
-  if (!Array.isArray(items)) throw Error('Steam не вернул сведения о приложениях');
+  if (!Array.isArray(items)) throw Error(t('Steam не вернул сведения о приложениях'));
   const out = new Map();
   for (const item of items) {
     if (!/^\d+$/.test(String(item?.appid)) || !(item.success === 1 || item.success === true)) continue;
@@ -387,13 +389,16 @@ let tagListCache = null;
 // Russian tag names, fetched once per session (≈450 tags).
 async function steamTagNames(fetcher) {
   if (tagListCache) return tagListCache;
-  const r = await fetcher('https://api.steampowered.com/IStoreService/GetTagList/v1/?language=russian', {
-    credentials: 'omit',
-    signal: AbortSignal.timeout(15000),
-  });
+  const r = await fetcher(
+    `https://api.steampowered.com/IStoreService/GetTagList/v1/?language=${i18n.steamLanguage()}`,
+    {
+      credentials: 'omit',
+      signal: AbortSignal.timeout(15000),
+    }
+  );
   if (!r.ok) throw Error(`Steam GetTagList: HTTP ${r.status}`);
   const tags = (await r.json())?.response?.tags;
-  if (!Array.isArray(tags)) throw Error('Steam не вернул список меток');
+  if (!Array.isArray(tags)) throw Error(t('Steam не вернул список меток'));
   tagListCache = new Map(
     tags
       .filter(t => Number.isInteger(t?.tagid) && typeof t.name === 'string')
@@ -427,7 +432,7 @@ async function storeDetails(fetcher, appIds, country = 'US') {
     u.search = new URLSearchParams({
       input_json: JSON.stringify({
         ids: chunk.map(appid => ({ appid: Number(appid) })),
-        context: { language: 'russian', country_code: country },
+        context: { language: i18n.steamLanguage(), country_code: country },
         data_request: {
           include_basic_info: true,
           include_assets: true,
@@ -514,7 +519,7 @@ function decodeEntities(s) {
 function parseCommunityGamesList(html, accountId) {
   if (typeof html !== 'string') return null;
   if (/profile_private_info|gameslist_private/i.test(html) && !/data-profile-gameslist|rgGames/.test(html))
-    throw Error('Steam: закрытые сведения об играх');
+    throw Error(t('Steam: закрытые сведения об играх'));
   let games = null;
   const attr = /data-profile-gameslist="([^"]*)"/.exec(html);
   if (attr) {
@@ -522,9 +527,9 @@ function parseCommunityGamesList(html, accountId) {
       const data = JSON.parse(decodeEntities(attr[1]));
       if (Array.isArray(data?.rgGames)) games = data.rgGames;
       if (data?.strSteamId && String(data.strSteamId) !== accountId)
-        throw Error('Список игр другого профиля');
+        throw Object.assign(Error(t('Список игр другого профиля')), { otherProfile: true });
     } catch (e) {
-      if (/другого профиля/.test(e.message)) throw e;
+      if (e.otherProfile) throw e;
     }
   }
   if (!games) {
@@ -609,7 +614,13 @@ async function findLibraryCover(fsp, path, cacheDir, appId, kind) {
   return walk(dir, 1);
 }
 
+// A new interface language: tag names are asked for again in that language.
+function resetLanguageCaches() {
+  tagListCache = null;
+}
+
 module.exports = {
+  resetLanguageCaches,
   cachedSessionToken,
   forgetSessionToken,
   STEAM_ID,

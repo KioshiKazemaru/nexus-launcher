@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'"><title>Вход · Nexus</title><link rel="stylesheet" href="welcome.css"></head>
+<body>
+<header class="drag"><img src="assets/nexus.png" alt="" class="logo"><span class="brand">NEXUS</span><span class="sub">Steam + Epic Games</span></header>
+<main class="panes">
+  <section class="pane sign-in" aria-labelledby="sign-in-title">
+    <h1 id="sign-in-title">Войти в аккаунт</h1>
+    <p class="lead">Вход проходит на официальной странице магазина. Пароль Nexus не видит и не хранит.</p>
+    <button class="provider steam" data-login="steam"><span class="mark">S</span><span><strong>Войти через Steam</strong><small>Steam Guard работает как обычно</small></span></button>
+    <button class="provider epic" data-login="epic"><span class="mark">E</span><span><strong>Войти через Epic Games</strong><small>Также через Google, Apple, Xbox, PlayStation</small></span></button>
+    <label class="check" id="remember-row"><input type="checkbox" id="remember" checked> Запомнить меня</label>
+    <p id="status" class="status" role="status" aria-live="polite"></p>
+  </section>
+  <section class="pane guest" aria-labelledby="guest-title">
+    <h2 id="guest-title">Или без аккаунта</h2>
+    <ul>
+      <li>Магазин Steam и Epic Games с ценами обоих сервисов</li>
+      <li>Раздачи Epic Games и отслеживание скидок</li>
+      <li>Игры, уже установленные на этом компьютере</li>
+    </ul>
+    <button id="skip" class="ghost">Продолжить без аккаунта</button>
+    <p class="hint">Аккаунты можно подключить позже: «Аккаунты» в правом верхнем углу.</p>
+  </section>
+</main>
+<footer><span id="version"></span><span>Nexus не связан с Valve и Epic Games</span></footer>
+<script src="locales/en.js"></script><script src="i18n.js"></script><script src="welcome.js"></script></body></html>

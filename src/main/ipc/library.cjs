@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../../ui/i18n.js');
 // The library: scanning and syncing, imports, merging, hiding, collections, games
 // added by hand, per-game settings, achievements, news and the Steam Workshop.
 const system = require('../../os.cjs');
@@ -31,7 +32,7 @@ function registerLibraryIpc(register, ctx) {
   register(
     'libraryView',
     save(view => {
-      if (!['installed', 'owned'].includes(view)) throw Error('Некорректный вид библиотеки');
+      if (!['installed', 'owned'].includes(view)) throw Error(t('Некорректный вид библиотеки'));
       settings.libraryView = view;
     })
   );
@@ -74,7 +75,7 @@ function registerLibraryIpc(register, ctx) {
       // .exe on Windows, an application (.app) on macOS, any program on Linux.
       const rule = system.customGame();
       const { canceled, filePaths } = await dialog.showOpenDialog(ctx.mainWindow(), {
-        title: 'Выберите исполняемый файл игры',
+        title: t('Выберите исполняемый файл игры'),
         properties: rule.properties,
         filters: rule.filters,
       });
@@ -91,12 +92,12 @@ function registerLibraryIpc(register, ctx) {
     'steamRoot',
     withState(async () => {
       const { canceled, filePaths } = await dialog.showOpenDialog(ctx.mainWindow(), {
-        title: 'Папка Steam или библиотеки Steam (с steamapps внутри)',
+        title: t('Папка Steam или библиотеки Steam (с steamapps внутри)'),
         properties: ['openDirectory'],
       });
       if (canceled) return;
       if (!fs.existsSync(path.join(filePaths[0], 'steamapps')))
-        throw Error('В выбранной папке нет steamapps');
+        throw Error(t('В выбранной папке нет steamapps'));
       settings.steamRoot = filePaths[0];
       storage.saveSettings();
       await library.scanLocal();
@@ -114,13 +115,14 @@ function registerLibraryIpc(register, ctx) {
       appId = String(p?.appId || '');
     if (p?.folder) {
       const folder = path.resolve(String(p.folder));
-      if (!/[\\/]steamapps[\\/]workshop[\\/]content[\\/]\d+$/i.test(folder)) throw Error('Папка недоступна');
+      if (!/[\\/]steamapps[\\/]workshop[\\/]content[\\/]\d+$/i.test(folder))
+        throw Error(t('Папка недоступна'));
       return shell.openPath(folder);
     }
     if (/^\d{1,20}$/.test(id))
       return ctx.openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`);
     if (/^\d{1,10}$/.test(appId)) return ctx.openUrl(`https://steamcommunity.com/app/${appId}/workshop/`);
-    throw Error('Некорректный предмет Мастерской');
+    throw Error(t('Некорректный предмет Мастерской'));
   });
 }
 

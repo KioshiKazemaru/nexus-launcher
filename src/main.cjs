@@ -1,4 +1,11 @@
 'use strict';
+// libuv's thread pool (file writes, chunk unpacking, SHA-1 of Epic downloads) has
+// 4 threads by default; they queued behind each other on fast lines. It is sized
+// when first used, so this must come before any other work.
+if (!process.env.UV_THREADPOOL_SIZE)
+  process.env.UV_THREADPOOL_SIZE = String(Math.min(8, Math.max(4, require('node:os').availableParallelism())));
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // Nexus main process: wires services together and exposes them over IPC.
 //   main/storage.cjs       files, encrypted vault
 //   main/log.cjs           rotating log with masked secrets
@@ -26,47 +33,50 @@ const {
   net,
   shell,
 } = require('electron');
-// Windows and Linux: no menu bar. macOS always has one, and its «Правка» items
-// are what make ⌘C / ⌘V / ⌘Q work in the window.
-Menu.setApplicationMenu(
-  process.platform === 'darwin'
-    ? Menu.buildFromTemplate([
-        {
-          label: 'Nexus',
-          submenu: [
-            { role: 'about', label: 'О программе Nexus' },
-            { type: 'separator' },
-            { role: 'hide', label: 'Скрыть Nexus' },
-            { role: 'hideOthers', label: 'Скрыть остальные' },
-            { role: 'unhide', label: 'Показать все' },
-            { type: 'separator' },
-            { role: 'quit', label: 'Выйти из Nexus' },
-          ],
-        },
-        {
-          label: 'Правка',
-          submenu: [
-            { role: 'undo', label: 'Отменить' },
-            { role: 'redo', label: 'Повторить' },
-            { type: 'separator' },
-            { role: 'cut', label: 'Вырезать' },
-            { role: 'copy', label: 'Копировать' },
-            { role: 'paste', label: 'Вставить' },
-            { role: 'selectAll', label: 'Выбрать всё' },
-          ],
-        },
-        {
-          label: 'Окно',
-          submenu: [
-            { role: 'minimize', label: 'Свернуть' },
-            { role: 'togglefullscreen', label: 'Полноэкранный режим' },
-          ],
-        },
-      ])
-    : null
-);
 const fs = require('node:fs');
 const path = require('node:path');
+// Windows and Linux: no menu bar. macOS always has one, and its «Правка» items
+// are what make ⌘C / ⌘V / ⌘Q work in the window.
+function setAppMenu() {
+  Menu.setApplicationMenu(
+    process.platform === 'darwin'
+      ? Menu.buildFromTemplate([
+          {
+            label: 'Nexus',
+            submenu: [
+              { role: 'about', label: t('О программе Nexus') },
+              { type: 'separator' },
+              { role: 'hide', label: t('Скрыть Nexus') },
+              { role: 'hideOthers', label: t('Скрыть остальные') },
+              { role: 'unhide', label: t('Показать все') },
+              { type: 'separator' },
+              { role: 'quit', label: t('Выйти из Nexus') },
+            ],
+          },
+          {
+            label: t('Правка'),
+            submenu: [
+              { role: 'undo', label: t('Отменить') },
+              { role: 'redo', label: t('Повторить') },
+              { type: 'separator' },
+              { role: 'cut', label: t('Вырезать') },
+              { role: 'copy', label: t('Копировать') },
+              { role: 'paste', label: t('Вставить') },
+              { role: 'selectAll', label: t('Выбрать всё') },
+            ],
+          },
+          {
+            label: t('Окно'),
+            submenu: [
+              { role: 'minimize', label: t('Свернуть') },
+              { role: 'togglefullscreen', label: t('Полноэкранный режим') },
+            ],
+          },
+        ])
+      : null
+  );
+}
+setAppMenu();
 const { pathToFileURL } = require('node:url');
 
 const { Storage } = require('./main/storage.cjs');
@@ -99,6 +109,8 @@ const { Shortcuts, playArg } = require('./main/shortcuts.cjs');
 const { WorkshopService } = require('./main/workshop.cjs');
 const { ProfileService } = require('./main/profile.cjs');
 const { registerAllIpc } = require('./main/ipc/index.cjs');
+const { WelcomeWindow, shouldShowWelcome } = require('./main/welcome.cjs');
+const { friendlyError } = require('./errors.cjs');
 const EventEmitter = require('node:events');
 const { ArtworkCache } = require('./artwork.cjs');
 const { ownedOffers } = require('./ownership.cjs');
@@ -177,7 +189,38 @@ ctx.showFriend = id => {
   main?.webContents.send('show-friend', String(id));
 };
 ctx.mainWindow = () => (main && !main.isDestroyed() ? main : null);
-ctx.toast = message => main?.webContents.send('toast', String(message).slice(0, 300));
+// The «Язык» setting: system / ru / en (ui/i18n.js). Every window of Nexus asks for the
+// language as its preload starts (nexus:lang), so a reload shows the new one; menus of
+// the main process are built again.
+const applyLanguage = () => {
+  i18n.setLang(i18n.resolve(ctx.settings?.language, app.getLocale()));
+  setAppMenu();
+  ctx.tray?.update();
+};
+ipcMain.on('nexus:lang', event => {
+  event.returnValue = i18n.lang();
+});
+ctx.setLanguage = value => {
+  const before = i18n.lang();
+  ctx.settings.language = ['system', ...i18n.LANGS].includes(value) ? value : 'system';
+  applyLanguage();
+  if (i18n.lang() === before) return;
+  ctx.store?.languageChanged();
+  // After the IPC reply has left: the pages of Nexus itself, not the sites of the browser.
+  setTimeout(() => {
+    for (const w of BrowserWindow.getAllWindows()) {
+      const url = w.isDestroyed() ? '' : w.webContents.getURL();
+      if (url.startsWith('file:') && /\/ui\/[\w-]+\.html/.test(url)) w.webContents.reload();
+    }
+  }, 50);
+};
+ctx.toast = message => {
+  const text = (message instanceof Error ? friendlyError(message) : String(message)).slice(0, 300);
+  // While the sign-in window is up, the hidden main window would swallow the message.
+  if (ctx.welcome?.isOpen()) ctx.welcome.send({ type: 'error', message: text });
+  main?.webContents.send('toast', text);
+};
+ctx.friendlyError = friendlyError;
 ctx.prepareQuit = () => {
   quitting = true;
   ctx.storage?.flushSync();
@@ -300,7 +343,7 @@ function register(name, fn, { quiet = false, social = false, mainWindow = true, 
       if (quiet)
         ctx.log.debug('ipc', `${name}: ${error.message}${error.status ? ' HTTP ' + error.status : ''}`);
       else ctx.log.warn('ipc', `${name}: ${error.message}`);
-      return { ok: false, error: error.message || 'Не удалось выполнить действие' };
+      return { ok: false, error: friendlyError(error) };
     }
   });
 }
@@ -431,7 +474,7 @@ function createServices() {
   // The bell; its system notification opens the page the notice is about.
   ctx.notices = new Notices(ctx, (title, body, n) =>
     ctx.store.notify(title, body, () =>
-      ctx.showPage({ sale: 'wishlist', giveaway: 'store', update: 'accounts' }[n?.kind] || 'store')
+      ctx.showPage({ sale: 'wishlist', giveaway: 'store', update: 'settings' }[n?.kind] || 'store')
     )
   );
   ctx.actions = new ActionsService(ctx);
@@ -503,8 +546,18 @@ function createMainWindow() {
   });
   // Started with Windows and "запускать свёрнутым": only the tray icon.
   const startHidden = process.argv.includes('--hidden') && ctx.settings.startHidden === true;
+  // No account to restore: the small sign-in window comes first, like Steam's.
+  const welcome =
+    process.env.NEXUS_TEST !== '1' &&
+    shouldShowWelcome(ctx.settings, { hidden: startHidden, shortcut: !!playArg(process.argv) });
+  if (welcome) {
+    ctx.welcome = new WelcomeWindow(ctx, { icon, onDone: () => ctx.focusMain() });
+    ctx.welcome.open();
+    // The main window shown for any reason (sign-in done, tray, a second start) ends the welcome.
+    main.on('show', () => ctx.welcome?.finish());
+  }
   main.once('ready-to-show', () => {
-    if (!startHidden) main.show();
+    if (!startHidden && !welcome) main.show();
   });
 }
 
@@ -568,6 +621,7 @@ async function start() {
   ctx.log.info('app', `start ${app.getVersion()} electron ${process.versions.electron}`);
   ctx.storage = new Storage(app.getPath('userData'), safeStorage);
   ctx.settings = ctx.storage.loadSettings();
+  applyLanguage();
   ctx.vault = ctx.storage.loadVault();
   if (ctx.storage.warning) ctx.log.warn('storage', ctx.storage.warning);
   setupFetchers();
@@ -608,8 +662,8 @@ app.whenReady().then(() => {
     ctx.log.flush();
     try {
       dialog.showErrorBox(
-        'Nexus не запустился',
-        `${String(e?.message || e).slice(0, 300)}\n\nПодробности — в журнале: ${path.join(app.getPath('userData'), 'logs')}`
+        t('Nexus не запустился'),
+        `${t('{0}\n\nПодробности — в журнале: {1}', [String(e?.message || e).slice(0, 300), path.join(app.getPath('userData'), 'logs')])}`
       );
     } catch {}
     quitting = true;

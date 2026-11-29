@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../ui/i18n.js');
 // Epic Games account access through the same OAuth flow that Legendary and
 // Heroic use: the user signs in on epicgames.com, Epic shows a one-time
 // authorization code, the code is exchanged for an access token and a refresh
@@ -45,7 +46,7 @@ function extractAuthCode(input) {
 
 function parseToken(json, now = Date.now()) {
   if (!json || typeof json !== 'object' || json.errorCode || json.error) {
-    const message = json?.errorMessage || json?.error_description || 'Epic отклонил вход';
+    const message = json?.errorMessage || json?.error_description || t('Epic отклонил вход');
     const e = Error(String(message).slice(0, 300));
     e.code = json?.errorCode || json?.error || 'epic_oauth_error';
     e.signedOut = /invalid_grant|refresh_token|expired|not_found/i.test(String(e.code) + ' ' + message);
@@ -53,7 +54,7 @@ function parseToken(json, now = Date.now()) {
   }
   const accountId = json.account_id;
   if (typeof json.access_token !== 'string' || !ACCOUNT_ID.test(accountId || ''))
-    throw Error('Epic вернул неполный ответ авторизации');
+    throw Error(t('Epic вернул неполный ответ авторизации'));
   const at = (iso, seconds) => {
     const t = Date.parse(iso);
     return Number.isFinite(t) ? t : now + (Number(seconds) || 0) * 1000;
@@ -93,12 +94,12 @@ async function tokenRequest(fetcher, params) {
 }
 
 function exchangeCode(fetcher, code) {
-  if (!/^[a-f0-9]{32}$/i.test(code || '')) throw Error('Некорректный код авторизации Epic');
+  if (!/^[a-f0-9]{32}$/i.test(code || '')) throw Error(t('Некорректный код авторизации Epic'));
   return tokenRequest(fetcher, { grant_type: 'authorization_code', code });
 }
 
 function refresh(fetcher, refreshToken) {
-  if (typeof refreshToken !== 'string' || !refreshToken) throw Error('Нет сохранённого входа Epic');
+  if (typeof refreshToken !== 'string' || !refreshToken) throw Error(t('Нет сохранённого входа Epic'));
   return tokenRequest(fetcher, { grant_type: 'refresh_token', refresh_token: refreshToken });
 }
 
@@ -154,7 +155,7 @@ class EpicTokens {
   async accessToken(accountId, now = Date.now()) {
     const a = this.accounts.get(accountId);
     if (!a) {
-      const e = Error('Аккаунт Epic не подключён');
+      const e = Error(t('Аккаунт Epic не подключён'));
       e.signedOut = true;
       throw e;
     }
@@ -162,12 +163,12 @@ class EpicTokens {
     if (this.pending.has(accountId)) return this.pending.get(accountId);
     const task = (async () => {
       if (a.refreshExpiresAt && a.refreshExpiresAt < now) {
-        const e = Error('Срок входа Epic истёк. Войдите снова.');
+        const e = Error(t('Срок входа Epic истёк. Войдите снова.'));
         e.signedOut = true;
         throw e;
       }
       const token = await refresh(this.fetcher, a.refreshToken);
-      if (token.accountId !== accountId) throw Error('Epic вернул токен другого аккаунта');
+      if (token.accountId !== accountId) throw Error(t('Epic вернул токен другого аккаунта'));
       this.accounts.set(accountId, { ...a, ...token, displayName: token.displayName || a.displayName });
       this.onChange(accountId);
       return token.accessToken;
@@ -194,7 +195,7 @@ class EpicTokens {
 
 // Seconds per appName (artifactId) → minutes, to match Steam's playtime units.
 function parsePlaytime(json) {
-  if (!Array.isArray(json)) throw Error('Epic не вернул время в играх');
+  if (!Array.isArray(json)) throw Error(t('Epic не вернул время в играх'));
   const out = {};
   for (const x of json) {
     if (typeof x?.artifactId === 'string' && Number.isFinite(x.totalTime))

@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Games that are running now, found by their processes: a process whose
 // program lies in the install folder of a library game (Steam, Epic Games,
 // a manually added .exe) means the game runs — no matter who started it.
@@ -158,13 +159,14 @@ class RunningGames {
       if (left.length) {
         const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
           type: 'warning',
-          buttons: ['Подождать', 'Закрыть принудительно'],
+          buttons: [t('Подождать'), t('Закрыть принудительно')],
           defaultId: 0,
           cancelId: 0,
-          title: 'Игра не закрылась',
-          message: `«${r.name}» не закрылась сама`,
-          detail:
-            'Возможно, игра ждёт ответа в своём окне (например, «Сохранить перед выходом?»). Принудительное закрытие может потерять несохранённый прогресс.',
+          title: t('Игра не закрылась'),
+          message: t('«{0}» не закрылась сама', [r.name]),
+          detail: t(
+            'Возможно, игра ждёт ответа в своём окне (например, «Сохранить перед выходом?»). Принудительное закрытие может потерять несохранённый прогресс.'
+          ),
         });
         if (response !== 1) return 'kept';
         await this.kill(left, true);
@@ -172,10 +174,10 @@ class RunningGames {
       this.ctx.log.info('running', `closed ${gameId}`);
       this.ctx.toast?.(
         r.provider === 'steam'
-          ? `«${r.name}» закрыта. Steam синхронизирует сохранения со Steam Cloud.`
+          ? t('«{0}» закрыта. Steam синхронизирует сохранения со Steam Cloud.', [r.name])
           : r.provider === 'epic'
-            ? `«${r.name}» закрыта. Сохранения загружаются в облако Epic.`
-            : `«${r.name}» закрыта.`
+            ? t('«{0}» закрыта. Сохранения загружаются в облако Epic.', [r.name])
+            : t('«{0}» закрыта.', [r.name])
       );
       return 'closed';
     } finally {

@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Desktop shortcuts of library games, like Steam's «Добавить ярлык на рабочий стол».
 // A shortcut starts Nexus with --play=<game id>: Nexus starts the game the way its
 // «Играть» does (Epic without its launcher, Steam in the background, saves synced),
@@ -24,7 +25,7 @@ function safeName(name) {
       .replace(/\s+/g, ' ')
       .trim()
       .replace(/[. ]+$/, '')
-      .slice(0, 80) || 'Игра'
+      .slice(0, 80) || t('Игра')
   );
 }
 function desktopEntry({ name, exec, icon }) {
@@ -86,10 +87,10 @@ class Shortcuts {
     return { exe, args };
   }
   create(id) {
-    if (!this.supported()) throw Error('На этой системе Nexus пока не создаёт ярлыки');
+    if (!this.supported()) throw Error(t('На этой системе Nexus пока не создаёт ярлыки'));
     const g = this.game(id);
-    if (!g || !GAME_ID.test(id)) throw Error('Игра не найдена');
-    if (!this.offer(g)) throw Error('Сначала установите игру');
+    if (!g || !GAME_ID.test(id)) throw Error(t('Игра не найдена'));
+    if (!this.offer(g)) throw Error(t('Сначала установите игру'));
     const base = safeName(g.name);
     const file = this.file(base);
     const { exe, args } = this.command(id);
@@ -102,7 +103,7 @@ class Shortcuts {
         icon: exe,
         iconIndex: 0,
       });
-      if (!ok) throw Error('Windows не создал ярлык');
+      if (!ok) throw Error(t('Windows не создал ярлык'));
     } else {
       this.fs.writeFileSync(file, desktopEntry({ name: g.name, exec: [exe, ...args] }), { mode: 0o755 });
     }
@@ -143,7 +144,7 @@ class Shortcuts {
     const o = this.offer(g);
     if (!o) {
       this.ctx.focusMain?.();
-      this.ctx.toast?.(g ? `«${g.name}» не установлена` : 'Игра из ярлыка не найдена в библиотеке');
+      this.ctx.toast?.(g ? t('«{0}» не установлена', [g.name]) : t('Игра из ярлыка не найдена в библиотеке'));
       return Promise.resolve(null);
     }
     this.ctx.log.info('shortcuts', `play ${id} (${o.provider})`);
@@ -152,7 +153,7 @@ class Shortcuts {
       .then(r => (this.ctx.hub?.publish(), r))
       .catch(e => {
         this.ctx.focusMain?.();
-        this.ctx.toast?.(e.message);
+        this.ctx.toast?.(e);
         return null;
       });
   }

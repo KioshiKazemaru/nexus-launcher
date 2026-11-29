@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Persistent files in %APPDATA%\Nexus Launcher:
 //   settings.json        — preferences, lists, price watches (plain JSON)
 //   sessions.bin         — vault encrypted by the system (DPAPI / Keychain / Keyring):
@@ -15,6 +16,10 @@ const path = require('node:path');
 const defaults = () => ({
   version: 2,
   remember: { steam: false, epic: false },
+  // «Продолжить без аккаунта» in the sign-in window (main/welcome.cjs): it is not shown again.
+  welcomeSkipped: false,
+  // «Язык» (ui/i18n.js): 'system' follows the language of the system, or 'ru' / 'en'.
+  language: 'system',
   steamSlots: [0],
   preferred: {},
   favorites: [],
@@ -144,9 +149,11 @@ class JsonFile {
 // Where secrets are kept on each system, for the messages when it is missing.
 function noVault(platform = process.platform) {
   if (platform === 'linux')
-    return 'Хранилище паролей системы (GNOME Keyring или KWallet) не найдено — установите его и перезапустите Nexus.';
-  if (platform === 'darwin') return 'Связка ключей macOS недоступна.';
-  return 'Защищённое хранилище Windows недоступно.';
+    return t(
+      'Хранилище паролей системы (GNOME Keyring или KWallet) не найдено — установите его и перезапустите Nexus.'
+    );
+  if (platform === 'darwin') return t('Связка ключей macOS недоступна.');
+  return t('Защищённое хранилище Windows недоступно.');
 }
 
 class Storage {
@@ -167,13 +174,21 @@ class Storage {
   loadSettings() {
     const settings = defaults();
     const saved = this.settingsFile.readSync(null);
-    if (this.settingsFile.corrupt) this.warning = 'Настройки повреждены; загружены значения по умолчанию.';
+    if (this.settingsFile.corrupt) this.warning = t('Настройки повреждены; загружены значения по умолчанию.');
     if (saved && typeof saved === 'object') Object.assign(settings, saved);
+    // Nexus was only in Russian before the «Язык» setting: it stays so after an update.
+    if (saved && typeof saved === 'object' && !('language' in saved)) settings.language = 'ru';
     // Migrate v1 → v2 and repair partially written or hand-edited files: a
     // value of the wrong type (a list that is not an array, …) is reset.
     const kind = v => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
     for (const [k, v] of Object.entries(defaults())) if (kind(settings[k]) !== kind(v)) settings[k] = v;
     if (!Array.isArray(settings.steamSlots) || !settings.steamSlots.includes(0)) settings.steamSlots = [0];
+    // A fresh install remembers sign-ins (the vault is encrypted by the system),
+    // except where the system has no protected storage for it.
+    if (!saved) {
+      const remember = this.encryptionAvailable();
+      settings.remember = { steam: remember, epic: remember };
+    }
     settings.version = 2;
     this.settings = settings;
     return settings;
@@ -213,8 +228,8 @@ class Storage {
     } catch {
       this.warning =
         this.platform === 'linux' && !this.encryptionAvailable()
-          ? `${noVault('linux')} Войдите снова — вход будет работать до закрытия Nexus.`
-          : 'Сохранённый вход не удалось восстановить. Войдите снова.';
+          ? t('{0} Войдите снова — вход будет работать до закрытия Nexus.', [noVault('linux')])
+          : t('Сохранённый вход не удалось восстановить. Войдите снова.');
       return {};
     }
   }
@@ -226,7 +241,7 @@ class Storage {
       return;
     }
     if (!this.encryptionAvailable())
-      throw Error(`${noVault(this.platform)} Сохранение входа и ключей отключено.`);
+      throw Error(t('{0} Сохранение входа и ключей отключено.', [noVault(this.platform)]));
     const tmp = this.vaultFile + '.tmp';
     fs.writeFileSync(tmp, this.safeStorage.encryptString(JSON.stringify(vault)), { mode: 0o600 });
     fs.renameSync(tmp, this.vaultFile);

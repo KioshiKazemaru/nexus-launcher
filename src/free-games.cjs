@@ -1,4 +1,6 @@
 'use strict';
+const i18n = require('../ui/i18n.js');
+const { t } = i18n;
 // Epic Games weekly giveaways ("Бесплатно на этой неделе").
 // Public endpoint used by the Epic store front page; no account needed.
 
@@ -36,7 +38,7 @@ function slugOf(e) {
 // Returns { current: [...], upcoming: [...] } sorted by end/start date.
 function parseFreeGames(json, now = Date.now()) {
   const elements = json?.data?.Catalog?.searchStore?.elements;
-  if (!Array.isArray(elements)) throw Error('Epic не вернул список бесплатных игр');
+  if (!Array.isArray(elements)) throw Error(t('Epic не вернул список бесплатных игр'));
   const current = [],
     upcoming = [];
   for (const e of elements) {
@@ -75,7 +77,7 @@ function parseFreeGames(json, now = Date.now()) {
 
 async function fetchFreeGames(fetcher, country = 'US') {
   const u = new URL(FREE_GAMES_URL);
-  u.search = new URLSearchParams({ locale: 'ru', country, allowCountries: country });
+  u.search = new URLSearchParams({ locale: i18n.epicLocale(), country, allowCountries: country });
   const r = await fetcher(u.href, { credentials: 'omit', signal: AbortSignal.timeout(15000) });
   if (!r.ok) throw Error(`Epic: HTTP ${r.status}`);
   return { ...parseFreeGames(await r.json()), country, checkedAt: Date.now() };

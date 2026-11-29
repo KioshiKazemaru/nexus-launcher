@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // Status and activity like the Steam client (helpers: ../presence.cjs).
 //   My status: "В сети", "Нет на месте", "Невидимка" for Steam (Steam's chat
 //     servers, the connection of the chat) and Epic (its XMPP connection).
@@ -154,7 +155,9 @@ class PresenceService {
           setTimeout(
             () =>
               this.ctx.toast?.(
-                'Клиент Steam запущен, и статус в нём Nexus сменит после следующего запуска Steam. Пока статус можно сменить в самом Steam.'
+                t(
+                  'Клиент Steam запущен, и статус в нём Nexus сменит после следующего запуска Steam. Пока статус можно сменить в самом Steam.'
+                )
               ),
             2500
           ).unref?.();
@@ -339,7 +342,7 @@ class PresenceService {
       const f = group.friends.find(x => x.id === id);
       if (f) return f.name;
     }
-    return provider === 'steam' ? 'Друг в Steam' : 'Друг в Epic Games';
+    return provider === 'steam' ? t('Друг в Steam') : t('Друг в Epic Games');
   }
   // Live status for the friends list: { status, game } or null.
   steamStatus(friendId) {
@@ -371,9 +374,9 @@ class PresenceService {
     }
     this.ctx.overlay?.event({ kind: 'friend', entry });
     if (ev.type === 'online' && s.notifyFriendOnline === true)
-      this.notify(entry.name, 'Теперь в сети', () => this.ctx.social?.openChat(entry.conv));
+      this.notify(entry.name, t('Теперь в сети'), () => this.ctx.social?.openChat(entry.conv));
     if (ev.type === 'game' && s.notifyFriendGame !== false)
-      this.notify(entry.name, `Играет в ${entry.game || 'игру'}`, () =>
+      this.notify(entry.name, t('Играет в {0}', [entry.game || t('игру')]), () =>
         this.ctx.social?.openChat(entry.conv)
       );
   }
@@ -450,7 +453,7 @@ class PresenceService {
       });
       if (this.settings().notifyAchievements !== false)
         this.notify(
-          `Достижение получено · ${game}`,
+          t('Достижение получено · {0}', [game]),
           `${x.name}${x.description ? ' — ' + x.description : ''}`,
           () => this.ctx.showGame?.(gameId)
         );

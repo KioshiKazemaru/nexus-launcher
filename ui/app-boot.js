@@ -40,8 +40,8 @@ function libraryPreview(g) {
     g.offers
       ?.filter(o => o.owned)
       .map(o => names[o.provider])
-      .join(' · ') || 'Установлена на ПК'
-  }</p>${Number(minutes) > 0 ? `<p>В игре: ${hours(minutes)}</p>` : ''}${lastPlayedAt(g) ? `<p>Последний запуск: ${new Date(lastPlayedAt(g)).toLocaleDateString('ru-RU')}</p>` : ''}</div>`;
+      .join(' · ') || t('Установлена на ПК')
+  }</p>${Number(minutes) > 0 ? `<p>${t('В игре: {0}', [hours(minutes)])}</p>` : ''}${lastPlayedAt(g) ? `<p>${t('Последний запуск: {0}', [new Date(lastPlayedAt(g)).toLocaleDateString(I18N.locale())])}</p>` : ''}</div>`;
 }
 function hideLibraryHover() {
   const popup = $('#library-hover');
@@ -204,11 +204,47 @@ document.addEventListener('keydown', e => {
     goHistory(e.key === 'ArrowLeft' ? -1 : 1);
     return;
   }
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') {
+  const mod = e.ctrlKey || e.metaKey;
+  const key = e.key.toLowerCase();
+  if (mod && (key === 'k' || key === 'f' || e.code === 'KeyK' || e.code === 'KeyF')) {
     e.preventDefault();
-    $('#search').focus();
+    if ($('#search').disabled) $('#settings-search')?.focus();
+    else $('#search').focus();
+    return;
+  }
+  if (mod && (key === ',' || e.code === 'Comma')) {
+    e.preventDefault();
+    run(() => openSettings());
+    return;
+  }
+  const tab = { Digit1: 'store', Digit2: 'library', Digit3: 'activity', Digit4: 'tracking' }[e.code];
+  if (mod && !e.shiftKey && !e.altKey && tab) {
+    e.preventDefault();
+    run(() => setPage(tab));
+    return;
+  }
+  if (e.key === 'F5') {
+    e.preventDefault();
+    run(() => refreshPage());
+    return;
+  }
+  // Single keys only outside text fields and open dialogs.
+  const typing = e.target.closest?.('input, textarea, select, [contenteditable="true"]');
+  if (!typing && !document.querySelector('dialog[open]') && (e.key === '?' || e.key === 'F1')) {
+    e.preventDefault();
+    showHotkeys();
   }
 });
+// F5: the store front again, or a new scan of the games on this computer.
+async function refreshPage() {
+  if (page === 'store' && !query.trim()) return requestHome(true);
+  if (['library', 'favorites', 'recent', 'downloads', 'storage'].includes(page) && api && !demo) {
+    state = await call('scan');
+    render();
+    return toast(t('Список игр обновлён'));
+  }
+  render();
+}
 // Returning to the window asks only for what changed: the full state (the
 // whole game list, ≈1.4 MB on 2000 games) is sent once, when the window opens.
 window.addEventListener('focus', () => {
@@ -328,14 +364,14 @@ if (api?.onStateChanged)
   });
 // The bell: notices of the main process (src/main/notices.cjs), newest first. Opening it
 // marks everything read; what was unread stays highlighted until the panel closes.
-const BELL_KIND = { sale: 'Скидка', giveaway: 'Раздача', update: 'Nexus' };
+const BELL_KIND = { sale: t('Скидка'), giveaway: t('Раздача'), update: 'Nexus' };
 let bellUnread = null;
-function noticeAgo(t, now = Date.now()) {
-  const min = Math.floor((now - t) / 60000);
-  if (min < 1) return 'только что';
-  if (min < 60) return min + ' мин назад';
-  if (min < 24 * 60) return Math.floor(min / 60) + ' ч назад';
-  return new Date(t).toLocaleDateString('ru-RU', { day: 'numeric', month: 'long' });
+function noticeAgo(ts, now = Date.now()) {
+  const min = Math.floor((now - ts) / 60000);
+  if (min < 1) return t('только что');
+  if (min < 60) return min + (' ' + t('мин назад'));
+  if (min < 24 * 60) return Math.floor(min / 60) + (' ' + t('ч назад'));
+  return new Date(ts).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long' });
 }
 function bellPanel(list) {
   const items = list
@@ -344,10 +380,10 @@ function bellPanel(list) {
       const pic = img
         ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">`
         : `<span class="bell-kind-icon ${esc(n.kind)}" aria-hidden="true"></span>`;
-      return `<div class="bell-item ${bellUnread?.has(n.id) ? 'unread' : ''}"><button class="bell-open" data-bell-open="${esc(n.id)}">${pic}<span><small>${esc(BELL_KIND[n.kind] || '')} · ${noticeAgo(n.at)}</small><strong>${esc(n.title)}</strong><span>${esc(n.body)}</span></span></button><button class="bell-remove" data-bell-remove="${esc(n.id)}" aria-label="Убрать уведомление" title="Убрать">×</button></div>`;
+      return `<div class="bell-item ${bellUnread?.has(n.id) ? 'unread' : ''}"><button class="bell-open" data-bell-open="${esc(n.id)}">${pic}<span><small>${esc(BELL_KIND[n.kind] || '')} · ${noticeAgo(n.at)}</small><strong>${esc(n.title)}</strong><span>${esc(n.body)}</span></span></button><button class="bell-remove" data-bell-remove="${esc(n.id)}" aria-label="${t('Убрать уведомление')}" title="${t('Убрать')}">×</button></div>`;
     })
     .join('');
-  return `<div class="bell-head"><strong>Уведомления</strong>${list.length ? '<button class="link" data-bell-clear>Очистить все</button>' : ''}</div>${items ? `<div class="bell-list">${items}</div>` : '<p class="bell-empty">Пока ничего нет. Здесь появятся скидки на игры из желаемого, раздачи Epic Games и новые версии Nexus.</p>'}`;
+  return `<div class="bell-head"><strong>${t('Уведомления')}</strong>${list.length ? `<button class="link" data-bell-clear>${t('Очистить все')}</button>` : ''}</div>${items ? `<div class="bell-list">${items}</div>` : `<p class="bell-empty">${t('Пока ничего нет. Здесь появятся скидки на игры из желаемого, раздачи Epic Games и новые версии Nexus.')}</p>`}`;
 }
 function renderBell() {
   const list = state?.settings?.notices || [];
@@ -356,7 +392,7 @@ function renderBell() {
   count.hidden = !unread;
   count.textContent = unread > 99 ? '99+' : String(unread);
   $('#bell').classList.toggle('has-unread', !!unread);
-  $('#bell').setAttribute('aria-label', unread ? `Уведомления: ${unread} новых` : 'Уведомления');
+  $('#bell').setAttribute('aria-label', unread ? t('Уведомления: {0} новых', [unread]) : t('Уведомления'));
   const panel = $('#bell-panel');
   if (!panel.hidden) panel.innerHTML = bellPanel(list);
 }
@@ -405,7 +441,8 @@ $('#bell-panel').addEventListener('click', event =>
     if (!n) return;
     setBellOpen(false);
     if (n.kind === 'sale' && n.gameId && game(n.gameId)) showDetail(n.gameId);
-    else setPage({ sale: 'wishlist', giveaway: 'store', update: 'accounts' }[n.kind] || 'store');
+    else if (n.kind === 'update') openSettings('updates');
+    else setPage({ sale: 'wishlist', giveaway: 'store' }[n.kind] || 'store');
   })
 );
 // A newer version to download by hand (Windows, macOS): a small window in the corner
@@ -431,14 +468,17 @@ function renderUpdatePopup() {
   const hint = loading
     ? u.progress >= 100
       ? mac
-        ? 'Открываем образ диска: перетащите Nexus в «Программы».'
-        : 'Запускаем установщик, Nexus закроется.'
-      : `Загружаем установщик… ${u.progress}%`
+        ? t('Открываем образ диска: перетащите Nexus в «Программы».')
+        : t('Запускаем установщик, Nexus закроется.')
+      : t('Загружаем установщик… {0}%', [u.progress])
     : u.error
       ? esc(u.error)
-      : `У вас ${esc(state.version || '')}. Nexus скачает установщик и запустит его: библиотека, аккаунты и настройки сохранятся.`;
+      : t(
+          'У вас {0}. Nexus скачает установщик и запустит его: библиотека, аккаунты и настройки сохранятся.',
+          [esc(state.version || '')]
+        );
   box.innerHTML = show
-    ? `<strong id="update-popup-title">Вышла новая версия Nexus ${esc(u.version)}</strong>${notes.length && !loading ? `<div class="update-notes"><small>Что нового</small><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}<p>${hint}</p>${loading ? `<progress max="100" value="${Number(u.progress) || 0}"></progress>` : `<div><button class="primary" data-update-popup="download">${u.error ? 'Повторить' : 'Скачать и установить'}</button><button class="secondary" data-update-popup="later">Позже</button></div>`}`
+    ? `<strong id="update-popup-title">${t('Вышла новая версия Nexus {0}', [esc(u.version)])}</strong>${notes.length && !loading ? `<div class="update-notes"><small>${t('Что нового')}</small><ul>${notes.map(n => `<li>${esc(n)}</li>`).join('')}</ul></div>` : ''}<p>${hint}</p>${loading ? `<progress max="100" value="${Number(u.progress) || 0}"></progress>` : `<div><button class="primary" data-update-popup="download">${u.error ? t('Повторить') : t('Скачать и установить')}</button><button class="secondary" data-update-popup="later">${t('Позже')}</button></div>`}`
     : '';
   box.hidden = !show;
 }
@@ -524,6 +564,16 @@ new MutationObserver(() => {
 }).observe($('#content'), { childList: true });
 (async () => {
   state = api ? await api.state() : structuredClone(window.NexusDemo.empty);
+  if (api) page = lastPage();
+  // A reload after a change of language reopens the page it was made on.
+  try {
+    const reopen = JSON.parse(sessionStorage.getItem(REOPEN_KEY) || 'null');
+    sessionStorage.removeItem(REOPEN_KEY);
+    if (reopen?.page === 'settings') {
+      page = 'settings';
+      if (SETTINGS_SECTIONS.some(s => s.id === reopen.section)) settingsSection = reopen.section;
+    }
+  } catch {}
   lastFreeAt = state.free?.checkedAt || 0;
   updateOffline();
   render();
@@ -531,7 +581,7 @@ new MutationObserver(() => {
   renderBell();
 })().catch(e => {
   $('#content').innerHTML =
-    `<div class="notice warning">Не удалось загрузить приложение: ${esc(e.message)}</div>`;
+    `<div class="notice warning">${t('Не удалось загрузить приложение: {0}', [esc(e.message)])}</div>`;
 });
 
 document.addEventListener(
@@ -564,13 +614,16 @@ document.addEventListener(
           box.classList.contains('portrait-open')) &&
         !box.querySelector('.cover-missing')
       )
-        box.insertAdjacentHTML('beforeend', '<span class="cover-missing">Обложка недоступна</span>');
+        box.insertAdjacentHTML('beforeend', `<span class="cover-missing">${t('Обложка недоступна')}</span>`);
       if (
         box.classList.contains('preview-images') &&
         [...box.querySelectorAll('img')].every(img => img.hidden) &&
         !box.querySelector('.preview-missing')
       )
-        box.insertAdjacentHTML('beforeend', '<span class="preview-missing">Скриншоты пока недоступны</span>');
+        box.insertAdjacentHTML(
+          'beforeend',
+          `<span class="preview-missing">${t('Скриншоты пока недоступны')}</span>`
+        );
     };
     if (api?.getArtwork && !el.dataset.recovering && el.src.startsWith('https:')) {
       el.dataset.recovering = '1';

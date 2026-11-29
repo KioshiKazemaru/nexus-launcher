@@ -30,10 +30,10 @@ async function load(force = false) {
 const unique = groups => [...new Map((groups || []).flatMap(g => g.friends).map(f => [f.id, f])).values()];
 
 function row(f, provider) {
-  const unread = f.unread ? `<b class="unread" title="Непрочитанные сообщения">${f.unread}</b>` : '';
-  return `<div class="friend ${esc(f.status)}" role="listitem"><button class="friend-open" ${provider === 'steam' || f.unread ? `data-chat="${esc(f.conv)}" title="Написать: ${esc(f.name)}"` : 'title="Epic Games не даёт писать друзьям из сторонних программ" aria-disabled="true"'}>${avatarTag({ ...f, provider })}<span class="friend-text"><strong>${esc(f.name)}</strong><small>${esc(statusLine({ ...f, provider }))}</small></span>${unread}</button>${
+  const unread = f.unread ? `<b class="unread" title="${t('Непрочитанные сообщения')}">${f.unread}</b>` : '';
+  return `<div class="friend ${esc(f.status)}" role="listitem"><button class="friend-open" ${provider === 'steam' || f.unread ? `data-chat="${esc(f.conv)}" title="${t('Написать: {0}', [esc(f.name)])}"` : `title="${t('Epic Games не даёт писать друзьям из сторонних программ')}" aria-disabled="true"`}>${avatarTag({ ...f, provider })}<span class="friend-text"><strong>${esc(f.name)}</strong><small>${esc(statusLine({ ...f, provider }))}</small></span>${unread}</button>${
     provider === 'steam'
-      ? `<button class="icon profile" data-profile="${esc(f.id)}" title="Профиль Steam" aria-label="Профиль ${esc(f.name)}">👤</button>`
+      ? `<button class="icon profile" data-profile="${esc(f.id)}" title="${t('Профиль Steam')}" aria-label="${t('Профиль {0}', [esc(f.name)])}">👤</button>`
       : ''
   }</div>`;
 }
@@ -43,14 +43,14 @@ function group(id, title, list, provider) {
   return `<section class="group"><button class="group-head" data-group="${esc(id)}" aria-expanded="${open}">${open ? '▾' : '▸'} ${esc(title)} <span>(${list.length})</span></button>${open ? list.map(f => row(f, provider)).join('') : ''}</section>`;
 }
 // "Активность": who came online and who started which game, newest first.
-const ACTIVITY_TEXT = { online: 'теперь в сети', game: 'играет в', stop: 'закончил(а) играть в' };
+const ACTIVITY_TEXT = { online: t('теперь в сети'), game: t('играет в'), stop: t('закончил(а) играть в') };
 function activityRow(x) {
   const when = new Date(x.at);
   const time =
     Date.now() - x.at < 86400000
       ? timeText(x.at)
-      : when.toLocaleDateString('ru-RU', { day: 'numeric', month: 'short' }) + ', ' + timeText(x.at);
-  const game = x.type === 'online' ? '' : ` <b>${esc(x.game || 'игру')}</b>`;
+      : when.toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }) + ', ' + timeText(x.at);
+  const game = x.type === 'online' ? '' : ` <b>${esc(x.game || t('игру'))}</b>`;
   return `<div class="activity-row"><button class="friend-open" ${x.provider === 'steam' ? `data-chat="${esc(x.conv)}"` : 'aria-disabled="true"'}>${avatarTag({ name: x.name, avatar: x.avatar, status: x.type === 'game' ? 'ingame' : 'online' })}<span class="friend-text"><strong>${esc(x.name)}</strong><small>${esc(ACTIVITY_TEXT[x.type] || '')}${game}</small></span><time>${esc(time)}</time></button></div>`;
 }
 async function loadActivity() {
@@ -70,10 +70,10 @@ function renderActivity() {
       (x.game || '').toLowerCase().includes(query.trim().toLowerCase())
   );
   $('#list').innerHTML = !activity
-    ? '<p class="empty">Загружаем…</p>'
+    ? `<p class="empty">${t('Загружаем…')}</p>`
     : list.length
       ? list.map(activityRow).join('')
-      : '<p class="empty">Пока ничего не произошло. Nexus записывает, кто из друзей заходит в сеть и во что играет, пока он запущен; записи хранятся неделю.</p>';
+      : `<p class="empty">${t('Пока ничего не произошло. Nexus записывает, кто из друзей заходит в сеть и во что играет, пока он запущен; записи хранятся неделю.')}</p>`;
   $('#note').innerHTML = '';
 }
 function render() {
@@ -85,7 +85,7 @@ function render() {
     ? me
         .map(
           a =>
-            `<div class="me-row ${a.playing ? 'ingame' : 'online'}">${avatarTag({ name: a.name, avatar: avatarUrl(a.avatar), status: a.playing ? 'ingame' : 'online' })}<span class="friend-text"><strong>${esc(a.name)}</strong><small>${a.playing ? 'В игре: ' + esc(a.playing) : 'В сети · ' + PROVIDER_NAMES[a.provider]}</small></span></div>`
+            `<div class="me-row ${a.playing ? 'ingame' : 'online'}">${avatarTag({ name: a.name, avatar: avatarUrl(a.avatar), status: a.playing ? 'ingame' : 'online' })}<span class="friend-text"><strong>${esc(a.name)}</strong><small>${a.playing ? t('В игре:') + ' ' + esc(a.playing) : t('В сети') + ' · ' + PROVIDER_NAMES[a.provider]}</small></span></div>`
         )
         .join('')
     : '';
@@ -96,48 +96,48 @@ function render() {
   const live = !!data?.epicLive;
   const body = !data
     ? loading
-      ? '<p class="empty">Загружаем друзей…</p>'
-      : `<p class="empty">${esc(error || 'Нет данных')}</p>`
+      ? `<p class="empty">${t('Загружаем друзей…')}</p>`
+      : `<p class="empty">${esc(error || t('Нет данных'))}</p>`
     : !me.length
-      ? '<p class="empty">Войдите в Steam или Epic Games в «Аккаунтах» главного окна, чтобы видеть друзей.</p>'
+      ? `<p class="empty">${t('Войдите в Steam или Epic Games в «Аккаунтах» главного окна, чтобы видеть друзей.')}</p>`
       : group(
           'ingame',
-          'В игре',
+          t('В игре'),
           steam.filter(f => f.status === 'ingame'),
           'steam'
         ) +
         group(
           'online',
-          'В сети',
+          t('В сети'),
           steam.filter(f => f.status === 'online' || f.status === 'away'),
           'steam'
         ) +
         group(
           'offline',
-          'Не в сети',
+          t('Не в сети'),
           steam.filter(f => f.status === 'offline' || f.status === 'unknown'),
           'steam'
         ) +
         (live
           ? group(
               'epic-online',
-              'Epic Games · в сети',
+              t('Epic Games · в сети'),
               epic.filter(f => f.status !== 'offline' && f.status !== 'unknown'),
               'epic'
             ) +
             group(
               'epic-offline',
-              'Epic Games · не в сети',
+              t('Epic Games · не в сети'),
               epic.filter(f => f.status === 'offline' || f.status === 'unknown'),
               'epic'
             )
           : group('epic', 'Epic Games', epic, 'epic')) +
-        (q && !steam.length && !epic.length ? '<p class="empty">Никого не найдено</p>' : '');
+        (q && !steam.length && !epic.length ? `<p class="empty">${t('Никого не найдено')}</p>` : '');
   $('#list').innerHTML = body;
   $('#note').innerHTML = [
     ...(data?.errors || []).map(e => `<p class="warning">${esc(e)}</p>`),
     error && data ? `<p class="warning">${esc(error)}</p>` : '',
-    epic.length && !live ? '<p>Статусы друзей Epic появятся, когда подключится чат Epic.</p>' : '',
+    epic.length && !live ? `<p>${t('Статусы друзей Epic появятся, когда подключится чат Epic.')}</p>` : '',
   ].join('');
   $('#refresh').classList.toggle('spin', loading);
 }

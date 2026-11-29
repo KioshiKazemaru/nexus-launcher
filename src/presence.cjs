@@ -1,20 +1,21 @@
 'use strict';
+const { t, mark } = require('../ui/i18n.js');
 // Status like the Steam client: my status for the friends, the friends'
 // status in real time and the friends' activity (who started what, when).
 // Pure helpers; the service is main/presence.cjs.
 
 const STATUSES = ['online', 'away', 'invisible', 'off'];
 const STATUS_LABELS = {
-  online: 'В сети',
-  away: 'Нет на месте',
-  invisible: 'Невидимка',
-  off: 'Не подключаться',
+  online: mark('В сети'),
+  away: mark('Нет на месте'),
+  invisible: mark('Невидимка'),
+  off: mark('Не подключаться'),
 };
 // Steam's EPersonaState.
 const STEAM_PERSONA = { online: 1, away: 3, invisible: 7 };
 
 function checkStatus(v) {
-  if (!STATUSES.includes(v)) throw Error('Неизвестный статус');
+  if (!STATUSES.includes(v)) throw Error(t('Неизвестный статус'));
   return v;
 }
 

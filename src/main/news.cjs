@@ -1,4 +1,5 @@
 'use strict';
+const { t } = require('../../ui/i18n.js');
 // News and patch notes (see ../news.cjs): per game and for the library's
 // "Что нового" (games played recently and installed games).
 
@@ -30,7 +31,11 @@ class NewsService {
   async game(gameId) {
     const appId = this.appId(gameId);
     if (!appId)
-      return { available: false, reason: 'Новости есть только у игр, которые продаются в Steam.', items: [] };
+      return {
+        available: false,
+        reason: t('Новости есть только у игр, которые продаются в Steam.'),
+        items: [],
+      };
     return { available: true, items: await this.forApp(appId, 10) };
   }
   // "Что нового": a few posts of each recently played or installed game.
