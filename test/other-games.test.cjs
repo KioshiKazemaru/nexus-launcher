@@ -13,16 +13,20 @@ const write = (file, size = 10) => {
   fs.writeFileSync(file, Buffer.alloc(size));
 };
 
-test('the main .exe of a game folder is the biggest one that is not a helper', async () => {
-  const dir = tmp();
-  write(path.join(dir, 'Game', 'unins000.exe'), 5000);
-  write(path.join(dir, 'Game', 'UnityCrashHandler64.exe'), 9000);
-  write(path.join(dir, 'Game', '_CommonRedist', 'vcredist_x64.exe'), 99999);
-  write(path.join(dir, 'Game', 'bin', 'x64', 'game.exe'), 4000);
-  assert.equal(await mainExe(path.join(dir, 'Game')), path.join(dir, 'Game', 'bin', 'x64', 'game.exe'));
-  write(path.join(dir, 'Empty', 'readme.txt'));
-  assert.equal(await mainExe(path.join(dir, 'Empty')), '');
-});
+test(
+  'the main .exe of a game folder is the biggest one that is not a helper',
+  { skip: process.platform !== 'win32' && 'Windows only (Windows paths)' },
+  async () => {
+    const dir = tmp();
+    write(path.join(dir, 'Game', 'unins000.exe'), 5000);
+    write(path.join(dir, 'Game', 'UnityCrashHandler64.exe'), 9000);
+    write(path.join(dir, 'Game', '_CommonRedist', 'vcredist_x64.exe'), 99999);
+    write(path.join(dir, 'Game', 'bin', 'x64', 'game.exe'), 4000);
+    assert.equal(await mainExe(path.join(dir, 'Game')), path.join(dir, 'Game', 'bin', 'x64', 'game.exe'));
+    write(path.join(dir, 'Empty', 'readme.txt'));
+    assert.equal(await mainExe(path.join(dir, 'Empty')), '');
+  }
+);
 
 test('names and registry text', () => {
   assert.equal(folderTitle('D:\\Games\\The_Witcher_3'), 'The Witcher 3');
