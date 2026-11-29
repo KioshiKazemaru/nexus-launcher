@@ -48,11 +48,20 @@ function walk(dir) {
   });
 }
 
-function prepare(artifacts, out, tag) {
+function prepare(artifacts, out, tag, changelog = path.join(ROOT, 'CHANGELOG.md')) {
   const version = require(path.join(ROOT, 'package.json')).version;
   if (tag && tag !== `v${version}`) throw Error(`tag ${tag} does not match package.json ${version}`);
-  const notes = releaseNotes(fs.readFileSync(path.join(ROOT, 'CHANGELOG.md'), 'utf8'), version);
+  const notes = releaseNotes(fs.readFileSync(changelog, 'utf8'), version);
   const found = new Map(walk(artifacts).map(p => [path.basename(p), p]));
+  // electron-builder writes only latest*.yml for a beta too; the installed beta reads
+  // beta*.yml for its next update. Same content: the beta files are copies of latest.
+  if (version.includes('-'))
+    for (const [beta, latest] of [
+      ['beta.yml', 'latest.yml'],
+      ['beta-mac.yml', 'latest-mac.yml'],
+      ['beta-linux.yml', 'latest-linux.yml'],
+    ])
+      if (!found.has(beta) && found.has(latest)) found.set(beta, found.get(latest));
   const want = releaseFiles(version);
   const missing = want.filter(f => !found.has(f));
   if (missing.length) throw Error('missing files: ' + missing.join(', '));

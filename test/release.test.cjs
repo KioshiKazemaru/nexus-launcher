@@ -42,3 +42,26 @@ test('release: 11 files (14 for a beta) are picked from the artifact folders, a 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test('a beta: beta*.yml are made from latest*.yml when the build wrote only those', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-release-beta-'));
+  const real = pkg.version;
+  try {
+    pkg.version = '9.9.9-beta.1';
+    const files = releaseFiles(pkg.version).filter(f => !f.startsWith('beta'));
+    fs.mkdirSync(path.join(dir, 'a'), { recursive: true });
+    for (const f of files) fs.writeFileSync(path.join(dir, 'a', f), f);
+    fs.writeFileSync(path.join(dir, 'CHANGELOG.md'), '## Что нового в 9.9.9-beta.1\n\n- x\n');
+    const r = prepare(
+      path.join(dir, 'a'),
+      path.join(dir, 'o'),
+      'v9.9.9-beta.1',
+      path.join(dir, 'CHANGELOG.md')
+    );
+    assert.equal(r.files.length, 14);
+    assert.equal(fs.readFileSync(path.join(dir, 'o', 'beta-mac.yml'), 'utf8'), 'latest-mac.yml');
+  } finally {
+    pkg.version = real;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
