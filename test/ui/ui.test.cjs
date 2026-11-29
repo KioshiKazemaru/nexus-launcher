@@ -427,7 +427,7 @@ test(
       await p.waitForTimeout(150);
       assert.match(await p.locator('.library-game-page h1').textContent(), /Cyberpunk/);
       // Updates that arrive while typing wait until the field loses focus.
-      await p.click('button.nav[data-page="accounts"]');
+      await p.evaluate(() => openSettings('services'));
       await p.fill('[data-key-input="itad"]', 'typing…');
       await p.evaluate(() =>
         window.__push({
@@ -467,7 +467,9 @@ test(
       );
       await p.click('h1');
       await p.waitForTimeout(150);
-      assert.match(await p.locator('#content').textContent(), /Renamed/);
+      // Out of the field, the waiting update is drawn: the page is built again.
+      assert.equal(await p.inputValue('[data-key-input="itad"]'), '');
+      assert.equal(await p.evaluate(() => state.accounts.steam.name), 'Renamed');
       await p.click('button.nav[data-page="library"]');
       await p.waitForTimeout(150);
       assert.match(
@@ -513,7 +515,7 @@ test(
       await p.addInitScript(mockApi);
       await p.goto(page);
       await p.waitForTimeout(400);
-      await p.click('button.nav[data-page="accounts"]');
+      await p.evaluate(() => openSettings('updates'));
       // A whole state from the main process, as on a Mac that found 0.13.1.
       await p.evaluate(async () => {
         const s = await window.nexus.state();
@@ -592,7 +594,7 @@ test('demo mode without the native API', { skip: !chromium && 'playwright is not
     p.on('pageerror', e => errors.push(e.message));
     await p.goto(page);
     await p.waitForTimeout(400);
-    await p.click('button.nav[data-page="accounts"]');
+    await p.evaluate(() => openSettings('about'));
     await p.click('#demo');
     await p.click('.library-card [data-detail]');
     await p.click('[data-library-back]');

@@ -721,7 +721,7 @@ test(
 );
 
 test(
-  'accounts page: "Запуск игр" switches are sent to the main process',
+  '«Настройки»: "Запуск игр" switches are sent to the main process',
   { skip: !chromium && 'playwright is not installed' },
   async () => {
     const browser = await chromium.launch();
@@ -731,7 +731,7 @@ test(
       p.on('pageerror', e => errors.push(e.message));
       await p.addInitScript(mockStore);
       await p.goto(page);
-      await p.click('button.nav[data-page="accounts"]');
+      await p.evaluate(() => openSettings('launch'));
       const card = p.locator('.launch-card');
       assert.match(await card.textContent(), /без Epic Games Launcher/);
       for (const name of ['epicDirectLaunch', 'epicCloudSaves', 'steamSilent', 'steamCloseAfter'])
@@ -1108,7 +1108,7 @@ test(
       await p.click('.workshop-item');
       assert.ok(await p.locator('.news-list .news-item').count());
       // Settings: status, tray and overlay switches.
-      await p.evaluate(() => setPage('accounts'));
+      await p.evaluate(() => openSettings('social'));
       await p.waitForSelector('.social-card');
       await p.selectOption('#overlay-hotkey', 'Shift+F1');
       await p.locator('[data-presence-setting="notifyFriendOnline"]').check();

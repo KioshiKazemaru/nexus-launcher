@@ -159,8 +159,9 @@ test(
       await p.click('#bell');
       await p.click('[data-bell-open="n2"]');
       await p.waitForTimeout(150);
-      assert.equal(await p.evaluate(() => page), 'accounts');
-      assert.ok(await p.locator('#notify-wish-sales').isChecked());
+      // A new version of Nexus: «Настройки» → «Обновления».
+      assert.equal(await p.evaluate(() => page), 'settings');
+      assert.ok(await p.locator('[data-section="updates"] #auto-update').isVisible());
 
       // Remove one, then clear all.
       await p.click('#bell');
