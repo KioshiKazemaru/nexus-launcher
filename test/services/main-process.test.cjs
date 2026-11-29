@@ -226,6 +226,20 @@ test('start completes: tray icon, no start error; close keeps Nexus in the tray'
   assert.equal(mainWindow.isVisible(), false);
 });
 
+test(
+  'started from source on Windows, every window shows the Nexus icon in the taskbar, not Electron',
+  { skip: process.platform !== 'win32' && 'Windows only' },
+  () => {
+    const details = mainWindow.appDetails;
+    assert.ok(details, 'setAppDetails was called');
+    assert.equal(details.appId, 'nexus.launcher');
+    assert.match(details.appIconPath, /ui.assets.nexus\.ico$/);
+    assert.ok(
+      T.windows.filter(w => !w.destroyed).every(w => w.appDetails?.appIconPath === details.appIconPath)
+    );
+  }
+);
+
 test('«Язык»: the setting is saved, windows ask for the new language and reload', async () => {
   const lang = () => {
     const event = {};

@@ -3,7 +3,9 @@
 // 4 threads by default; they queued behind each other on fast lines. It is sized
 // when first used, so this must come before any other work.
 if (!process.env.UV_THREADPOOL_SIZE)
-  process.env.UV_THREADPOOL_SIZE = String(Math.min(8, Math.max(4, require('node:os').availableParallelism())));
+  process.env.UV_THREADPOOL_SIZE = String(
+    Math.min(8, Math.max(4, require('node:os').availableParallelism()))
+  );
 const i18n = require('../ui/i18n.js');
 const { t } = i18n;
 // Nexus main process: wires services together and exposes them over IPC.
@@ -132,6 +134,18 @@ const icon = path.join(
   __dirname,
   '../ui/assets/' + (process.platform === 'win32' ? 'nexus.ico' : 'nexus.png')
 );
+// Started from source (npm start), Windows groups the windows by the app id above and
+// takes the taskbar icon from the executable: electron.exe. Every window names the
+// Nexus icon instead. The installed app has the icon in its own .exe.
+if (process.platform === 'win32' && !app.isPackaged)
+  app.on('browser-window-created', (_e, w) =>
+    w.setAppDetails?.({
+      appId: 'nexus.launcher',
+      appIconPath: icon,
+      appIconIndex: 0,
+      relaunchDisplayName: 'Nexus',
+    })
+  );
 const ctx = { vault: {}, gameEvents: new EventEmitter() };
 // Tests wait for background work through this handle (never set in normal runs).
 if (process.env.NEXUS_TEST === '1') {

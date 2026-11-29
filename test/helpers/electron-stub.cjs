@@ -108,8 +108,12 @@ class BrowserWindow extends EventEmitter {
     this.webContents = new WebContents(this);
     this.destroyed = false;
     windows.push(this);
+    app.emit('browser-window-created', {}, this);
   }
   removeMenu() {}
+  setAppDetails(details) {
+    this.appDetails = details;
+  }
   show() {
     this.visible = true;
   }
