@@ -59,6 +59,7 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
   });
   // Links of the window (menus, store and game pages): in the Nexus browser.
   register('openLink', url => ctx.openUrl(url));
+  register('askAnswer', p => ctx.answerAsk?.(Number(p?.id), Number(p?.response)) ?? false);
   register(
     'language',
     save(value => ctx.setLanguage(value))

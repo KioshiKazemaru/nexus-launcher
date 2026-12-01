@@ -377,6 +377,7 @@ document.addEventListener('focusout', event => {
   if (!event.target.closest?.('#content')) return;
   if (dataChanged || changedCards.size) setTimeout(scheduleApply, 0);
 });
+api?.onAsk?.(spec => askDialog(spec));
 if (api?.onStateChanged)
   api.onStateChanged(next => {
     state = absorbState(next);

@@ -503,15 +503,17 @@ test('Steam: install writes the appmanifest and starts Steam hidden (restarting 
   s.startSteam = exe => calls.push(['start', exe]);
   const original = electron.dialog.showMessageBox;
   const asked = [];
-  electron.dialog.showMessageBox = async (_w, o) => (asked.push(o), { response: 0 });
+  // Steam is open: its own install window comes first (no restart); a library below it.
+  electron.dialog.showMessageBox = async (_w, o) => (asked.push(o), { response: 1 });
   try {
     assert.deepEqual(await s.install('steam:620'), { how: 'steam-download' });
   } finally {
     electron.dialog.showMessageBox = original;
     s.stop();
   }
-  assert.match(asked[0].detail, /перезапустит его в фоне/);
-  assert.match(asked[0].buttons[0], /свободно/);
+  assert.match(asked[0].buttons[0], /окно Steam/);
+  assert.match(asked[0].buttons[1], /свободно.*перезапустится/);
+  assert.match(asked[0].detail, /перезапустит Steam/);
   const v = parseVdf(fs.readFileSync(path.join(root, 'steamapps', 'appmanifest_620.acf'), 'utf8')).AppState;
   assert.equal(v.installdir, 'Portal 2');
   assert.equal(v.StateFlags, '1026');

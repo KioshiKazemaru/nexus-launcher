@@ -201,26 +201,51 @@ class SteamInstaller {
     const need = info.size || 0;
     // Up to three libraries as buttons (most free space first).
     const choices = [...libs].sort((a, b) => b.free - a.free).slice(0, 3);
+    // Steam open: Nexus would have to restart it (and Steam may ask «Кто играет?»), so
+    // its own install window comes first. Steam closed: only the libraries.
+    const libraryButton = l =>
+      steamOpen
+        ? t('{0} (свободно {1} ГБ) — Steam перезапустится', [l.path, gb(l.free)])
+        : t('{0} (свободно {1} ГБ)', [l.path, gb(l.free)]);
     const buttons = [
-      ...choices.map(l => t('{0} (свободно {1} ГБ)', [l.path, gb(l.free)])),
-      t('Через окно Steam'),
+      ...(steamOpen ? [t('Через окно Steam — без перезапуска')] : []),
+      ...choices.map(libraryButton),
       t('Отмена'),
     ];
-    const { response } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
+    const size = need
+      ? t('На диске: около {0} ГБ', [gb(need)]) +
+        (info.download ? ` · ${t('скачать: {0} ГБ', [gb(info.download)])}` : '')
+      : '';
+    const { response } = await (
+      this.ctx.ask || (o => dialog.showMessageBox(this.ctx.mainWindow?.() || null, o))
+    )({
       type: 'question',
       buttons,
       defaultId: 0,
       cancelId: buttons.length - 1,
       title: t('Установка игры'),
-      message: t('Установить «{0}»? Выберите библиотеку Steam', [name]),
-      detail: `${need ? t('На диске: около {0} ГБ', [gb(need)]) + (info.download ? ` · ${t('скачать: {0} ГБ', [gb(info.download)])}` : '') + '\n' : ''}${t('Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».')}${steamOpen ? '\n\n' + t('Steam сейчас открыт: Nexus перезапустит его в фоне, чтобы он увидел новую игру. Если в Steam включён выбор аккаунта при запуске, он спросит, какой аккаунт использовать — тогда лучше «Через окно Steam».') : ''}`,
+      message: steamOpen
+        ? t('Установить «{0}»?', [name])
+        : t('Установить «{0}»? Выберите библиотеку Steam', [name]),
+      detail: [
+        size,
+        steamOpen
+          ? t(
+              'Steam сейчас открыт: проще всего установить через его окно. Если выбрать библиотеку здесь, Nexus перезапустит Steam в фоне, и Steam может спросить, какой аккаунт использовать.'
+            )
+          : t('Загрузку выполнит Steam в фоне, без своего окна; прогресс — на странице «Загрузки».'),
+      ]
+        .filter(Boolean)
+        .join('\n\n'),
     });
-    if (response === buttons.length - 1) return { how: 'canceled' };
-    if (response === buttons.length - 2) return { how: 'client' };
-    const lib = choices[response];
+    if (response === buttons.length - 1 || response < 0) return { how: 'canceled' };
+    if (steamOpen && response === 0) return { how: 'client' };
+    const lib = choices[response - (steamOpen ? 1 : 0)];
     // The size is an estimate (all Windows depots): a warning, not a refusal.
     if (need && lib.free < need + 512 * 1024 ** 2) {
-      const { response: go } = await dialog.showMessageBox(this.ctx.mainWindow?.() || null, {
+      const { response: go } = await (
+        this.ctx.ask || (o => dialog.showMessageBox(this.ctx.mainWindow?.() || null, o))
+      )({
         type: 'warning',
         buttons: [t('Всё равно установить'), t('Отмена')],
         defaultId: 1,

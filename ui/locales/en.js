@@ -1809,4 +1809,7 @@
     "Предыдущее": "Previous",
     "Следующее": "Next",
     "Steam просит подождать с запросами — новости загрузятся чуть позже": "Steam asks to slow down — the news will load a bit later",
+    "{0} (свободно {1} ГБ) — Steam перезапустится": "{0} ({1} GB free) — Steam will restart",
+    "Через окно Steam — без перезапуска": "Through the Steam window — no restart",
+    "Steam сейчас открыт: проще всего установить через его окно. Если выбрать библиотеку здесь, Nexus перезапустит Steam в фоне, и Steam может спросить, какой аккаунт использовать.": "Steam is open: installing through its window is simplest. If you pick a library here, Nexus will restart Steam in the background, and Steam may ask which account to use.",
 });

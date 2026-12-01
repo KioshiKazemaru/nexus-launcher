@@ -131,6 +131,7 @@ const channels = [
   'deleteProfileComment',
   'setLaunchOptions',
   'presenceSetting',
+  'askAnswer',
 ];
 
 const listen = channel => callback => ipcRenderer.on(channel, (_e, value) => callback(value));
@@ -142,6 +143,7 @@ contextBridge.exposeInMainWorld('nexus', {
   onSocialEvent: listen('social-event'),
   onShowGame: listen('show-game'),
   onShowFriend: listen('show-friend'),
+  onAsk: listen('nexus-ask'),
   ...Object.fromEntries(
     channels.map(channel => [
       channel,

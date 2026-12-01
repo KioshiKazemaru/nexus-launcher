@@ -506,15 +506,9 @@ const CLICK_BY_DATA = [
     async el => {
       gameShot = Number(el.dataset.gameShot) || 0;
       renderDetail();
-      showActiveShot();
     },
   ],
 ];
-// The chosen miniature stays in view in the strip under the big picture.
-function showActiveShot() {
-  const active = document.querySelector('.sg-thumbs .sg-thumb.active');
-  active?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
-}
 // ← / → on the store page of a game: the previous / next picture.
 document.addEventListener('keydown', e => {
   if (page !== 'game' || e.ctrlKey || e.altKey || e.metaKey) return;
@@ -525,7 +519,6 @@ document.addEventListener('keydown', e => {
   e.preventDefault();
   gameShot = (Math.min(gameShot, total - 1) + (e.key === 'ArrowRight' ? 1 : total - 1)) % total;
   renderDetail();
-  showActiveShot();
 });
 // No prototype: an id such as "constructor" finds nothing.
 const CLICK_BY_ID = Object.create(null);

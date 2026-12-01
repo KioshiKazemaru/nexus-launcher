@@ -8471,3 +8471,39 @@ body[data-page='community'] #content {
   color: #ff7b6b;
   font-style: normal;
 }
+/* Questions from Nexus (choose a Steam library, «Места может не хватить»…) */
+.ask-dialog {
+  width: min(560px, 92vw);
+  max-width: 560px;
+}
+.ask-dialog .ask-title {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 11px;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: #8aa1bd;
+}
+.ask-dialog p {
+  color: #b8c6d4;
+  line-height: 1.45;
+}
+.ask-choices {
+  display: grid;
+  gap: 6px;
+  margin-top: 14px;
+}
+.ask-choices button {
+  padding: 10px 14px;
+  text-align: left;
+  border-radius: 3px;
+}
+.ask-choices button.secondary {
+  background: #2a3f5a;
+}
+.ask-choices button:last-child {
+  justify-self: end;
+  text-align: center;
+  background: transparent;
+  color: #9fb2c8;
+}

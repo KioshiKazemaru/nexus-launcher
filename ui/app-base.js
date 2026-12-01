@@ -621,3 +621,52 @@ function storePlatform(items) {
     ? items
     : items.filter(g => priceOffers(g).some(o => o.provider === storeProvider));
 }
+// A question from the main process (ctx.ask in main.cjs): the app's own dialog
+// instead of a white system box. The chosen button's index goes back.
+function askDialog({
+  id,
+  title,
+  message,
+  detail,
+  buttons = [],
+  defaultId = 0,
+  cancelId = buttons.length - 1,
+}) {
+  const d = document.createElement('dialog');
+  d.className = 'nx-dialog ask-dialog';
+  const many = buttons.length > 3;
+  const list = buttons
+    .map(
+      (b, i) =>
+        `<button type="button" data-ask="${i}" class="${i === defaultId ? 'primary' : 'secondary'}">${esc(b)}</button>`
+    )
+    .join('');
+  d.innerHTML = `<form method="dialog">${title ? `<small class="ask-title">${esc(title)}</small>` : ''}<h2>${esc(message || '')}</h2>${
+    detail
+      ? String(detail)
+          .split(/\n{2,}/)
+          .map(p => `<p>${esc(p).replace(/\n/g, '<br>')}</p>`)
+          .join('')
+      : ''
+  }<div class="${many ? 'ask-choices' : 'nx-dialog-actions'}">${list}</div></form>`;
+  document.body.append(d);
+  let answered = false;
+  const answer = i => {
+    if (answered) return;
+    answered = true;
+    call('askAnswer', { id, response: i }).catch(() => {});
+    d.close();
+  };
+  d.addEventListener('click', e => {
+    const b = e.target.closest('[data-ask]');
+    if (b) answer(Number(b.dataset.ask));
+    else if (e.target === d) answer(cancelId);
+  });
+  d.addEventListener('cancel', e => {
+    e.preventDefault();
+    answer(cancelId);
+  });
+  d.addEventListener('close', () => d.remove());
+  d.showModal();
+  d.querySelector(`[data-ask="${defaultId}"]`)?.focus();
+}

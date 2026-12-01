@@ -232,6 +232,30 @@ ctx.setLanguage = value => {
     }
   }, 50);
 };
+// A question from the main process in the Nexus window's own dialog (styled like the
+// app), not a white system box: { title, message, detail, buttons, defaultId, cancelId }
+// → { response }. Without a visible window, the system dialog asks.
+const asks = new Map();
+let askSeq = 0;
+ctx.ask = spec => {
+  const w = main;
+  if (!w || w.isDestroyed() || !w.isVisible() || w.webContents.isLoading())
+    return dialog.showMessageBox(w && !w.isDestroyed() ? w : null, spec);
+  return new Promise(resolve => {
+    const id = ++askSeq;
+    asks.set(id, resolve);
+    w.webContents.send('nexus-ask', { id, ...spec });
+    if (w.isMinimized()) w.restore();
+    w.focus();
+  });
+};
+ctx.answerAsk = (id, response) => {
+  const resolve = asks.get(id);
+  if (!resolve) return false;
+  asks.delete(id);
+  resolve({ response });
+  return true;
+};
 ctx.toast = message => {
   const text = (message instanceof Error ? friendlyError(message) : String(message)).slice(0, 300);
   // While the sign-in window is up, the hidden main window would swallow the message.

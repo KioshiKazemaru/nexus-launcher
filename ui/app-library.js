@@ -1210,7 +1210,9 @@ function render() {
   rememberView();
   renderFriends();
   renderChrome();
+  const shotStrip = document.querySelector('#store-game .sg-thumbs')?.scrollLeft || 0;
   $('#content').innerHTML = pageContent();
+  if (page === 'game') keepShotStrip(shotStrip);
   if (page === 'settings') applySettingsFilter();
   renderCommunity();
   renderPropsDialog();
@@ -1545,7 +1547,22 @@ async function requestDeals(id) {
 function renderDetail() {
   const el = $('#store-game');
   if (page !== 'game' || !el) return;
+  const strip = el.querySelector('.sg-thumbs')?.scrollLeft || 0;
   el.outerHTML = storeGamePage();
+  keepShotStrip(strip);
+}
+// A redraw of the store page builds the miniature strip anew (scrolled to the first one):
+// it keeps its place, and the chosen picture is brought into view.
+function keepShotStrip(left = 0) {
+  const strip = document.querySelector('#store-game .sg-thumbs');
+  if (!strip) return;
+  strip.scrollLeft = left;
+  const active = strip.querySelector('.sg-thumb.active');
+  if (!active) return;
+  const a = active.offsetLeft - strip.offsetLeft,
+    w = active.offsetWidth;
+  if (a < strip.scrollLeft || a + w > strip.scrollLeft + strip.clientWidth)
+    strip.scrollLeft = Math.max(0, a - (strip.clientWidth - w) / 2);
 }
 // The purchase blocks of a game's store page, one per store, as on Steam:
 // «Купить …» with the price and a green button, or «Играть» for a game you own.
