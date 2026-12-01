@@ -890,7 +890,16 @@ class LibraryService {
     // 1. Session token → GetOwnedGames: only games, with names and playtime.
     try {
       const offers = await steamLib.fetchOwnedWithToken(sessionFetch, accountId);
-      if (offers.length) return offers;
+      if (offers.length) {
+        // GetOwnedGames leaves out games some licences give (free games added to the
+        // library, retired free-to-play titles, game packs, mods): the Steam client
+        // counts them, so they are added from the account's licences.
+        const extra = await this.steamLicenceGames(key, accountId, offers).catch(e => {
+          this.ctx.log?.debug?.('library', `licence games: ${e.message}`);
+          return [];
+        });
+        return extra.length ? [...offers, ...extra] : offers;
+      }
     } catch (e) {
       errors.push(e.message);
     }
@@ -949,9 +958,42 @@ class LibraryService {
       t('Steam не отдал библиотеку:') + ' ' + ([...new Set(errors)].slice(0, 2).join('; ') || t('нет ответа'))
     );
   }
+  // Licence games GetOwnedGames did not list: the store must know them as a game,
+  // demo, mod or program (DLC, soundtracks and removed apps stay out).
+  async steamLicenceGames(key, accountId, offers) {
+    const apps = await this.steamUserdata(key);
+    if (!apps?.length) return [];
+    const known = new Set(offers.map(o => String(o.appId)));
+    const missing = parseSteamStoreLibrary({ rgOwnedApps: apps }, accountId).filter(
+      o => !known.has(String(o.appId)) && !steamLib.STEAM_TOOL_IDS.has(String(o.appId))
+    );
+    if (!missing.length) return [];
+    const items = await steamLib.storeItems(
+      this.ctx.publicFetch,
+      missing.map(o => o.appId),
+      this.ctx.settings.storeCountry
+    );
+    this.rememberAssets(items);
+    const wanted = new Set([...steamLib.LIBRARY_APP_TYPES, steamLib.STORE_TYPE_MOD]);
+    return missing
+      .filter(o => {
+        const info = items.get(String(o.appId));
+        return info?.ok && info.name && wanted.has(info.type);
+      })
+      .map(o => ({ ...o, name: items.get(String(o.appId)).name, source: 'licence' }));
+  }
   // Every licence of a Steam account (games, DLC, soundtracks): the app ids from the
   // store's dynamicstore/userdata, or null when the store does not answer as signed in.
-  async steamUserdata(key) {
+  // An expired sign-in token makes the store answer as to a guest (an empty list):
+  // the sign-in is renewed once with the refresh token and the store asked again.
+  async steamUserdata(key, retried = false) {
+    const ids = await this.steamUserdataOnce(key);
+    if (ids || retried) return ids;
+    const s = this.ctx.accounts.session(key);
+    if (!s || !(await this.ctx.accounts.steamRefresh?.(key, s).catch(() => false))) return null;
+    return this.steamUserdata(key, true);
+  }
+  async steamUserdataOnce(key) {
     const s = this.ctx.accounts.session(key);
     if (!s) return null;
     const requested = 'https://store.steampowered.com/dynamicstore/userdata/?v=' + Date.now();

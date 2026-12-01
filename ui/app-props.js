@@ -74,6 +74,20 @@ function openProps(id, tab = 'general') {
   renderPropsDialog();
 }
 
+// A DLC row: its store page in Nexus (the «Свойства» window closes first).
+document.addEventListener('click', event => {
+  const row = event.target.closest('[data-dlc-page]');
+  if (!row || !/^\d+$/.test(row.dataset.dlcPage)) return;
+  $('#props-dialog')?.open && $('#props-dialog').close();
+  const name = row.querySelector('.dlc-name')?.textContent || '';
+  run(() =>
+    showDetail(
+      game('steam:' + row.dataset.dlcPage)
+        ? 'steam:' + row.dataset.dlcPage
+        : stubSteamApp(row.dataset.dlcPage, name)
+    )
+  );
+});
 document.addEventListener('click', event => {
   const open = event.target.closest('[data-props-open]');
   if (open) return openProps(open.dataset.propsOpen, open.dataset.propsTabOpen || 'general');
@@ -132,7 +146,7 @@ function dlcRows(list) {
   return list
     .map(
       d =>
-        `<div class="dlc-row ${d.owned ? 'owned' : ''}"><span class="dlc-name">${esc(d.name)}</span><span class="dlc-price">${dlcPrice(d)}</span><button class="link" data-open-link="https://store.steampowered.com/app/${esc(d.appId)}/" title="${t('Страница в Steam')}">↗</button></div>`
+        `<div class="dlc-row ${d.owned ? 'owned' : ''}"><button class="dlc-open" data-dlc-page="${esc(d.appId)}" title="${t('Открыть страницу дополнения')}"><span class="dlc-name">${esc(d.name)}</span><span class="dlc-price">${dlcPrice(d)}</span></button><button class="link" data-open-link="https://store.steampowered.com/app/${esc(d.appId)}/" title="${t('Страница в Steam')}">↗</button></div>`
     )
     .join('');
 }

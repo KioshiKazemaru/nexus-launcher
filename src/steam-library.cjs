@@ -169,6 +169,8 @@ async function fetchOwnedWithToken(fetcher, accountId) {
 // 11 music, 12 beta, 13 tool, 14 advertising. The library keeps what can be
 // launched and what Steam's library lists: games, demos and software.
 const LIBRARY_APP_TYPES = new Set([0, 1, 6]);
+// IStoreBrowseService type of a mod (Enderal, Lambda Wars): Steam's library lists them.
+const STORE_TYPE_MOD = 2;
 function parseStoreItems(json) {
   const items = json?.response?.store_items;
   if (!Array.isArray(items)) throw Error(t('Steam не вернул сведения о приложениях'));
@@ -645,6 +647,7 @@ module.exports = {
   filterGames,
   STEAM_TOOL_IDS,
   LIBRARY_APP_TYPES,
+  STORE_TYPE_MOD,
   storeAssets,
   decodeEntities,
   parseCommunityGamesList,

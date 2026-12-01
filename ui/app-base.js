@@ -235,6 +235,21 @@ function activeGames() {
   return demo ? window.NexusDemo.games : state.games;
 }
 const detailPrices = new Map();
+// A Steam app opened by its id alone (a DLC row of a game): enough for its store page,
+// which loads the rest (name, pictures, prices) from Steam.
+const openedStub = new Map();
+function stubSteamApp(appId, name = '') {
+  const id = 'steam:' + appId;
+  if (!openedStub.has(id))
+    openedStub.set(id, {
+      id,
+      steam: String(appId),
+      name: name || `Steam ${appId}`,
+      image: `https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/${appId}/header.jpg`,
+      storeOffers: [{ provider: 'steam', appId: String(appId), name: name || '', priceStatus: 'pending' }],
+    });
+  return id;
+}
 function game(id) {
   const owned = activeGames().find(x => x.id === id),
     found = searchState.items.find(x => x.id === id),
@@ -247,7 +262,7 @@ function game(id) {
     ]
       .flatMap(x => [...(x.items || []), ...(x.promotions || [])])
       .find(x => x.id === id),
-    saved = state.catalog.find(x => x.id === id),
+    saved = state.catalog.find(x => x.id === id) || openedStub.get(id),
     store = [saved, browse, found]
       .filter(Boolean)
       .sort((a, b) => (b.pricesUpdatedAt || 0) - (a.pricesUpdatedAt || 0))[0];

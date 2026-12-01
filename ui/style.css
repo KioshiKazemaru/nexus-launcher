@@ -8507,3 +8507,27 @@ body[data-page='community'] #content {
   background: transparent;
   color: #9fb2c8;
 }
+/* A DLC row opens the DLC's store page in Nexus */
+.dlc-open {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 4px 6px;
+  margin: -4px -6px;
+  text-align: left;
+  color: inherit;
+  background: none;
+  border-radius: 3px;
+}
+.dlc-open:hover {
+  background: #ffffff10;
+  color: var(--st-bright);
+}
+.dlc-open .dlc-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
