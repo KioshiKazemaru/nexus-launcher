@@ -65,6 +65,22 @@ class ProfileService {
       country: hit.country,
     };
   }
+  // Up to 8 Steam games played in the last two weeks, 3 at a time; failures are skipped.
+  async recentAchievements(games, force) {
+    if (!this.ctx.accounts.connected('steam').length || !this.ctx.library.achievements) return;
+    const since = Date.now() - 14 * 24 * 3600 * 1000;
+    const recentIds = new Set((this.ctx.settings.recent || []).filter(r => r.time > since).map(r => r.id));
+    const list = games
+      .filter(g => g.offers?.some(o => o.provider === 'steam'))
+      .map(g => ({ g, at: Math.max((g.lastPlayed || 0) * 1000, recentIds.has(g.id) ? since + 1 : 0) }))
+      .filter(x => x.at > since)
+      .sort((a, b) => b.at - a.at)
+      .slice(0, 8);
+    for (let i = 0; i < list.length; i += 3)
+      await Promise.all(
+        list.slice(i, i + 3).map(({ g }) => this.ctx.library.achievements(g.id, { force }).catch(() => null))
+      );
+  }
   async info({ force = false } = {}) {
     const mine = this.ctx.accounts.connected('steam')[0];
     // ↻ on the page: fresh level, badges and Steam page.
@@ -107,7 +123,15 @@ class ProfileService {
     const epicJob = Promise.all(
       this.ctx.accounts.connected('epic').map(a => this.epicProfile(a, games, force))
     );
-    const [accounts, steamProfile, epic] = await Promise.all([accountsJob, steamJob, epicJob]);
+    // «Последние достижения»: the recently played Steam games are asked fresh (the
+    // cache otherwise holds only games whose page was opened, and gets old).
+    const achievementsJob = this.recentAchievements(games, force);
+    const [accounts, steamProfile, epic] = await Promise.all([
+      accountsJob,
+      steamJob,
+      epicJob,
+      achievementsJob,
+    ]);
     return {
       steamProfile,
       epic,

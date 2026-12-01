@@ -166,17 +166,8 @@ function steamProgress(v) {
     };
   return {};
 }
-// Steam writes BytesDownloaded into the manifest only now and then (pause, stop,
-// a new stage): while it downloads, the chunks land in steamapps\downloading\<appid>.
-// Their size is the live progress, as the Steam client shows it.
-async function steamLiveProgress(root, appId, found) {
-  const p = found.progress;
-  if (!p || !['downloading', 'updating', 'paused'].includes(p.state) || !p.total) return found;
-  const bytes = await folderBytes(path.join(root, 'steamapps', 'downloading', String(appId)), 50000);
-  if (bytes <= (p.done || 0)) return found;
-  const done = Math.min(bytes, p.total);
-  return { progress: { ...p, done, percent: Math.min(99, Math.floor((done / p.total) * 100)), live: true } };
-}
+// Not the size of steamapps\downloading\<appid>: Steam allocates its files there at
+// full size when a download starts, so the folder says «99%» from the first second.
 // Bytes in a folder (the files a running Epic installation has written so far).
 async function folderBytes(dir, limit = 200000) {
   let bytes = 0,
@@ -315,6 +306,10 @@ async function scanSteam(roots) {
             appId: v.appid,
             name: v.name,
             installed: (Number(v.StateFlags) & 4) === 4,
+            // «Требуется обновление» (EAppState UpdateRequired) for a game not downloading now.
+            ...((Number(v.StateFlags) & 2) === 2 && !(Number(v.StateFlags) & (256 | 512 | 1024 | 1048576))
+              ? { updateRequired: true }
+              : {}),
             source: 'local',
             licenseUnknown: true,
             lastPlayed: Number(v.LastPlayed) || 0,
@@ -326,7 +321,7 @@ async function scanSteam(roots) {
             ...(typeof v.installdir === 'string' && v.installdir && !/[\\/]|\.\./.test(v.installdir)
               ? { installDir: path.join(root, 'steamapps', 'common', v.installdir) }
               : {}),
-            ...(await steamLiveProgress(root, v.appid, steamProgress(v))),
+            ...steamProgress(v),
           });
         }
       } catch {

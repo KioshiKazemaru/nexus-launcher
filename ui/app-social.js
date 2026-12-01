@@ -44,12 +44,15 @@ function launchOptionsBox(g) {
 }
 const newsState = new Map(); // game id → { loading } | { available, items } | { error }
 async function requestNews(id) {
-  if (!api?.gameNews || demo || newsState.has(id)) return;
+  if (!api?.gameNews || demo) return;
+  const known = newsState.get(id);
+  // A failed load (network, Steam's rate limit) is tried again after a minute, not never.
+  if (known && !(known.error && Date.now() - known.at > 60000)) return;
   newsState.set(id, { loading: true });
   try {
     newsState.set(id, await call('gameNews', id));
   } catch (e) {
-    newsState.set(id, { error: e.message });
+    newsState.set(id, { error: e.message, at: Date.now() });
   }
   if (librarySelection === id) render();
 }
@@ -74,7 +77,10 @@ function newsBox(g) {
     return `<h2>${t('НОВОСТИ')}</h2><div class="library-activity-box"><p class="hint">${t('Загружаем…')}</p></div>`;
   if (n.error)
     return `<h2>${t('НОВОСТИ')}</h2><div class="library-activity-box"><p class="watch-error">${esc(n.error)}</p></div>`;
-  if (!n.available || !Array.isArray(n.items)) return '';
+  if (!n.available || !Array.isArray(n.items))
+    return n.reason
+      ? `<h2>${t('НОВОСТИ И ОБНОВЛЕНИЯ')}</h2><div class="library-activity-box"><p class="hint">${esc(n.reason)}</p></div>`
+      : '';
   return `<h2>${t('НОВОСТИ И ОБНОВЛЕНИЯ')}</h2><div class="news-list">${
     n.items.length
       ? n.items

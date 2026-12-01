@@ -15,7 +15,13 @@ let state,
   listStore = 'all', // store of the lists: all | steam | epic
   librarySelection = null,
   libraryProvider = null,
-  librarySort = 'name',
+  librarySort = (() => {
+    try {
+      return localStorage.getItem('nexus.librarySort') || 'name';
+    } catch {
+      return 'name';
+    }
+  })(),
   libraryLimit = 120,
   collectionFilter = null,
   showHidden = false,

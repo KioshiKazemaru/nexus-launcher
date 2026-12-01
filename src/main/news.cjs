@@ -22,8 +22,13 @@ class NewsService {
     const hit = this.cache.get(appId);
     if (hit && Date.now() - hit.at < CACHE_MS && hit.list.length >= Math.min(count, hit.count))
       return hit.list;
-    const r = await this.ctx.publicFetch(n.newsUrl(appId, count), { signal: AbortSignal.timeout(15000) });
-    if (!r.ok) throw Error(`Steam: HTTP ${r.status}`);
+    const r = await this.ctx.publicFetch(n.newsUrl(appId, count), { signal: AbortSignal.timeout(30000) });
+    if (!r.ok)
+      throw Error(
+        r.status === 429
+          ? t('Steam просит подождать с запросами — новости загрузятся чуть позже')
+          : `Steam: HTTP ${r.status}`
+      );
     const list = n.parseNews(await r.json(), appId);
     this.cache.set(appId, { at: Date.now(), list, count });
     return list;

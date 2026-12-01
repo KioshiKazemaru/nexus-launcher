@@ -224,9 +224,47 @@ class AccountsService {
     if (!key.startsWith('steam:')) throw Error(t('Неизвестный аккаунт'));
     if (!this.sessions.has(key)) throw new SignedOut();
     const s = this.session(key);
-    const cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
-    // Without the sign-in cookie Steam cannot be signed in: no need to ask the network.
-    if (!cookies.some(c => c.name === 'steamLoginSecure')) throw new SignedOut();
+    let cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
+    // Without the sign-in cookie Steam cannot be signed in, unless the remembered
+    // refresh token gets a new one (it lives about a day; a browser renews it itself).
+    if (!cookies.some(c => c.name === 'steamLoginSecure')) {
+      if (!(await this.steamRefresh(key, s))) throw new SignedOut();
+      cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
+    }
+    try {
+      return await this.checkSteam(key, s, cookies);
+    } catch (e) {
+      // An expired sign-in token: renewed once with the refresh token, then checked again.
+      if (!(e instanceof SignedOut) || !(await this.steamRefresh(key, s))) throw e;
+      return this.checkSteam(key, s, await s.cookies.get({ url: 'https://store.steampowered.com/' }));
+    }
+  }
+  // Steam's own renewal of the sign-in: login.steampowered.com/jwt/refresh with the
+  // steamRefresh_steam cookie sets a fresh steamLoginSecure. True when it did.
+  async steamRefresh(key, s) {
+    const refresh = await s.cookies.get({ url: 'https://login.steampowered.com/' }).catch(() => []);
+    if (!refresh.some(c => /^steamRefresh/i.test(c.name))) return false;
+    const before = (
+      await s.cookies.get({ url: 'https://store.steampowered.com/', name: 'steamLoginSecure' })
+    )[0]?.value;
+    await s
+      .fetch(
+        'https://login.steampowered.com/jwt/refresh?redir=' +
+          encodeURIComponent('https://store.steampowered.com/'),
+        { credentials: 'include', signal: AbortSignal.timeout(20000) }
+      )
+      .catch(e => this.ctx.log?.debug('account', `${key}: refresh: ${e.message}`));
+    const after = (
+      await s.cookies.get({ url: 'https://store.steampowered.com/', name: 'steamLoginSecure' })
+    )[0]?.value;
+    const renewed = !!after && after !== before;
+    this.ctx.log?.info(
+      'account',
+      `${key}: Steam sign-in ${renewed ? 'renewed' : 'not renewed'} with the refresh token`
+    );
+    return renewed;
+  }
+  async checkSteam(key, s, cookies) {
     const cookieId = steamCookieId(cookies);
     const w = this.ctx.windows.get(key);
     if (w && new URL(w.webContents.getURL() || 'about:blank').origin === 'https://store.steampowered.com') {

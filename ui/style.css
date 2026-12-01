@@ -8246,10 +8246,11 @@ body[data-page='community'] #content {
   align-self: stretch;
   height: 0;
   min-height: 100%;
-  overflow: hidden;
-}
-.store-list-preview .preview-images > img:nth-child(n + 4) {
-  display: none;
+  /* Taller than the list (a long description, many tags): it scrolls inside. */
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #4b6b85 transparent;
 }
 /* ---- store shelves: pages with ‹ › and dots, no scrollbar (see enhanceRails) ---- */
 .rail-wrap {
@@ -8373,4 +8374,100 @@ body[data-page='community'] #content {
 }
 .rail-dots button.active {
   background: #e8f0f7;
+}
+/* ---- store page media: ‹ › on the big picture and «3 / 12» ---- */
+.sg-shot-wrap {
+  position: relative;
+}
+.sg-shot-arrow {
+  position: absolute;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 44px;
+  height: 64px;
+  padding: 0;
+  font-size: 36px;
+  line-height: 1;
+  color: #fff;
+  background: #000a;
+  opacity: 0;
+  transition: opacity 0.16s;
+  z-index: 2;
+}
+.sg-shot-arrow.left {
+  left: 0;
+  border-radius: 0 4px 4px 0;
+}
+.sg-shot-arrow.right {
+  right: 0;
+  border-radius: 4px 0 0 4px;
+}
+.sg-shot-wrap:hover .sg-shot-arrow,
+.sg-shot-arrow:focus-visible {
+  opacity: 1;
+}
+.sg-shot-count {
+  position: absolute;
+  right: 8px;
+  top: 8px;
+  padding: 2px 8px;
+  font-size: 11px;
+  color: #fff;
+  background: #000a;
+  border-radius: 10px;
+  pointer-events: none;
+}
+/* ☰ «Порядок» in the library panel */
+.sort-menu {
+  position: fixed;
+  z-index: 60;
+  min-width: 220px;
+  padding: 6px 0;
+  background: #3d4450;
+  box-shadow: 0 6px 18px #000a;
+  border-radius: 3px;
+}
+.sort-menu small {
+  display: block;
+  padding: 4px 12px 6px;
+  font-size: 11px;
+  color: #9fb2c8;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+.sort-menu button {
+  display: grid;
+  grid-template-columns: 18px 1fr;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+  font-size: 13px;
+  color: #dcdedf;
+}
+.sort-menu button span {
+  grid-column: 2;
+}
+.sort-menu button:hover {
+  background: #4e5866;
+}
+/* «Нужно на диске» next to «Установить» */
+.install-space {
+  display: grid;
+  gap: 2px;
+  padding: 0 14px;
+  font-size: 12px;
+  color: #9fb2c8;
+}
+.install-space small {
+  font-size: 10px;
+  letter-spacing: 0.05em;
+}
+.install-space strong {
+  font-size: 14px;
+  color: #dcdedf;
+}
+.install-space.short strong,
+.install-space em {
+  color: #ff7b6b;
+  font-style: normal;
 }

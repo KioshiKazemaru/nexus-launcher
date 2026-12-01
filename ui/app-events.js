@@ -506,9 +506,27 @@ const CLICK_BY_DATA = [
     async el => {
       gameShot = Number(el.dataset.gameShot) || 0;
       renderDetail();
+      showActiveShot();
     },
   ],
 ];
+// The chosen miniature stays in view in the strip under the big picture.
+function showActiveShot() {
+  const active = document.querySelector('.sg-thumbs .sg-thumb.active');
+  active?.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'smooth' });
+}
+// ← / → on the store page of a game: the previous / next picture.
+document.addEventListener('keydown', e => {
+  if (page !== 'game' || e.ctrlKey || e.altKey || e.metaKey) return;
+  if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+  if (e.target.closest?.('input, textarea, select, [contenteditable="true"], video')) return;
+  const total = Number(document.querySelector('.sg-media')?.dataset.shots) || 0;
+  if (total < 2) return;
+  e.preventDefault();
+  gameShot = (Math.min(gameShot, total - 1) + (e.key === 'ArrowRight' ? 1 : total - 1)) % total;
+  renderDetail();
+  showActiveShot();
+});
 // No prototype: an id such as "constructor" finds nothing.
 const CLICK_BY_ID = Object.create(null);
 CLICK_BY_ID['library-store'] = async el => {
@@ -933,7 +951,7 @@ const CHANGE_BY_ID = {
   'show-hidden': setAndRender(el => (showHidden = el.checked), true),
   'wish-sort': setAndRender(el => (wishSort = el.value)),
   'deals-sort': setAndRender(el => (dealsSort = el.value)),
-  'library-sort': setAndRender(el => (librarySort = el.value), true),
+  'library-sort': el => setLibrarySort(el.value),
   'notify-giveaways': async el => (state = await call('notifyGiveaways', el.checked)),
   'notify-wish-sales': async el => (state = await call('notifyWishSales', el.checked)),
   'auto-update': async el => (state = await call('autoUpdate', el.checked)),

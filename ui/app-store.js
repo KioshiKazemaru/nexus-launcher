@@ -657,11 +657,29 @@ function filteredLibrary() {
       )
     );
   if (query) list = list.filter(g => g.name.toLowerCase().includes(query.toLowerCase()));
-  if (librarySort === 'recent')
-    list = [...list].sort((a, b) => lastPlayedAt(b) - lastPlayedAt(a) || a.name.localeCompare(b.name));
-  if (librarySort === 'playtime')
-    list = [...list].sort((a, b) => (b.playtime || 0) - (a.playtime || 0) || a.name.localeCompare(b.name));
-  return list;
+  return sortLibrary(list);
+}
+// The library's order (☰ in the panel, «Порядок» over the grid): the same everywhere.
+const isInstalled = g => g.offers?.some(o => o.installed);
+const gameSize = g => Math.max(0, ...(g.offers || []).map(o => Number(o.sizeOnDisk || o.installSize) || 0));
+const LIBRARY_SORTS = {
+  name: (a, b) => 0,
+  recent: (a, b) => lastPlayedAt(b) - lastPlayedAt(a),
+  playtime: (a, b) => (b.playtime || 0) - (a.playtime || 0),
+  installed: (a, b) => isInstalled(b) - isInstalled(a),
+  size: (a, b) => gameSize(b) - gameSize(a),
+};
+function sortLibrary(list) {
+  const by = LIBRARY_SORTS[librarySort] || LIBRARY_SORTS.name;
+  return [...list].sort((a, b) => by(a, b) || a.name.localeCompare(b.name));
+}
+function setLibrarySort(value) {
+  if (!LIBRARY_SORTS[value]) return;
+  librarySort = value;
+  try {
+    localStorage.setItem('nexus.librarySort', value);
+  } catch {}
+  render();
 }
 // Latest of: launch through Nexus, Steam/Epic "last played" (seconds).
 function lastPlayedAt(g) {
@@ -781,7 +799,12 @@ function libraryTools() {
   return parts.length ? `<div class="library-tools">${parts.join('')}</div>` : '';
 }
 function sortControl() {
-  return `<label class="library-sort">${t('Порядок')} <select id="library-sort"><option value="name" ${librarySort === 'name' ? 'selected' : ''}>${t('По названию')}</option><option value="recent" ${librarySort === 'recent' ? 'selected' : ''}>${t('Недавно запущенные')}</option><option value="playtime" ${librarySort === 'playtime' ? 'selected' : ''}>${t('Больше всего времени')}</option></select></label>`;
+  return `<label class="library-sort">${t('Порядок')} <select id="library-sort">${Object.entries(SORT_NAMES)
+    .map(
+      ([v, n]) =>
+        `<option value="${v}" ${librarySort === v ? 'selected' : ''}>${n[0].toUpperCase() + n.slice(1)}</option>`
+    )
+    .join('')}</select></label>`;
 }
 function epicImportPanel() {
   return `<section class="settings-card epic-import-panel"><h3>${t('Запасной импорт Epic · Legendary')}</h3><p>${t('Нужен только если Epic не отдаёт библиотеку после входа. После входа в Legendary выполните')} <code>legendary list --json &gt; epic-games.json</code> ${t('в CMD и выберите полученный файл. Дополнения и Unreal-ассеты не смешиваются с играми. Перед импортом Nexus спросит, какому из подключённых аккаунтов Epic принадлежит файл.')}</p><button class="secondary" id="import-legendary" ${state.accounts.epic?.status === 'connected' ? '' : 'disabled'}>${t('Импортировать JSON Legendary')}</button><p class="hint">${t('Nexus читает только названия и идентификаторы игр, не переносит пароли или сеанс Legendary. Импортированный список остаётся доступным при повторном входе в тот же аккаунт.')}</p></section>`;

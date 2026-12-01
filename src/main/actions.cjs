@@ -76,6 +76,8 @@ class ActionsService {
     return (o.provider === 'epic' && system.features().epicDownloads) || o.provider === 'steam';
   }
   async installWithNexus(o, id, provider) {
+    // Once it is installed, a desktop shortcut follows (setting «Ярлык после установки»).
+    this.ctx.shortcuts?.expect(id);
     const r = await (o.provider === 'epic' ? this.ctx.epicInstall : this.ctx.steamInstall).install(id);
     const how =
       r.how === 'client'

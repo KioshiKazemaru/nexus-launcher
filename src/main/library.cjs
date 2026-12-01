@@ -272,10 +272,6 @@ class LibraryService {
       // The name for the «Загрузки» row, also for a game not in the library yet.
       if (!p.title && o.name) p.title = o.name;
       const old = previous[key];
-      // Steam's manifest may still say «paused» for a download that runs: the
-      // files growing since the last scan say otherwise.
-      if (p.state === 'paused' && p.live && old && Number.isFinite(old.done) && p.done > old.done)
-        p.state = 'downloading';
       if (
         old &&
         old.state === p.state &&
@@ -530,6 +526,7 @@ class LibraryService {
     this.suggestionsCache = null;
     if (remapGameIds(settings, games)) this.ctx.storage.saveSettings();
     this.ctx.hub.publish();
+    this.ctx.shortcuts?.libraryChanged?.(games);
     this.hydrateArt().catch(e => this.ctx.log?.warn('art', e.message));
     this.hydrateSteamAssets();
     this.ctx.integrations.enqueue(games);

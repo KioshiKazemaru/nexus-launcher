@@ -132,3 +132,32 @@ test('«Свойства»: tabs, the reused boxes, menu items for it and the sh
   assert.ok(ui('app-library.js').includes('storeDlcSection(g)'), 'DLC on the store page');
   assert.ok(ui('app-library.js').includes('dlcSummary(owned)'), 'DLC on the library page');
 });
+
+test('shortcuts: one after an install through Nexus; removed games lose theirs and the store .url', async () => {
+  const { s, ctx, links, dir } = fixture('win32');
+  const game = id => ctx.library.games.find(g => g.id === id);
+  game('steam:570').offers[0].appId = '570';
+  game('epic:x').offers[0].appId = 'Fortnite';
+  s.libraryChanged(ctx.library.games); // the first scan: nothing changes
+  // epic:x is installed through Nexus → a shortcut once the library sees it installed.
+  s.expect('epic:x');
+  game('epic:x').offers[0].installed = true;
+  s.libraryChanged(ctx.library.games);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(links.length, 1);
+  assert.equal(links[0].file, path.join(dir, 'Not here.lnk'));
+  // Steam's own desktop shortcut of Dota 2, and an unrelated one.
+  fs.writeFileSync(path.join(dir, 'Dota 2.url'), '[InternetShortcut]\r\nURL=steam://rungameid/570\r\n');
+  fs.writeFileSync(path.join(dir, 'Other.url'), '[InternetShortcut]\r\nURL=steam://rungameid/730\r\n');
+  game('steam:570').offers[0].installed = false;
+  s.libraryChanged(ctx.library.games);
+  assert.equal(fs.existsSync(path.join(dir, 'Dota 2.url')), false, 'the Steam shortcut of the removed game');
+  assert.equal(fs.existsSync(path.join(dir, 'Other.url')), true, 'other shortcuts stay');
+  // Turned off: no shortcut after an install.
+  ctx.settings.shortcutOnInstall = false;
+  s.expect('steam:570');
+  game('steam:570').offers[0].installed = true;
+  s.libraryChanged(ctx.library.games);
+  await new Promise(r => setTimeout(r, 20));
+  assert.equal(links.length, 1);
+});

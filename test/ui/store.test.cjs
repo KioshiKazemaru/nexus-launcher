@@ -707,8 +707,9 @@ test(
       const boxes = await panel
         .locator('.preview-images > img')
         .evaluateAll(list => list.filter(i => i.offsetParent).map(i => i.getBoundingClientRect().left));
-      // Up to three are shown: the preview is never taller than the list beside it.
-      assert.ok(boxes.length >= 1 && boxes.length <= 3, 'up to three screenshots shown');
+      // All screenshots are there; the preview scrolls inside when taller than the list.
+      assert.equal(boxes.length, 4);
+      assert.equal(await panel.evaluate(el => getComputedStyle(el).overflowY), 'auto');
       assert.equal(new Set(boxes.map(Math.round)).size, 1, 'screenshots one under another');
       // Epic game without a gallery: no placeholder tags, the cover keeps its own space.
       await p.hover('.store-list-row[data-list-preview="epic:e3"]');

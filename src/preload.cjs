@@ -56,6 +56,7 @@ const channels = [
   'checkUpdates',
   'downloadSettings',
   'installOptions',
+  'installSize',
   'chooseInstallRoot',
   'startInstall',
   'gameDlcs',

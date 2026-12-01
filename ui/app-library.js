@@ -81,7 +81,7 @@ function downloadsPage() {
             ? `<button class="secondary" data-uninstall="${esc(p.provider)}" data-game-id="${esc(id)}">${t('Удалить снова')}</button>`
             : p.state === 'uninstalling'
               ? ''
-              : `<button class="secondary" data-client-downloads="${esc(p.provider)}" title="${t('Пауза, отмена и очередь — в клиенте {0}', [esc(names[p.provider] || '')])}">${t('Открыть в {0}', [esc(p.provider === 'epic' ? 'Epic' : 'Steam')])}</button>`
+              : `<button class="secondary" data-client-downloads="${esc(p.provider)}" title="${t('Пауза, отмена и очередь — в клиенте {0}', [esc(names[p.provider] || '')])}">❚❚ ${t('Пауза / отмена в {0}', [esc(p.provider === 'epic' ? 'Epic' : 'Steam')])}</button>`
       }</div>${p.error ? `<p class="download-error">${esc(p.error)}</p>` : ''}</article>`;
     })
     .join('');
@@ -89,7 +89,37 @@ function downloadsPage() {
     rows
       ? `<div class="download-list">${rows}</div>`
       : `<div class="empty"><h2>${t('Нет активных загрузок')}</h2><p>${t('Когда Steam или Epic Games начнут устанавливать или обновлять игру, она появится здесь.')}</p></div>`
-  }`;
+  }${pendingUpdates()}`;
+}
+// Not downloaded yet: Epic games with a newer build, Steam games Steam marked «Требуется обновление».
+function pendingUpdates() {
+  const busy = new Set(Object.keys(state.progress || {}));
+  const items = [];
+  for (const [id, version] of Object.entries(state.updates || {}))
+    if (!busy.has(id) && game(id))
+      items.push({ g: game(id), provider: 'epic', note: t('Новая версия: {0}', [version]) });
+  for (const g of activeGames())
+    for (const o of g.offers || [])
+      if (
+        o.provider === 'steam' &&
+        o.updateRequired &&
+        !o.progress &&
+        !busy.has(g.id) &&
+        !busy.has(`steam:${o.appId}`)
+      )
+        items.push({
+          g,
+          provider: 'steam',
+          note: t('Steam скачает обновление при запуске или в своей очереди'),
+        });
+  if (!items.length) return '';
+  const row = ({ g, provider, note }) =>
+    `<article class="download-row update-pending"><button class="download-art" data-detail="${esc(g.id)}">${artTag(g)}</button><div class="download-main"><div class="download-title"><strong>${esc(g.name)}</strong><span class="pill ${provider === 'steam' ? 'blue' : ''}">${names[provider]}</span></div><div class="download-state"><span>${esc(note)}</span></div></div><div class="download-actions">${
+      provider === 'epic'
+        ? `<button class="secondary" data-download-action="update" data-download-id="${esc(g.id)}">⟳ ${t('Обновить')}</button>`
+        : `<button class="secondary" data-client-downloads="steam">${t('Открыть в {0}', ['Steam'])}</button>`
+    }</div></article>`;
+  return `<div class="section-head downloads-updates"><h2>${t('ДОСТУПНЫ ОБНОВЛЕНИЯ')} <span>(${items.length})</span></h2></div><div class="download-list">${items.map(row).join('')}</div>`;
 }
 // ---- "Хранилище": drives and the games on them ----------------------------------------
 let storageState = { loading: false, data: null, error: '' };
@@ -354,7 +384,26 @@ function libraryGameActions(g, owned, preferred, played) {
     ) +
     fact(t('ВЫ ИГРАЛИ'), owned.playtime ? hours(owned.playtime) : '—');
   const buttons = `${clientButtons(preferred)}<button class="secondary" id="library-hide" title="${owned.hidden ? t('Показать в библиотеке') : t('Скрыть из библиотеки')}">${owned.hidden ? '👁 ' + t('Показать') : t('Скрыть')}</button><button class="secondary" id="library-favorite" aria-label="${t('Избранное')}">${has('favorites', g.id) ? '★' : '☆'}</button><button class="secondary" id="library-wish" aria-label="${t('Желаемое')}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="secondary" data-props-open="${esc(g.id)}" aria-label="${t('Свойства')}" title="${t('Свойства')}">⚙</button>`;
-  return `<div class="library-game-actions">${main}<div class="library-game-launch">${facts}</div>${progressLine(owned)}<div class="library-game-right">${buttons}</div></div>`;
+  return `<div class="library-game-actions">${main}<div class="library-game-launch">${facts}</div>${progressLine(owned)}${installSpaceLine(owned)}<div class="library-game-right">${buttons}</div></div>`;
+}
+// Not installed yet: how much it needs and how much is free, before «Установить».
+const installSpace = new Map(); // game id → { loading } | info | null
+function installSpaceLine(owned) {
+  if (demo || !api?.installSize || owned.offers?.some(o => o.installed) || state.progress?.[owned.id])
+    return '';
+  if (!installSpace.has(owned.id)) {
+    installSpace.set(owned.id, { loading: true });
+    call('installSize', owned.id)
+      .then(info => installSpace.set(owned.id, info || null))
+      .catch(() => installSpace.set(owned.id, null))
+      .finally(() => librarySelection === owned.id && render());
+    return '';
+  }
+  const x = installSpace.get(owned.id);
+  if (!x || x.loading || !x.need) return '';
+  const short = x.free && x.free < x.need;
+  const drive = x.where ? x.where.slice(0, 2).toUpperCase() : '';
+  return `<div class="install-space ${short ? 'short' : ''}"><small>${t('НУЖНО НА ДИСКЕ')}</small><strong>≈ ${bytesText(x.need)}</strong>${x.download && x.download !== x.need ? `<span>${t('скачать {0}', [bytesText(x.download)])}</span>` : ''}${x.free ? `<span>${t('свободно {0}', [bytesText(x.free)])}${drive ? ' · ' + esc(drive) : ''}</span>` : ''}${short ? `<em>${t('Не хватает места')}</em>` : ''}</div>`;
 }
 // Left column: description, tags, collections, launch settings, platforms, news.
 function libraryGameAbout(g, owned, preferred) {
@@ -462,6 +511,8 @@ const SORT_NAMES = {
   name: t('по названию'),
   recent: t('недавно запущенные'),
   playtime: t('больше всего времени'),
+  installed: t('сначала установленные'),
+  size: t('по размеру на диске'),
 };
 // Steam app id → how many friends play it now (the green mark next to a game).
 function friendsPlaying() {
@@ -583,13 +634,7 @@ document.addEventListener('click', event => {
   const el = event.target.closest('#library-tree [data-tree-group], #side-sort, #side-recent');
   if (!el) return;
   if (el.id === 'side-recent') return toggleTreeRecent();
-  if (el.id === 'side-sort') {
-    const order = Object.keys(SORT_NAMES);
-    librarySort = order[(order.indexOf(librarySort) + 1) % order.length];
-    render();
-    toast(t('Порядок:') + ' ' + SORT_NAMES[librarySort]);
-    return;
-  }
+  if (el.id === 'side-sort') return toggleSortMenu(el);
   toggleTreeGroup(el.dataset.treeGroup);
 });
 document.addEventListener('change', event => {
@@ -799,7 +844,7 @@ function launchCard() {
     t(
       'Игры Epic Nexus скачивает сам с серверов Epic (как Legendary): с паузой, докачкой, обновлениями и проверкой файлов. Игры Steam скачивает Steam в фоне, без своего окна.'
     )
-  )}</section>`;
+  )}${state.platform === 'win32' || !state.platform ? check('shortcutOnInstall', t('Создавать ярлык на рабочем столе после установки'), t('Ярлык с иконкой игры. Когда игра удалена, Nexus убирает и её ярлык, и ярлык Steam или Epic.')) : ''}</section>`;
 }
 // "Загрузки": speed limit, allowed hours, auto-updates, notifications.
 function downloadsCard() {
@@ -1322,7 +1367,12 @@ function sgMedia(g, sp) {
   const thumb = (x, i) =>
     `<button class="sg-thumb ${x.movie ? 'movie' : ''} ${x === cur ? 'active' : ''}" data-game-shot="${i}" aria-label="${x.movie ? t('Трейлер:') + ' ' + esc(x.name) : t('Скриншот') + ' ' + (i + 1)}"><img src="${esc(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer"></button>`;
   const strip = items.length > 1 ? `<div class="sg-thumbs">${items.map(thumb).join('')}</div>` : '';
-  return `<div class="sg-media">${main}${strip}</div>`;
+  const index = cur ? items.indexOf(cur) : 0;
+  const arrows =
+    items.length > 1
+      ? `<button class="sg-shot-arrow left" data-game-shot="${(index - 1 + items.length) % items.length}" aria-label="${t('Предыдущее')}">‹</button><button class="sg-shot-arrow right" data-game-shot="${(index + 1) % items.length}" aria-label="${t('Следующее')}">›</button><span class="sg-shot-count">${index + 1} / ${items.length}</span>`
+      : '';
+  return `<div class="sg-media" data-shots="${items.length}"><div class="sg-shot-wrap">${main}${arrows}</div>${strip}</div>`;
 }
 // Beside the media: capsule, summary, reviews, release, developer, tags.
 function sgSide(g, sp, c) {
@@ -1778,5 +1828,42 @@ function otherGamesDialog(list, asked = false) {
       );
     });
     d.showModal();
+  });
+}
+
+// ☰ in the panel: the list of orders, the current one ticked.
+function toggleSortMenu(button) {
+  const open = document.getElementById('sort-menu');
+  if (open) return open.remove();
+  const menu = document.createElement('div');
+  menu.id = 'sort-menu';
+  menu.className = 'sort-menu';
+  menu.setAttribute('role', 'menu');
+  menu.innerHTML = `<small>${t('Порядок')}</small>${Object.entries(SORT_NAMES)
+    .map(
+      ([v, n]) =>
+        `<button role="menuitemradio" aria-checked="${librarySort === v}" data-sort="${v}">${librarySort === v ? '✓' : ''}<span>${n[0].toUpperCase() + n.slice(1)}</span></button>`
+    )
+    .join('')}`;
+  const box = button.getBoundingClientRect();
+  menu.style.left = `${Math.round(box.left)}px`;
+  menu.style.top = `${Math.round(box.bottom + 4)}px`;
+  document.body.append(menu);
+  const close = e => {
+    if (e.type === 'keydown' && e.key !== 'Escape') return;
+    if (e.type === 'click' && (menu.contains(e.target) || button.contains(e.target))) return;
+    menu.remove();
+    document.removeEventListener('click', close, true);
+    document.removeEventListener('keydown', close, true);
+  };
+  setTimeout(() => {
+    document.addEventListener('click', close, true);
+    document.addEventListener('keydown', close, true);
+  });
+  menu.addEventListener('click', e => {
+    const item = e.target.closest('[data-sort]');
+    if (!item) return;
+    menu.remove();
+    setLibrarySort(item.dataset.sort);
   });
 }

@@ -159,6 +159,22 @@ class SteamInstaller {
       return { name: '', installdir: '', size: 0, download: 0 };
     }
   }
+  // Before installing: the size Steam names for the game and the most free space
+  // among the Steam libraries. { need, download, free, where } (0 when unknown).
+  async sizeInfo(gameId) {
+    const g = (this.ctx.library.games || []).find(x => x.id === gameId);
+    const offer = g?.offers.find(o => o.provider === 'steam');
+    if (!offer || offer.installed || !/^\d+$/.test(String(offer.appId))) return null;
+    const info = await this.appInfo(String(offer.appId));
+    const libs = await steamLibraries(this.ctx.library.local?.steamRoots).catch(() => []);
+    const best = [...libs].sort((a, b) => b.free - a.free)[0];
+    return {
+      need: info.size || 0,
+      download: info.download || 0,
+      free: best?.free || 0,
+      where: best?.path || '',
+    };
+  }
   // Returns { how: 'steam-download' | 'client' | 'canceled' }.
   async install(gameId) {
     const g = (this.ctx.library.games || []).find(x => x.id === gameId);

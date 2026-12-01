@@ -86,7 +86,20 @@ class Shortcuts {
     const args = [...(this.app.isPackaged ? [] : [this.app.getAppPath()]), PLAY + id];
     return { exe, args };
   }
-  create(id) {
+  async createWithIcon(id) {
+    const o = this.offer(this.game(id));
+    let icon = '';
+    if (this.platform === 'win32' && o) {
+      const dir = o.installDir || o.installLocation || '';
+      if (o.exe && /\.exe$/i.test(o.exe)) icon = o.exe;
+      else if (dir)
+        icon = await require('../other-games.cjs')
+          .mainExe(dir)
+          .catch(() => '');
+    }
+    return this.create(id, { icon });
+  }
+  create(id, options = {}) {
     if (!this.supported()) throw Error(t('На этой системе Nexus пока не создаёт ярлыки'));
     const g = this.game(id);
     if (!g || !GAME_ID.test(id)) throw Error(t('Игра не найдена'));
@@ -100,7 +113,8 @@ class Shortcuts {
         target: exe,
         args: quoted,
         description: `${g.name} · Nexus Launcher`,
-        icon: exe,
+        // The game's own icon: its main .exe; Nexus's when it is not found.
+        icon: options.icon || exe,
         iconIndex: 0,
       });
       if (!ok) throw Error(t('Windows не создал ярлык'));
@@ -135,6 +149,73 @@ class Shortcuts {
       else if (!this.exists(id)) {
         delete this.list()[id];
         this.ctx.storage.saveSettings();
+      }
+    }
+  }
+  // A game Nexus was asked to install: its shortcut is made once it is installed.
+  expect(id) {
+    if (GAME_ID.test(String(id || ''))) (this.expected ||= new Set()).add(id);
+  }
+  // After every library rebuild: new installs get their shortcut, removed games lose
+  // Nexus's shortcut and the store's own one (Steam / Epic .url on the desktop).
+  libraryChanged(games) {
+    if (!this.supported()) return;
+    const installed = new Set(games.filter(g => g.offers.some(o => o.installed)).map(g => g.id));
+    const before = this.installed;
+    this.installed = installed;
+    if (!before) return; // the first scan after start: nothing changed yet
+    for (const id of installed) {
+      if (before.has(id) || !this.expected?.has(id)) continue;
+      this.expected.delete(id);
+      if (this.ctx.settings.shortcutOnInstall === false || this.exists(id)) continue;
+      this.createWithIcon(id).catch(e => this.ctx.log.warn('shortcuts', `${id}: ${e.message}`));
+    }
+    for (const id of before) {
+      if (installed.has(id)) continue;
+      const g = games.find(x => x.id === id);
+      if (!g) continue;
+      if (this.list()[id]) this.remove(id);
+      this.removeStoreShortcuts(g);
+    }
+  }
+  // The .url shortcuts Steam and Epic put on the desktop for a game, found by their link.
+  removeStoreShortcuts(g) {
+    if (this.platform !== 'win32') return;
+    if (!(g.offers || []).some(o => (o.provider === 'steam' || o.provider === 'epic') && o.appId)) return;
+    let dir, names;
+    try {
+      dir = this.app.getPath('desktop');
+      names = this.fs.readdirSync(dir).filter(n => /\.url$/i.test(n));
+    } catch {
+      return;
+    }
+    for (const name of names) {
+      const file = path.join(dir, name);
+      let text = '';
+      try {
+        if (this.fs.statSync(file).size > 8192) continue;
+        text = this.fs.readFileSync(file, 'utf8');
+      } catch {
+        continue;
+      }
+      const url = (/^URL=(.+)$/im.exec(text)?.[1] || '').trim();
+      const steam = g.offers.some(
+        o => o.provider === 'steam' && url.toLowerCase() === `steam://rungameid/${o.appId}`
+      );
+      const epic = g.offers.some(
+        o =>
+          o.provider === 'epic' &&
+          /^com\.epicgames\.launcher:\/\/apps\//i.test(url) &&
+          decodeURIComponent(url.split('?')[0].split('/').pop() || '')
+            .split(':')
+            .includes(String(o.appId))
+      );
+      if (!steam && !epic) continue;
+      try {
+        this.fs.rmSync(file, { force: true });
+        this.ctx.log.info('shortcuts', `removed the store shortcut of ${g.id}`);
+      } catch (e) {
+        this.ctx.log.warn('shortcuts', e.message);
       }
     }
   }

@@ -12,6 +12,7 @@ const LAUNCH_SETTINGS = [
   'steamSilent',
   'steamCloseAfter',
   'nexusDownloads',
+  'shortcutOnInstall',
 ];
 
 function registerGamesIpc(register, ctx) {
@@ -57,10 +58,27 @@ function registerGamesIpc(register, ctx) {
   }));
   // The install window: sizes, folder, optional parts and DLC of an Epic game.
   register('installOptions', v => ctx.epicInstall.options(gameId(v)));
+  // «Нужно ≈ N ГБ · свободно M ГБ» next to «Установить» in the library.
+  register(
+    'installSize',
+    async v => {
+      const id = gameId(v);
+      const g = (ctx.library.games || []).find(x => x.id === id);
+      if (!g || g.offers.some(o => o.installed)) return null;
+      if (g.offers.some(o => o.provider === 'steam')) return ctx.steamInstall.sizeInfo(id);
+      if (g.offers.some(o => o.provider === 'epic')) {
+        const o = await ctx.epicInstall.options(id);
+        return { need: o.installSize, download: o.downloadSize, free: o.free, where: o.root };
+      }
+      return null;
+    },
+    { quiet: true }
+  );
   register('chooseInstallRoot', v => ctx.epicInstall.chooseRoot(typeof v === 'string' ? v : ''));
   register('startInstall', async p => {
     const tags = p?.tags === null ? null : Array.isArray(p?.tags) ? p.tags.slice(0, 200).map(String) : null;
     const dlcs = Array.isArray(p?.dlcs) ? p.dlcs.slice(0, 200).map(String) : [];
+    ctx.shortcuts?.expect(gameId(p?.id));
     const result = await ctx.epicInstall.start(gameId(p?.id), { root: String(p?.root || ''), tags, dlcs });
     return { result, state: ctx.hub.reply() };
   });

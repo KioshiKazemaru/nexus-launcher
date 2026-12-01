@@ -42,6 +42,8 @@ const defaults = () => ({
   otherIgnored: [],
   // Friend and chat notifications as Windows notifications instead of the Nexus popup.
   nativeNotifications: false,
+  // A desktop shortcut for a game installed through Nexus.
+  shortcutOnInstall: true,
   steamRoot: '',
   autoStart: false,
   storeCountry: 'US',
