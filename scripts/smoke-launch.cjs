@@ -89,9 +89,16 @@ async function run() {
     );
   } finally {
     child.kill();
-    await sleep(1500);
+    for (let i = 0; i < 20 && exited === null; i++) await sleep(250);
     if (exited === null) child.kill('SIGKILL');
-    fs.rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 500 });
+    // Electron's helper processes may still write their cache for a moment after the
+    // main one quits (macOS): a leftover temporary folder must not fail the check.
+    await sleep(1000);
+    try {
+      fs.rmSync(profile, { recursive: true, force: true, maxRetries: 10, retryDelay: 500 });
+    } catch (e) {
+      console.log(`smoke: the temporary profile stays (${e.code || e.message})`);
+    }
   }
 }
 
