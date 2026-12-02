@@ -89,14 +89,45 @@ function parseOwnedGames(json, accountId) {
 }
 
 // Session Web API token of the signed-in store account (checked against accountId).
-async function sessionToken(fetcher, accountId) {
+// The sign-in cookie steamLoginSecure is "<steamid>||<JWT>"; that JWT is an access
+// token Steam's Web API takes (Steam removed pointssummary/ajaxgetasyncconfig in
+// December 2026: it now redirects to the account page). '' when absent, foreign or
+// expiring within 5 minutes.
+function cookieToken(value, accountId, now = Date.now()) {
+  let jwt = '';
+  try {
+    jwt = decodeURIComponent(String(value || '')).split('||')[1] || '';
+  } catch {
+    return '';
+  }
+  if (!/^[A-Za-z0-9._-]{20,4096}$/.test(jwt)) return '';
+  if (tokenSteamId(jwt) !== String(accountId)) return '';
+  return tokenExpiry(jwt) > now + 300000 ? jwt : '';
+}
+// The freshest usable token among the store's and the community's sign-in cookies.
+async function sessionCookieToken(session, accountId) {
+  if (!session?.cookies) return '';
+  const tokens = [];
+  for (const url of ['https://store.steampowered.com/', 'https://steamcommunity.com/']) {
+    const c = await session.cookies.get({ url, name: 'steamLoginSecure' }).catch(() => []);
+    const token = cookieToken(c[0]?.value, accountId);
+    if (token) tokens.push(token);
+  }
+  return tokens.sort((a, b) => tokenExpiry(b) - tokenExpiry(a))[0] || '';
+}
+async function sessionToken(fetcher, accountId, session = null) {
+  const fromCookie = await sessionCookieToken(session, accountId);
+  if (fromCookie) return fromCookie;
   const config = await fetcher('https://store.steampowered.com/pointssummary/ajaxgetasyncconfig', {
     credentials: 'include',
     cache: 'no-store',
     signal: AbortSignal.timeout(9000),
   });
   if (!config.ok) throw Error(t('Steam: HTTP {0} при получении токена сессии', [config.status]));
-  const token = parseAsyncConfig(await config.json());
+  // A page instead of JSON: signed out, or the address no longer gives the token.
+  const json = await config.json().catch(() => null);
+  if (!json) throw Error(t('Steam не выдал токен сессии — войдите в Steam заново в «Аккаунтах»'));
+  const token = parseAsyncConfig(json);
   if (!token) throw Error(t('Steam не выдал токен сессии'));
   const sub = tokenSteamId(token);
   if (sub && sub !== accountId) throw Error(t('Токен Steam относится к другому аккаунту'));
@@ -117,11 +148,11 @@ function tokenExpiry(token) {
     return 0;
   }
 }
-async function cachedSessionToken(fetcher, accountId, { force = false } = {}) {
+async function cachedSessionToken(fetcher, accountId, { force = false, session = null } = {}) {
   const hit = tokenCache.get(accountId);
   if (!force && hit?.pending) return hit.pending;
   if (!force && hit?.token && Date.now() < hit.until) return hit.token;
-  const pending = sessionToken(fetcher, accountId).then(
+  const pending = sessionToken(fetcher, accountId, session).then(
     token => {
       const exp = tokenExpiry(token);
       const until = Math.min(Date.now() + 6 * 3600000, exp ? exp - 600000 : Date.now() + 3600000);
@@ -141,8 +172,8 @@ function forgetSessionToken(accountId) {
   else tokenCache.delete(accountId);
 }
 
-async function fetchOwnedWithToken(fetcher, accountId) {
-  const token = await sessionToken(fetcher, accountId);
+async function fetchOwnedWithToken(fetcher, accountId, session = null) {
+  const token = await sessionToken(fetcher, accountId, session);
   const u = new URL('https://api.steampowered.com/IPlayerService/GetOwnedGames/v1/');
   u.search = new URLSearchParams({
     access_token: token,
@@ -630,6 +661,8 @@ module.exports = {
   toAccountId32,
   ownedOffer,
   parseAsyncConfig,
+  cookieToken,
+  sessionCookieToken,
   tokenSteamId,
   parseOwnedGames,
   sessionToken,

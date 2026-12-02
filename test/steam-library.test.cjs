@@ -278,3 +278,32 @@ test('session token: asked once for parallel calls, kept until it nearly expires
   );
   assert.equal(asks, 3);
 });
+
+// Steam removed pointssummary/ajaxgetasyncconfig (December 2026); the sign-in cookie's
+// JWT is the access token the Web API takes.
+test('session token: taken from the freshest steamLoginSecure cookie of this account', async () => {
+  const token = (sub, exp) =>
+    ['x', Buffer.from(JSON.stringify({ sub, exp })).toString('base64url'), 'sig'].join('.');
+  const now = Math.floor(Date.now() / 1000);
+  const store = token(id, now + 3600),
+    community = token(id, now + 80000);
+  const cookie = t => encodeURIComponent(`${id}||${t}`);
+  assert.equal(s.cookieToken(cookie(store), id), store);
+  assert.equal(s.cookieToken(cookie(token('76561198000000001', now + 3600)), id), '', 'another account');
+  assert.equal(s.cookieToken(cookie(token(id, now + 60)), id), '', 'about to expire');
+  assert.equal(s.cookieToken('garbage', id), '');
+  const jar = {
+    'https://store.steampowered.com/': cookie(store),
+    'https://steamcommunity.com/': cookie(community),
+  };
+  const session = { cookies: { get: async ({ url }) => (jar[url] ? [{ value: jar[url] }] : []) } };
+  let asked = 0;
+  const fetcher = async () => {
+    asked++;
+    return { ok: true, json: async () => Promise.reject(Error('page')) };
+  };
+  assert.equal(await s.sessionToken(fetcher, id, session), community, 'the one that lives longer');
+  assert.equal(asked, 0, 'no request when a cookie has the token');
+  // No usable cookie: the old address, which now answers with a page, gives a clear error.
+  await assert.rejects(s.sessionToken(fetcher, id, { cookies: { get: async () => [] } }), /войдите в Steam/);
+});

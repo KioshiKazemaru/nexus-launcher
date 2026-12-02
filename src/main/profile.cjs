@@ -16,7 +16,7 @@ class ProfileService {
     const hit = this.badges.get(account.id);
     if (hit && Date.now() - hit.at < CACHE_MS) return hit.value;
     const s = this.ctx.accounts.session(account.key);
-    const token = await steamLib.cachedSessionToken((u, o) => s.fetch(u, o), account.id);
+    const token = await steamLib.cachedSessionToken((u, o) => s.fetch(u, o), account.id, { session: s });
     const u = new URL('https://api.steampowered.com/IPlayerService/GetBadges/v1/');
     u.search = new URLSearchParams({ access_token: token, steamid: account.id });
     const r = await this.ctx.publicFetch(u.href, { signal: AbortSignal.timeout(15000) });

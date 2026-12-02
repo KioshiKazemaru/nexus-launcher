@@ -510,6 +510,10 @@ function renderFriends() {
   const online = steamAll.filter(f => f.status !== 'offline').length;
   const unread = Object.values(unreadChats).reduce((n, x) => n + (Number(x) || 0), 0);
   count.textContent = friendsState.data ? `· ${t('{0} в сети', [online])}` : '';
+  // The friend list of «О ком уведомлять» in the settings, once the friends have come.
+  const notifyBox = $('#notify-friends');
+  if (notifyBox && friendsState.data && typeof notifyFriendList === 'function')
+    notifyBox.innerHTML = notifyFriendList();
   if (typeof renderClientMenu === 'function') renderClientMenu();
   const badge = $('#friends-unread');
   if (badge) {

@@ -85,6 +85,9 @@ const defaults = () => ({
   showPlaying: true,
   notifyFriendOnline: false,
   notifyFriendGame: true,
+  // About whom: 'all' friends or only the 'selected' ones ("steam:<id>", "epic:<id>").
+  notifyWho: 'all',
+  notifyFriends: [],
   notifyAchievements: true,
   // «Активность друзей»: what is recorded and how many days it is kept.
   activityRecord: true,

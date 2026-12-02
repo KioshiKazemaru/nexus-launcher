@@ -566,7 +566,7 @@ class LibraryService {
       const s = this.ctx.accounts.session(key);
       const sessionFetch = (url, options) => s.fetch(url, options);
       try {
-        const token = await steamLib.cachedSessionToken(sessionFetch, accountId);
+        const token = await steamLib.cachedSessionToken(sessionFetch, accountId, { session: s });
         let result;
         try {
           result = await family.fetchFamily(this.ctx.publicFetch, token, accountId);
@@ -889,7 +889,7 @@ class LibraryService {
     const errors = [];
     // 1. Session token → GetOwnedGames: only games, with names and playtime.
     try {
-      const offers = await steamLib.fetchOwnedWithToken(sessionFetch, accountId);
+      const offers = await steamLib.fetchOwnedWithToken(sessionFetch, accountId, s);
       if (offers.length) {
         // GetOwnedGames leaves out games some licences give (free games added to the
         // library, retired free-to-play titles, game packs, mods): the Steam client
@@ -1357,7 +1357,9 @@ class LibraryService {
     let api = null,
       xml = null;
     try {
-      const token = await steamLib.cachedSessionToken((url, o) => s.fetch(url, o), account.id);
+      const token = await steamLib.cachedSessionToken((url, o) => s.fetch(url, o), account.id, {
+        session: s,
+      });
       const u = new URL('https://api.steampowered.com/ISteamUserStats/GetPlayerAchievements/v1/');
       u.search = new URLSearchParams({
         access_token: token,

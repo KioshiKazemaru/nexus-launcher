@@ -66,6 +66,12 @@ function activityWanted(settings, type) {
   const name = { online: 'activityOnline', game: 'activityGame', stop: 'activityStop' }[type];
   return !name || settings?.[name] !== false;
 }
+// Notifications about this friend: about everyone, or only the friends chosen in the settings.
+function notifyAbout(settings, provider, friendId) {
+  if (settings?.notifyWho !== 'selected') return true;
+  const list = Array.isArray(settings.notifyFriends) ? settings.notifyFriends : [];
+  return list.includes(`${provider}:${friendId}`);
+}
 function addActivity(list, entry, now = Date.now(), max = 300, keep = WEEK) {
   const clean = (Array.isArray(list) ? list : []).filter(x => x && now - x.at < keep);
   // The same friend switching back and forth within a minute is one entry.
@@ -93,6 +99,7 @@ module.exports = {
   steamPersona,
   changes,
   addActivity,
+  notifyAbout,
   activityKeep,
   activityWanted,
   ACTIVITY_DAYS,

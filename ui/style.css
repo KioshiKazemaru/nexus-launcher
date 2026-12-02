@@ -8531,3 +8531,56 @@ body[data-page='community'] #content {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+/* «О ком уведомлять» in the status settings: every friend or a chosen few. */
+.notify-who {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid #ffffff14;
+}
+.notify-friend-search {
+  width: 100%;
+  max-width: 360px;
+  margin: 6px 0 8px;
+}
+.notify-friends {
+  max-height: 280px;
+  overflow-y: auto;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+  gap: 2px 12px;
+  padding-right: 4px;
+}
+.notify-friend {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 4px 6px;
+  margin: 0;
+  border-radius: 3px;
+}
+.notify-friend:hover {
+  background: #ffffff0d;
+}
+.notify-friend img,
+.notify-friend-noavatar {
+  flex: 0 0 auto;
+  width: 26px;
+  height: 26px;
+  display: grid;
+  place-items: center;
+  background: #2a3542;
+  object-fit: cover;
+}
+.notify-friend-name {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.notify-friend small {
+  color: var(--muted, #8f98a0);
+  font-size: 11px;
+}

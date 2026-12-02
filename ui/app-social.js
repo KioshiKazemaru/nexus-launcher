@@ -1079,6 +1079,54 @@ function presenceCheck(name, label, def = true) {
   const on = def ? s[name] !== false : s[name] === true;
   return `<label class="check"><input type="checkbox" data-presence-setting="${name}" ${on ? 'checked' : ''} ${demo ? 'disabled' : ''}> ${label}</label>`;
 }
+// «О ком уведомлять»: every friend, or only the ones ticked in the list below.
+let notifyFriendFilter = '';
+function notifyFriendRows() {
+  const chosen = new Set(state.settings.notifyFriends || []);
+  const all = new Map();
+  for (const provider of ['steam', 'epic'])
+    for (const g of friendsState.data?.[provider] || [])
+      for (const f of g.friends || [])
+        if (f?.id) all.set(`${provider}:${f.id}`, { ...f, provider, key: `${provider}:${f.id}` });
+  return [...all.values()].sort(
+    (a, b) =>
+      chosen.has(b.key) - chosen.has(a.key) ||
+      String(a.name || '').localeCompare(String(b.name || ''), I18N.locale())
+  );
+}
+function notifyFriendList() {
+  if (!(state.accountList || []).some(a => a.status === 'connected'))
+    return `<p class="hint">${t('Войдите в Steam или Epic Games в «Аккаунтах», чтобы выбрать друзей')}</p>`;
+  if (!friendsState.data) {
+    loadFriends();
+    return `<p class="hint">${t('Загружаем друзей…')}</p>`;
+  }
+  const chosen = new Set(state.settings.notifyFriends || []);
+  const q = notifyFriendFilter.trim().toLowerCase();
+  const rows = notifyFriendRows().filter(
+    f =>
+      !q ||
+      String(f.name || '')
+        .toLowerCase()
+        .includes(q)
+  );
+  const html = rows
+    .map(f => {
+      const src = safeImage(f.avatar);
+      return `<label class="check notify-friend"><input type="checkbox" data-notify-friend="${esc(f.key)}" ${chosen.has(f.key) ? 'checked' : ''} ${demo ? 'disabled' : ''}>${src ? `<img src="${esc(src)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : '<span class="notify-friend-noavatar">?</span>'}<span class="notify-friend-name">${esc(f.name || t('Друг'))}</span><small>${f.provider === 'epic' ? 'Epic Games' : 'Steam'}</small></label>`;
+    })
+    .join('');
+  return html || `<p class="hint">${q ? t('Никого не нашлось') : t('Друзей пока нет')}</p>`;
+}
+function notifyWhoBlock() {
+  const selected = state.settings.notifyWho === 'selected';
+  const count = (state.settings.notifyFriends || []).length;
+  return `<div class="notify-who"><label class="field">${t('О ком уведомлять')} <select id="notify-who" ${demo ? 'disabled' : ''}><option value="all" ${selected ? '' : 'selected'}>${t('Обо всех друзьях')}</option><option value="selected" ${selected ? 'selected' : ''}>${t('Только о выбранных')}</option></select></label>${
+    selected
+      ? `<p class="hint">${t('Уведомления о входе в сеть и начале игры приходят только о друзьях, отмеченных ниже. Выбрано: {0}', [count])}</p><input type="search" id="notify-friend-search" class="notify-friend-search" placeholder="${t('Найти друга…')}" value="${esc(notifyFriendFilter)}"><div class="notify-friends" id="notify-friends">${notifyFriendList()}</div>`
+      : ''
+  }</div>`;
+}
 function statusCard() {
   const status = state.settings.myStatus || 'online';
   const options = [
@@ -1102,7 +1150,7 @@ function statusCard() {
       t('Системные уведомления Windows вместо маленьких окошек Nexus в углу экрана'),
       false
     ),
-  ].join('')}</section>`;
+  ].join('')}${notifyWhoBlock()}</section>`;
 }
 function trayCard() {
   return `<section class="settings-card"><h3>${t('Трей и запуск')}</h3>${presenceCheck(
@@ -1220,6 +1268,21 @@ document.addEventListener('change', event =>
       state = await call('presenceSetting', { name: 'activityDays', value: Number(el.value) });
       activityState = { loading: false, list: null, error: '' };
       render();
+    } else if (el.id === 'notify-who') {
+      state = await call('presenceSetting', { name: 'notifyWho', value: el.value });
+      render();
+    } else if (el.dataset?.notifyFriend) {
+      state = await call('presenceSetting', {
+        name: 'notifyFriend',
+        value: { key: el.dataset.notifyFriend, on: el.checked },
+      });
+      // Only the counter: the list keeps its order and scroll while ticking.
+      const hint = el.closest('.notify-who')?.querySelector('.hint');
+      if (hint)
+        hint.textContent = t(
+          'Уведомления о входе в сеть и начале игры приходят только о друзьях, отмеченных ниже. Выбрано: {0}',
+          [(state.settings.notifyFriends || []).length]
+        );
     } else if (el.id === 'overlay-hotkey') {
       state = await call('presenceSetting', { name: 'overlayHotkey', value: el.value });
       render();
@@ -1230,6 +1293,13 @@ document.addEventListener('change', event =>
     }
   })
 );
+// Search in «Только о выбранных»: the list is redrawn, the field keeps its focus.
+document.addEventListener('input', event => {
+  if (event.target.id !== 'notify-friend-search') return;
+  notifyFriendFilter = event.target.value;
+  const box = $('#notify-friends');
+  if (box) box.innerHTML = notifyFriendList();
+});
 // The friends' activity and my status change without the main window asking.
 api?.onSocialEvent?.(ev => {
   if (ev.type === 'activity' && activityState.list) {

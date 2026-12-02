@@ -983,7 +983,7 @@ class StoreService {
     // A private wishlist needs the session token; a public one works without it.
     const token = signedIn
       ? await steamLib
-          .cachedSessionToken((url, o) => s.fetch(url, o), account.id)
+          .cachedSessionToken((url, o) => s.fetch(url, o), account.id, { session: s })
           .catch(e => {
             this.ctx.log.debug('wishlist', e.message);
             return '';

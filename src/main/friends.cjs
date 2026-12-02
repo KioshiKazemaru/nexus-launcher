@@ -132,7 +132,7 @@ class FriendsService {
   // Steam Web API with the account's session token (IPlayerService etc. take it).
   async steamApi(account) {
     const s = this.ctx.accounts.session(account.key);
-    const token = await steamLib.cachedSessionToken((url, o) => s.fetch(url, o), account.id);
+    const token = await steamLib.cachedSessionToken((url, o) => s.fetch(url, o), account.id, { session: s });
     return async (method, params) => {
       const u = new URL(`https://api.steampowered.com/${method}`);
       u.search = new URLSearchParams({ access_token: token, ...params });

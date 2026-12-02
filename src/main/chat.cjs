@@ -359,7 +359,7 @@ class ChatService {
     const t = this.tokens.get(account.id);
     if (!force && t && Date.now() - t.at < TOKEN_MS) return t.token;
     const s = this.ctx.accounts.session(account.key);
-    const token = await steamLib.sessionToken((u, o) => s.fetch(u, o), account.id);
+    const token = await steamLib.sessionToken((u, o) => s.fetch(u, o), account.id, s);
     this.tokens.set(account.id, { token, at: Date.now() });
     return token;
   }

@@ -19,6 +19,19 @@ const epicOAuth = require('../epic-oauth.cjs');
 const { noVault } = require('./storage.cjs');
 
 const STEAM_LOGIN = 'https://store.steampowered.com/login/';
+// The Steam sites with their own sign-in cookie that Nexus uses.
+const STEAM_SITES = ['https://store.steampowered.com/', 'https://steamcommunity.com/'];
+
+// When the steamLoginSecure cookie ("<steamid>||<JWT>") expires, in ms (0 = unknown or absent).
+function steamTokenExpiry(value) {
+  try {
+    const jwt = decodeURIComponent(String(value || '')).split('||')[1] || '';
+    const exp = Number(JSON.parse(Buffer.from(jwt.split('.')[1], 'base64url').toString('utf8')).exp);
+    return exp > 0 ? exp * 1000 : 0;
+  } catch {
+    return 0;
+  }
+}
 
 function allowedCookie(domain, provider) {
   const d = String(domain || '')
@@ -224,45 +237,64 @@ class AccountsService {
     if (!key.startsWith('steam:')) throw Error(t('Неизвестный аккаунт'));
     if (!this.sessions.has(key)) throw new SignedOut();
     const s = this.session(key);
-    let cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
+    // The store and the community sign in apart: each one is renewed before it expires.
+    await this.steamKeepFresh(key, s);
+    let cookies = await s.cookies.get({ url: STEAM_SITES[0] });
     // Without the sign-in cookie Steam cannot be signed in, unless the remembered
     // refresh token gets a new one (it lives about a day; a browser renews it itself).
     if (!cookies.some(c => c.name === 'steamLoginSecure')) {
       if (!(await this.steamRefresh(key, s))) throw new SignedOut();
-      cookies = await s.cookies.get({ url: 'https://store.steampowered.com/' });
+      cookies = await s.cookies.get({ url: STEAM_SITES[0] });
     }
     try {
       return await this.checkSteam(key, s, cookies);
     } catch (e) {
       // An expired sign-in token: renewed once with the refresh token, then checked again.
       if (!(e instanceof SignedOut) || !(await this.steamRefresh(key, s))) throw e;
-      return this.checkSteam(key, s, await s.cookies.get({ url: 'https://store.steampowered.com/' }));
+      return this.checkSteam(key, s, await s.cookies.get({ url: STEAM_SITES[0] }));
     }
   }
+  // Renews the sign-in of each Steam site whose token is missing or ends within two
+  // hours (the account check runs every 5 minutes; a failed renewal waits 10 minutes).
+  async steamKeepFresh(key, s) {
+    this.freshTried ||= new Map();
+    const due = [];
+    for (const site of STEAM_SITES) {
+      const value = (await s.cookies.get({ url: site, name: 'steamLoginSecure' }).catch(() => []))[0]?.value;
+      if (steamTokenExpiry(value) > Date.now() + 2 * 3600000) continue;
+      if (Date.now() - (this.freshTried.get(key + site) || 0) < 600000) continue;
+      this.freshTried.set(key + site, Date.now());
+      due.push(site);
+    }
+    if (due.length) await this.steamRefresh(key, s, due).catch(() => false);
+  }
   // Steam's own renewal of the sign-in: login.steampowered.com/jwt/refresh with the
-  // steamRefresh_steam cookie sets a fresh steamLoginSecure. True when it did.
-  async steamRefresh(key, s) {
+  // steamRefresh_steam cookie sets a fresh steamLoginSecure on the site named in
+  // "redir" only, so the store and the community are asked one by one. True when any
+  // of them got a new token.
+  async steamRefresh(key, s, sites = STEAM_SITES) {
     const refresh = await s.cookies.get({ url: 'https://login.steampowered.com/' }).catch(() => []);
     if (!refresh.some(c => /^steamRefresh/i.test(c.name))) return false;
-    const before = (
-      await s.cookies.get({ url: 'https://store.steampowered.com/', name: 'steamLoginSecure' })
-    )[0]?.value;
-    await s
-      .fetch(
-        'https://login.steampowered.com/jwt/refresh?redir=' +
-          encodeURIComponent('https://store.steampowered.com/'),
-        { credentials: 'include', signal: AbortSignal.timeout(20000) }
-      )
-      .catch(e => this.ctx.log?.debug('account', `${key}: refresh: ${e.message}`));
-    const after = (
-      await s.cookies.get({ url: 'https://store.steampowered.com/', name: 'steamLoginSecure' })
-    )[0]?.value;
-    const renewed = !!after && after !== before;
+    const token = async site =>
+      (await s.cookies.get({ url: site, name: 'steamLoginSecure' }).catch(() => []))[0]?.value;
+    const renewed = [];
+    for (const site of sites) {
+      const before = await token(site);
+      await s
+        .fetch('https://login.steampowered.com/jwt/refresh?redir=' + encodeURIComponent(site), {
+          credentials: 'include',
+          signal: AbortSignal.timeout(20000),
+        })
+        .catch(e => this.ctx.log?.debug('account', `${key}: refresh ${new URL(site).host}: ${e.message}`));
+      const after = await token(site);
+      if (after && after !== before) renewed.push(new URL(site).host);
+    }
     this.ctx.log?.info(
       'account',
-      `${key}: Steam sign-in ${renewed ? 'renewed' : 'not renewed'} with the refresh token`
+      `${key}: Steam sign-in ${renewed.length ? 'renewed (' + renewed.join(', ') + ')' : 'not renewed'} with the refresh token`
     );
-    return renewed;
+    if (renewed.length) this.freshTried?.clear();
+    return renewed.length > 0;
   }
   async checkSteam(key, s, cookies) {
     const cookieId = steamCookieId(cookies);
@@ -638,4 +670,4 @@ class AccountsService {
   }
 }
 
-module.exports = { AccountsService, allowedCookie };
+module.exports = { AccountsService, allowedCookie, steamTokenExpiry };

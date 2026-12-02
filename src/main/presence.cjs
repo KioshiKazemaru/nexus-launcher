@@ -373,6 +373,7 @@ class PresenceService {
       this.ctx.social?.broadcast({ type: 'activity', entry });
     }
     this.ctx.overlay?.event({ kind: 'friend', entry });
+    if (!p.notifyAbout(s, ev.provider, ev.friendId)) return;
     if (ev.type === 'online' && s.notifyFriendOnline === true)
       this.notify(entry.name, t('Теперь в сети'), () => this.ctx.social?.openChat(entry.conv), {
         avatar: entry.avatar,

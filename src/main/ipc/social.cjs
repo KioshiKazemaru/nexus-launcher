@@ -25,6 +25,9 @@ const PRESENCE_SETTINGS = [
   'activityStop',
 ];
 
+// A friend for the notification choice: "steam:<SteamID>" or "epic:<account id>".
+const FRIEND_KEY = /^(?:steam:\d{17}|epic:[0-9a-f]{32})$/;
+
 function registerSocialIpc(register, ctx) {
   const { settings } = ctx;
   const { save } = wrappers(ctx);
@@ -130,6 +133,17 @@ function registerSocialIpc(register, ctx) {
       if (name === 'activityDays') {
         if (!ACTIVITY_DAYS.includes(Number(value))) throw Error(t('Неизвестный срок'));
         settings.activityDays = Number(value);
+      } else if (name === 'notifyWho') {
+        if (!['all', 'selected'].includes(value)) throw Error(t('Неизвестная настройка'));
+        settings.notifyWho = value;
+      } else if (name === 'notifyFriend') {
+        // One friend in or out of "Только выбранные".
+        const key = String(value?.key || '');
+        if (!FRIEND_KEY.test(key)) throw Error(t('Неизвестный друг'));
+        const list = (Array.isArray(settings.notifyFriends) ? settings.notifyFriends : []).filter(
+          x => x !== key
+        );
+        settings.notifyFriends = value?.on === true ? [...list, key].slice(-1000) : list;
       } else if (name === 'overlayHotkey') {
         if (!HOTKEYS.includes(value)) throw Error(t('Неизвестное сочетание клавиш'));
         settings.overlayHotkey = value;
