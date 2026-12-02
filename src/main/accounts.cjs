@@ -256,10 +256,10 @@ class AccountsService {
   }
   // Renews the sign-in of each Steam site whose token is missing or ends within two
   // hours (the account check runs every 5 minutes; a failed renewal waits 10 minutes).
-  async steamKeepFresh(key, s) {
+  async steamKeepFresh(key, s, sites = STEAM_SITES) {
     this.freshTried ||= new Map();
     const due = [];
-    for (const site of STEAM_SITES) {
+    for (const site of sites) {
       const value = (await s.cookies.get({ url: site, name: 'steamLoginSecure' }).catch(() => []))[0]?.value;
       if (steamTokenExpiry(value) > Date.now() + 2 * 3600000) continue;
       if (Date.now() - (this.freshTried.get(key + site) || 0) < 600000) continue;

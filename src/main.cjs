@@ -94,6 +94,7 @@ const { ActionsService } = require('./main/actions.cjs');
 const { Updater } = require('./main/updater.cjs');
 const { Notices } = require('./main/notices.cjs');
 const { guardCommunityViews } = require('./main/community-view.cjs');
+const { CheckoutViews } = require('./main/checkout-view.cjs');
 const { RunningGames } = require('./main/running.cjs');
 const { Uninstaller } = require('./main/uninstall.cjs');
 const { Popups } = require('./main/popups.cjs');
@@ -571,10 +572,12 @@ function createMainWindow() {
     },
   });
   main.removeMenu();
+  ctx.checkoutViews = new CheckoutViews({ getMain: () => ctx.mainWindow(), log: ctx.log });
   guardCommunityViews(main.webContents, {
     openUrl: url => ctx.openUrl(url),
     partition: () => ctx.accounts.partitionName(ctx.accounts.checkoutTarget('steam').key),
     log: ctx.log,
+    checkout: ctx.checkoutViews,
   });
   main.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
   main.webContents.on('will-navigate', e => e.preventDefault());

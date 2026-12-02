@@ -64,6 +64,7 @@ function registerStoreIpc(register, ctx) {
     ctx.windows.open({ key: target.key, provider, session: target.session, url, purpose: 'checkout' });
     return { opened: true, account: target.account?.name || null };
   });
+  registerCheckoutIpc(register, ctx);
   register('claimFree', ({ appId, account }) => {
     const acc = optionalAccount(account);
     const url = store.claimUrl({ appId });
@@ -126,6 +127,35 @@ function registerStoreIpc(register, ctx) {
     'notifyGiveaways',
     save(enabled => (settings.notifyGiveaways = bool(enabled)))
   );
+}
+
+function registerCheckoutIpc(register, ctx) {
+  const { accounts, store } = ctx;
+  // «Купить» inside the Nexus window: the purchase dialog (ui/app-checkout.js) shows the
+  // official checkout in a webview with the buying account's session (checkout-view.cjs).
+  register('checkout', async ({ id, provider, account }) => {
+    const acc = optionalAccount(account);
+    const target = accounts.checkoutTarget(provider, acc, true);
+    const { url, cart } = await store.checkoutUrl({ id, provider, account: acc });
+    const key = target.key;
+    const partition = key.startsWith('epic:')
+      ? accounts.partitionName(accounts.webKey(key.slice(5)))
+      : accounts.partitionName(key);
+    ctx.checkoutViews.prepare(partition);
+    ctx.checkoutViews.lastKey = target.account ? key : null;
+    return { url, cart, provider, account: target.account?.name || null };
+  });
+  // The dialog closed: a purchase may have happened, so the account's games and licences
+  // are read again (the new game shows up in the library, the DLC shelf drops it).
+  register('checkoutClosed', () => {
+    const key = ctx.checkoutViews.lastKey;
+    ctx.checkoutViews.lastKey = null;
+    if (!key) return false;
+    ctx.library.licences?.delete(key);
+    store.dlcCache?.clear?.();
+    ctx.library.syncOwned(key, true).catch(e => ctx.log.warn('checkout', e.message));
+    return true;
+  });
 }
 
 module.exports = { registerStoreIpc };

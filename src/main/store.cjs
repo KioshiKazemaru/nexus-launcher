@@ -828,6 +828,48 @@ class StoreService {
     this.ctx.storage.saveSettings();
     return url;
   }
+  // «Купить» inside Nexus: where the purchase dialog opens. Steam: the game goes into the
+  // account's cart and the dialog opens on Steam's checkout; when the package is not
+  // clear (editions, free games) or Steam refuses, on the game's store page.
+  // → { url, cart } (cart: the game is in the Steam cart).
+  async checkoutUrl({ id, provider, account }) {
+    const url = this.buyUrl({ id, provider, account });
+    if (provider !== 'steam') return { url, cart: false };
+    const target = this.ctx.accounts.checkoutTarget('steam', account);
+    const appId = /\/app\/(\d{1,10})\b/.exec(url)?.[1];
+    if (!target.account || !appId) return { url, cart: false };
+    try {
+      const cart = require('../steam-cart.cjs');
+      const u = new URL('https://store.steampowered.com/api/appdetails');
+      u.search = new URLSearchParams({
+        appids: appId,
+        cc: this.country() || 'US',
+        l: i18n.steamLanguage(),
+        // package_groups comes only together with packages.
+        filters: 'price_overview,packages,package_groups',
+      });
+      const data = (await responseJSON(this.ctx.publicFetch, u.href))?.[appId];
+      const packageId = cart.cartPackage(data?.success ? data.data : null);
+      if (!packageId) return { url, cart: false };
+      const s = target.session;
+      const token = await steamLib.cachedSessionToken((x, o) => s.fetch(x, o), target.account.id, {
+        session: s,
+      });
+      await cart.addToCart({
+        fetch: this.ctx.publicFetch,
+        token,
+        packageId,
+        country: target.account.country || this.country(),
+      });
+      // Checkout has a sign-in of its own: renewed first when it is about to end.
+      await this.ctx.accounts.steamKeepFresh?.(target.key, s, ['https://checkout.steampowered.com/']);
+      this.ctx.log?.info('store', `steam cart: app ${appId} package ${packageId}`);
+      return { url: cart.CHECKOUT_URL, cart: true };
+    } catch (e) {
+      this.ctx.log?.warn('store', `steam cart: ${e.message}`);
+      return { url, cart: false };
+    }
+  }
 
   // ---- Epic giveaways --------------------------------------------------------
 

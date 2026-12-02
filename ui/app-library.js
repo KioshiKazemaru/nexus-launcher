@@ -1746,6 +1746,8 @@ async function setPage(p) {
 async function buy(p) {
   if (demo) throw Error(t('В демонстрационном режиме покупка отключена'));
   const account = ($('#buy-account-' + p) || $('#buy-account'))?.value || undefined;
+  // The purchase dialog inside Nexus; the separate store window only without it.
+  if (await checkoutStart(detailId, p, account)) return;
   const r = await call('buy', { id: detailId, provider: p, account });
   if (r?.opened)
     toast(

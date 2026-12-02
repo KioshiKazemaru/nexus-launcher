@@ -27,13 +27,15 @@ function steamUrl(value) {
 
 // mainContents: the Nexus window's webContents. partition(): the Steam account's partition.
 // openUrl(url): other sites, in the Nexus browser.
-function guardCommunityViews(mainContents, { partition, log, openUrl = () => {} } = {}) {
+// checkout: the purchase dialog's webviews (./checkout-view.cjs) are its own business.
+function guardCommunityViews(mainContents, { partition, log, openUrl = () => {}, checkout = null } = {}) {
   const openOutside = url => {
     try {
       openUrl(url);
     } catch {}
   };
   mainContents.on('will-attach-webview', (event, prefs, params) => {
+    if (checkout?.attach(event, prefs, params)) return;
     if (!steamUrl(params.src)) {
       event.preventDefault();
       log?.warn('community', 'webview refused');
@@ -50,6 +52,7 @@ function guardCommunityViews(mainContents, { partition, log, openUrl = () => {} 
     prefs.partition = partition();
   });
   mainContents.on('did-attach-webview', (_event, guest) => {
+    if (checkout?.takeGuest(guest)) return;
     // Steam links stay on the page; other sites and new windows go to the browser.
     guest.setWindowOpenHandler(({ url }) => {
       if (steamUrl(url)) guest.loadURL(url).catch(() => {});

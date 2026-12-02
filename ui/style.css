@@ -8584,3 +8584,91 @@ body[data-page='community'] #content {
   color: var(--muted, #8f98a0);
   font-size: 11px;
 }
+
+/* The purchase dialog (app-checkout.js): the store's official checkout over the page. */
+.checkout-dialog {
+  position: fixed;
+  inset: 0;
+  z-index: 900;
+  display: grid;
+  place-items: center;
+  padding: 40px 48px 32px;
+  background: #0b0e13cc;
+}
+.checkout-frame {
+  width: min(1180px, 100%);
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  background: var(--st-header);
+  border: 1px solid #ffffff1a;
+  box-shadow: 0 18px 60px #000000a0;
+}
+.checkout-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 8px;
+  background: #1f2630;
+  border-bottom: 1px solid #ffffff12;
+}
+.checkout-btn {
+  min-width: 32px;
+  height: 30px;
+  padding: 0 8px;
+  color: var(--st-text);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+}
+.checkout-btn:hover {
+  color: var(--st-bright);
+  background: #ffffff14;
+}
+.checkout-close:hover {
+  background: #c42b1c;
+}
+.checkout-where {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  align-items: baseline;
+  gap: 12px;
+  padding: 0 6px;
+  white-space: nowrap;
+}
+.checkout-where strong {
+  color: var(--st-bright);
+  font-size: 14px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.checkout-host {
+  color: #8fcf6a;
+  font-size: 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.checkout-status {
+  color: var(--st-muted);
+  font-size: 12px;
+}
+.checkout-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.checkout-view {
+  flex: 1;
+  min-height: 0;
+  width: 100%;
+  background: #1b2838;
+}
+.checkout-note {
+  margin: 0;
+  padding: 6px 12px;
+  color: var(--st-muted);
+  font-size: 12px;
+  background: #1f2630;
+  border-top: 1px solid #ffffff12;
+}
