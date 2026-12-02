@@ -1165,6 +1165,11 @@ a {
   font-weight: 500;
   max-width: 130px;
 }
+.profile-wallet {
+  font-weight: 600;
+  color: #9fd59a;
+  white-space: nowrap;
+}
 .status-dot {
   width: 5px;
   height: 5px;
@@ -3063,6 +3068,13 @@ body[data-page='library']:has(.library-game-page) #main {
 .account-list li small {
   color: var(--muted);
   font-size: 11px;
+}
+.checkout-wallet {
+  font-weight: 500;
+  color: #9fd59a;
+}
+.account-list li .account-wallet {
+  color: #9fd59a;
 }
 .account-list li.connected strong::after {
   content: ' ●';

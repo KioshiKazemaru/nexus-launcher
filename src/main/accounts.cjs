@@ -353,6 +353,9 @@ class AccountsService {
       );
     this.ctx.hub.publish();
     this.ctx.library.accountChanged(key, state);
+    // A newly connected account: its balance is read at once, not at the next round.
+    if (state.status === 'connected' && this.ctx.wallets && !this.ctx.wallets.byKey[key])
+      this.ctx.wallets.refresh().catch(() => {});
     const purpose = this.ctx.windows.purpose.get(key);
     if (key.startsWith('steam:') && shouldCloseLogin(purpose, state)) {
       this.captureSessions()

@@ -722,6 +722,8 @@ CLICK_BY_ID['refresh-accounts'] = async el => {
   try {
     state = await call('refreshAccounts');
     render();
+    // The balances too; the new ones come with the next state.
+    call('wallets').catch(() => {});
   } finally {
     el.disabled = false;
   }

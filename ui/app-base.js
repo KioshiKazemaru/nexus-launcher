@@ -522,6 +522,28 @@ function renderFriends() {
   }
   $('#friends-toggle')?.classList.toggle('has-unread', unread > 0);
 }
+// Money on an account (state.wallets, see src/main/wallets.cjs): the amount for the
+// top-bar chip and the full lines for tooltips, the Accounts page and the purchase dialog.
+function walletShort(key) {
+  const w = state.wallets?.[key];
+  return w?.wallet || w?.rewards || '';
+}
+function walletLines(key) {
+  const w = state.wallets?.[key];
+  if (!w) return [];
+  const pending = v => (v ? ' ' + t('(+{0} в ожидании)', [v]) : '');
+  const out = [];
+  if (w.wallet) out.push(t('Кошелёк: {0}', [w.wallet]) + pending(w.pending));
+  if (w.rewards) out.push(t('Epic Rewards: {0}', [w.rewards]) + pending(w.rewardsPending));
+  if (w.rewardsExpiring && w.rewardsExpiresAt)
+    out.push(
+      t('{0} сгорит {1}', [
+        w.rewardsExpiring,
+        new Date(w.rewardsExpiresAt).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long' }),
+      ])
+    );
+  return out;
+}
 function renderProfiles() {
   $('#account-status').innerHTML = ['steam', 'epic']
     .map(p => {
@@ -534,7 +556,15 @@ function renderProfiles() {
             unavailable: t('Проверка недоступна'),
           }[a.status] || t('Не выполнен вход');
       const playing = connected ? runningOf(p) : null;
-      return `<button class="profile-chip ${connected ? 'connected' : ''} ${playing ? 'in-game' : ''}" data-page="accounts" title="${esc(names[p] + ': ' + (connected ? a.name : status) + (playing ? ' · ' + t('в игре:') + ' ' + playing.name : ''))}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : p === 'steam' ? 'S' : 'E'}</span><span class="profile-text"><small>${playing ? t('В игре:') + ' ' + esc(playing.name) : names[p]} <i class="status-dot"></i></small><strong>${esc(connected ? a.name : status)}</strong></span></button>`;
+      const money = connected ? walletShort(a.key) : '';
+      const tip = [
+        names[p] +
+          ': ' +
+          (connected ? a.name : status) +
+          (playing ? ' · ' + t('в игре:') + ' ' + playing.name : ''),
+        ...(connected ? walletLines(a.key) : []),
+      ].join('\n');
+      return `<button class="profile-chip ${connected ? 'connected' : ''} ${playing ? 'in-game' : ''}" data-page="accounts" title="${esc(tip)}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : p === 'steam' ? 'S' : 'E'}</span><span class="profile-text"><small>${playing ? t('В игре:') + ' ' + esc(playing.name) : names[p]} <i class="status-dot"></i>${money && !playing ? `<b class="profile-wallet">${esc(money)}</b>` : ''}</small><strong>${esc(connected ? a.name : status)}</strong></span></button>`;
     })
     .join('');
 }

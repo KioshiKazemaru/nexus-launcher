@@ -32,6 +32,7 @@ const channels = [
   'buy',
   'checkout',
   'checkoutClosed',
+  'wallets',
   'claimFree',
   'freeGames',
   'importWishlists',

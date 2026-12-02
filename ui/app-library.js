@@ -664,7 +664,7 @@ function accountRows(provider) {
   return `<ul class="account-list">${list
     .map(
       a =>
-        `<li class="${a.status === 'connected' ? 'connected' : ''}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : provider === 'steam' ? 'S' : 'E'}</span><span><strong>${esc(accountStatusText(a))}</strong><small data-account-message="${esc(a.key)}">${esc(a.message || (a.status === 'connected' ? t('Вход подтверждён') : ''))}</small></span>${a.status !== 'signedOut' || provider === 'epic' || a.key !== 'steam:0' ? `<button class="ghost" data-forget="${esc(a.key)}">${a.status === 'connected' || a.status === 'unavailable' ? t('Выйти и забыть') : t('Убрать')}</button>` : ''}</li>`
+        `<li class="${a.status === 'connected' ? 'connected' : ''}"><span class="profile-avatar">${safeImage(a.avatar) ? `<img src="${esc(safeImage(a.avatar))}" alt="" referrerpolicy="no-referrer">` : provider === 'steam' ? 'S' : 'E'}</span><span><strong>${esc(accountStatusText(a))}</strong><small data-account-message="${esc(a.key)}">${esc(a.message || (a.status === 'connected' ? t('Вход подтверждён') : ''))}</small>${a.status === 'connected' && walletLines(a.key).length ? `<small class="account-wallet">${walletLines(a.key).map(esc).join(' · ')}</small>` : ''}</span>${a.status !== 'signedOut' || provider === 'epic' || a.key !== 'steam:0' ? `<button class="ghost" data-forget="${esc(a.key)}">${a.status === 'connected' || a.status === 'unavailable' ? t('Выйти и забыть') : t('Убрать')}</button>` : ''}</li>`
     )
     .join('')}</ul>`;
 }

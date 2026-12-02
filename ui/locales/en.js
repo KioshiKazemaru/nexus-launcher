@@ -1832,4 +1832,8 @@
     "Через окно Steam — без перезапуска": "Through the Steam window — no restart",
     "Steam сейчас открыт: проще всего установить через его окно. Если выбрать библиотеку здесь, Nexus перезапустит Steam в фоне, и Steam может спросить, какой аккаунт использовать.": "Steam is open: installing through its window is simplest. If you pick a library here, Nexus will restart Steam in the background, and Steam may ask which account to use.",
     "Открыть страницу дополнения": "Open the DLC page",
+    "(+{0} в ожидании)": "(+{0} pending)",
+    "Кошелёк: {0}": "Wallet: {0}",
+    "{0} сгорит {1}": "{0} expires {1}",
+    "на счету {0}": "balance {0}",
 });

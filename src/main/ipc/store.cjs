@@ -143,8 +143,10 @@ function registerCheckoutIpc(register, ctx) {
       : accounts.partitionName(key);
     ctx.checkoutViews.prepare(partition);
     ctx.checkoutViews.lastKey = target.account ? key : null;
-    return { url, cart, provider, account: target.account?.name || null };
+    return { url, cart, provider, account: target.account?.name || null, key: target.account ? key : null };
   });
+  // The balances of the accounts, read again now (the ↻ next to them).
+  register('wallets', () => ctx.wallets.refresh(), { quiet: true });
   // The dialog closed: a purchase may have happened, so the account's games and licences
   // are read again (the new game shows up in the library, the DLC shelf drops it).
   register('checkoutClosed', () => {
@@ -154,6 +156,8 @@ function registerCheckoutIpc(register, ctx) {
     ctx.library.licences?.delete(key);
     store.dlcCache?.clear?.();
     ctx.library.syncOwned(key, true).catch(e => ctx.log.warn('checkout', e.message));
+    // The balance after paying (Steam shows the new one at once; a few seconds for Epic).
+    setTimeout(() => ctx.wallets?.refresh().catch(() => {}), 4000);
     return true;
   });
 }

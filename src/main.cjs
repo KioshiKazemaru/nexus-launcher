@@ -112,6 +112,7 @@ const { NewsService } = require('./main/news.cjs');
 const { Shortcuts, playArg } = require('./main/shortcuts.cjs');
 const { WorkshopService } = require('./main/workshop.cjs');
 const { ProfileService } = require('./main/profile.cjs');
+const { Wallets } = require('./main/wallets.cjs');
 const { registerAllIpc } = require('./main/ipc/index.cjs');
 const { WelcomeWindow, shouldShowWelcome } = require('./main/welcome.cjs');
 const { friendlyError } = require('./errors.cjs');
@@ -358,6 +359,8 @@ function snapshot(full) {
     features,
     accounts: accounts.summary(),
     accountList: accounts.list(),
+    // Money on the accounts (Steam Wallet, Epic Wallet, Epic Rewards) by account key.
+    wallets: ctx.wallets?.snapshot() || {},
     integrations: integrations.status(),
     free: store.free,
     wishlistSync: store.wishStatus || null,
@@ -538,6 +541,7 @@ function createServices() {
   ctx.shortcuts = new Shortcuts(ctx, { shell, app });
   ctx.workshop = new WorkshopService(ctx);
   ctx.profile = new ProfileService(ctx);
+  ctx.wallets = new Wallets(ctx);
   ctx.overlay = new Overlay(ctx);
   ctx.popups = new Popups(ctx);
   // A friend / chat notification: the small Nexus popup in the corner, or the
@@ -647,6 +651,14 @@ function scheduleBackground() {
     whenOnline('accounts', () => ctx.accounts.refreshAll()),
     300000
   ).unref();
+  // Balances: once the accounts are verified after start, then every 15 minutes.
+  if (process.env.NEXUS_TEST !== '1') {
+    setTimeout(
+      whenOnline('wallets', () => ctx.wallets.refresh()),
+      12000
+    ).unref();
+    ctx.wallets.start();
+  }
   // New builds of installed Epic games (the "Обновить" button).
   setTimeout(
     whenOnline('updates', () => ctx.epicInstall.checkUpdates()),
