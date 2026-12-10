@@ -60,6 +60,36 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
   // Links of the window (menus, store and game pages): in the Nexus browser.
   register('openLink', url => ctx.openUrl(url));
   register('askAnswer', p => ctx.answerAsk?.(Number(p?.id), Number(p?.response)) ?? false);
+  // «Внешний вид» (main/appearance.cjs, ui/theme.js): changes, the background picture,
+  // theme files. Each reply is the new window state.
+  register(
+    'appearance',
+    withState(patch => ctx.appearance.update(patch))
+  );
+  // The window's own buttons (titleBarOverlay) in the colours of the theme.
+  register(
+    'windowColors',
+    c => {
+      const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+      if (!hex(c?.color) || !hex(c?.symbolColor)) throw Error(t('Некорректный цвет'));
+      ctx.mainWindow()?.setTitleBarOverlay?.({ color: c.color, symbolColor: c.symbolColor });
+      return true;
+    },
+    { quiet: true }
+  );
+  register(
+    'appearanceReset',
+    withState(() => ctx.appearance.reset())
+  );
+  register(
+    'appearanceImage',
+    withState(() => ctx.appearance.pickImage(ctx.mainWindow()))
+  );
+  register('appearanceExport', () => ctx.appearance.exportTheme(ctx.mainWindow()));
+  register('appearanceImport', async () => ({
+    result: await ctx.appearance.importTheme(ctx.mainWindow()),
+    state: ctx.hub.reply(),
+  }));
   register(
     'language',
     save(value => ctx.setLanguage(value))

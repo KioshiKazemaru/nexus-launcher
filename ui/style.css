@@ -2142,7 +2142,7 @@ body[data-page='community'] aside {
 }
 .library-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(var(--cover-min, 140px), 1fr));
   gap: 19px 15px;
 }
 .library-card {
@@ -2300,7 +2300,7 @@ body[data-page='community'] aside {
     font-size: 11px;
   }
   .library-grid {
-    grid-template-columns: repeat(auto-fill, minmax(130px, 1fr));
+    grid-template-columns: repeat(auto-fill, minmax(calc(var(--cover-min, 140px) - 10px), 1fr));
   }
   .library-heading {
     gap: 12px;
@@ -2334,7 +2334,8 @@ body[data-page='community'] aside {
   padding-bottom: 8px;
 }
 .native-window .app-strip {
-  padding-right: 138px;
+  /* The window's buttons keep their size whatever the scale of the interface. */
+  padding-right: calc(138px / var(--ui-zoom, 1));
   -webkit-app-region: drag;
 }
 .native-window .app-strip button,
@@ -3574,8 +3575,24 @@ body[data-page='library']:has(.library-game-page) #main {
   border-radius: 2px;
 }
 .profile-chip .profile-avatar {
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
+}
+/* Larger profile chips: the whole height of the strip, readable name and balance. */
+.app-strip .profile-chip {
+  height: 32px;
+  max-width: 230px;
+  padding: 2px 10px 2px 2px;
+  gap: 8px;
+}
+.app-strip .profile-text small {
+  font-size: 10px;
+  gap: 6px;
+}
+.app-strip .profile-text strong {
+  font-size: 12.5px;
+  max-width: 170px;
+  line-height: 1.25;
 }
 .profile-chip:hover {
   background: #ffffff1f;
@@ -7389,7 +7406,7 @@ body[data-page='friend'] .layout > aside {
 
 /* macOS: the window buttons (red, yellow, green) are on the left of the top strip. */
 .mac-window .app-strip {
-  padding-left: 82px;
+  padding-left: calc(82px / var(--ui-zoom, 1));
   -webkit-app-region: drag;
 }
 .mac-window .app-strip button,
@@ -8683,4 +8700,201 @@ body[data-page='community'] #content {
   font-size: 12px;
   background: #1f2630;
   border-top: 1px solid #ffffff12;
+}
+
+/* ---- «Внешний вид» (ui/app-appearance.js, ui/theme.js) ---- */
+#app-background {
+  position: fixed;
+  inset: calc(-2 * var(--bg-blur, 0px));
+  z-index: -1;
+  background: center / cover no-repeat;
+  filter: blur(var(--bg-blur, 0px));
+  pointer-events: none;
+}
+#app-background::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--bg-shade, 0.35);
+}
+body.has-background {
+  background: #000;
+}
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+.theme-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(118px, 1fr));
+  gap: 10px;
+  margin: 12px 0 22px;
+}
+.theme-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 6px;
+  border: 2px solid transparent;
+  border-radius: 8px;
+  background: #ffffff08;
+  color: inherit;
+  cursor: pointer;
+  text-align: left;
+}
+.theme-tile:hover {
+  background: #ffffff12;
+}
+.theme-tile.active {
+  border-color: #1a9fff;
+}
+.theme-swatch {
+  display: block;
+  height: 58px;
+  border-radius: 5px;
+  padding: 9px 10px;
+  box-shadow: inset 0 0 0 1px #ffffff14;
+}
+.theme-swatch > span {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  height: 100%;
+  border-radius: 4px;
+  padding: 6px;
+}
+.theme-swatch i {
+  display: block;
+  width: 44%;
+  height: 8px;
+  border-radius: 2px;
+}
+.theme-swatch b {
+  display: block;
+  width: 70%;
+  height: 3px;
+  border-radius: 2px;
+  opacity: 0.8;
+}
+.theme-name {
+  font-size: 12px;
+}
+.accent-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-top: 10px;
+}
+.accent-swatch {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  border: 2px solid #ffffff26;
+  cursor: pointer;
+  padding: 0;
+}
+.accent-swatch.active {
+  border-color: #fff;
+  box-shadow: 0 0 0 2px #1a9fff;
+}
+.accent-swatch.theme-default {
+  width: auto;
+  border-radius: 14px;
+  padding: 0 12px;
+  background: #ffffff10;
+  color: inherit;
+  font-size: 12px;
+}
+.accent-custom {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 12px;
+  cursor: pointer;
+}
+.accent-custom input {
+  width: 30px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+.appearance-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 12px 20px;
+  margin: 12px 0;
+}
+.appearance-range output {
+  float: right;
+  color: #dcdedf;
+}
+.appearance-range input[type='range'] {
+  width: 100%;
+  accent-color: #1a9fff;
+}
+.appearance-checks {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px 22px;
+  margin: 8px 0 12px;
+}
+
+/* Other themes: the art of a game's store page takes the theme's colour (its light and
+   shade stay), under a veil of the same colour. */
+body.art-veil:not([data-theme-base='light']) .store-game.has-bg {
+  background:
+    linear-gradient(
+      color-mix(in srgb, var(--theme-bg) var(--art-veil, 45%), transparent),
+      color-mix(in srgb, var(--theme-bg) var(--art-veil, 45%), transparent)
+    ),
+    var(--sg-bg) center top / 1438px auto no-repeat;
+  background-color: var(--theme-bg);
+  background-blend-mode: normal, luminosity;
+}
+/* 0%: the art as it is, in its own colours. */
+body.art-veil.art-raw .store-game.has-bg {
+  background-blend-mode: normal;
+}
+/* Light themes: the store page of a game lies on its dark art; a light veil keeps the
+   dark text of the theme readable (ui/theme.js leaves these colours as written). */
+body[data-theme-base='light'] .store-game.has-bg {
+  background:
+    linear-gradient(color-mix(in srgb, #d6dee6 var(--art-veil-light, 67%), transparent), #d6dee6 900px),
+    var(--sg-bg) center top / 1438px auto no-repeat;
+}
+body[data-theme-base='light'] .sg-top {
+  background: rgba(255, 255, 255, 0.4);
+}
+
+/* «Что нового» in the library: four news in view, the rest by ‹ › and the dots. */
+.news-shelf.news-rail {
+  grid-template-columns: none;
+  grid-auto-flow: column;
+  /* No gap between the columns: four columns are exactly one page of ‹ ›. */
+  gap: 0;
+  grid-auto-columns: 25%;
+}
+.news-shelf.news-rail > .news-card {
+  margin-right: 12px;
+}
+.rail-wrap:has(> .news-rail) .rail-arrow {
+  bottom: 120px;
+}
+@media (max-width: 1100px) {
+  .news-shelf.news-rail {
+    grid-auto-columns: calc(100% / 3);
+  }
+}
+@media (max-width: 800px) {
+  .news-shelf.news-rail {
+    grid-auto-columns: 50%;
+  }
 }

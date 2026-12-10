@@ -556,7 +556,7 @@ function renderProfiles() {
             unavailable: t('Проверка недоступна'),
           }[a.status] || t('Не выполнен вход');
       const playing = connected ? runningOf(p) : null;
-      const money = connected ? walletShort(a.key) : '';
+      const money = connected && !state.settings.appearance?.hideWallet ? walletShort(a.key) : '';
       const tip = [
         names[p] +
           ': ' +

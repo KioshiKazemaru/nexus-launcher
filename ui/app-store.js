@@ -413,7 +413,9 @@ async function requestDlc() {
   dlcState.set(country, { loading: true, items: old?.items || [] });
   try {
     const result = await call('browseDlc', { country });
-    dlcState.set(country, result);
+    // Licences not known yet (the account is still connecting): asked again in 15 s.
+    dlcState.set(country, result.unknown ? { ...result, checkedAt: Date.now() - 585000 } : result);
+    if (result.unknown) setTimeout(() => page === 'store' && requestDlc(), 16000);
   } catch (e) {
     dlcState.set(country, { items: [], error: e.message, checkedAt: Date.now() });
   }
@@ -846,7 +848,9 @@ function selectedLibraryOffer(g) {
 
 // ---- store shelves as Steam pages them: ‹ › on the sides, dots under, auto-turn ----
 // No scrollbar and no wheel scrolling sideways: the wheel always scrolls the page.
-const RAIL_SELECTOR = '#content :is(.sale-rail,.dlc-rail,.rec-rail,.free-rail)';
+const RAIL_SELECTOR = '#content :is(.sale-rail,.dlc-rail,.rec-rail,.free-rail,.news-rail)';
+// Where a shelf with data-rail-key was left: the page is drawn again on every update.
+const railMemory = new Map();
 const RAIL_TURN_MS = 7000;
 function railPages(rail) {
   const width = rail.clientWidth || 1;
@@ -893,12 +897,15 @@ function enhanceRails() {
     rail.classList.add('rail-track');
     wrap.innerHTML = `<button class="rail-arrow left" data-rail-step="-1" aria-label="${t('Назад')}">‹</button><button class="rail-arrow right" data-rail-step="1" aria-label="${t('Вперёд')}">›</button><div class="rail-dots"></div>`;
     wrap.insertBefore(rail, wrap.querySelector('.rail-dots'));
+    const key = rail.dataset.railKey;
+    if (key && railMemory.get(key)) rail.scrollLeft = railMemory.get(key);
     let pending = 0;
     rail.addEventListener(
       'scroll',
       () => {
         cancelAnimationFrame(pending);
         pending = requestAnimationFrame(() => railUpdate(wrap));
+        if (key) railMemory.set(key, rail.scrollLeft);
       },
       { passive: true }
     );

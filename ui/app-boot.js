@@ -297,6 +297,7 @@ function diffIds(before = {}, after = {}) {
 }
 function applyState() {
   statePending = false;
+  applyAppearance();
   renderProfiles();
   document
     .querySelectorAll('[data-account-message]')

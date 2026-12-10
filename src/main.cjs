@@ -113,6 +113,7 @@ const { Shortcuts, playArg } = require('./main/shortcuts.cjs');
 const { WorkshopService } = require('./main/workshop.cjs');
 const { ProfileService } = require('./main/profile.cjs');
 const { Wallets } = require('./main/wallets.cjs');
+const { AppearanceService } = require('./main/appearance.cjs');
 const { registerAllIpc } = require('./main/ipc/index.cjs');
 const { WelcomeWindow, shouldShowWelcome } = require('./main/welcome.cjs');
 const { friendlyError } = require('./errors.cjs');
@@ -429,6 +430,8 @@ function registerArtProtocol() {
   protocol.handle('nexus-art', async request => {
     try {
       const u = new URL(request.url);
+      // The background picture of «Внешний вид» (main/appearance.cjs).
+      if (u.hostname === 'background') return await ctx.appearance.serve();
       const [, appId, kind] = u.pathname.split('/');
       if (u.hostname !== 'steam' || !/^\d+$/.test(appId || '')) return new Response('', { status: 404 });
       for (const dir of ctx.library.steamCacheDirs()) {
@@ -542,6 +545,10 @@ function createServices() {
   ctx.workshop = new WorkshopService(ctx);
   ctx.profile = new ProfileService(ctx);
   ctx.wallets = new Wallets(ctx);
+  ctx.appearance = new AppearanceService(ctx, {
+    dir: path.join(app.getPath('userData'), 'appearance'),
+    dialog,
+  });
   ctx.overlay = new Overlay(ctx);
   ctx.popups = new Popups(ctx);
   // A friend / chat notification: the small Nexus popup in the corner, or the

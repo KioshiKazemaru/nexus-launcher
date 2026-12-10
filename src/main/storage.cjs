@@ -10,6 +10,7 @@ const { t } = require('../../ui/i18n.js');
 // is used on quit.
 
 const fs = require('node:fs');
+const theme = require('../../ui/theme.js');
 const fsp = require('node:fs/promises');
 const path = require('node:path');
 
@@ -102,6 +103,8 @@ const defaults = () => ({
   overlayHotkey: 'Shift+Tab',
   overlayFps: false,
   overlaySteam: false,
+  // «Внешний вид»: theme, accent, scale, background, font… (ui/theme.js).
+  appearance: theme.normalize(),
 });
 
 class JsonFile {
@@ -193,6 +196,7 @@ class Storage {
     const kind = v => (Array.isArray(v) ? 'array' : v === null ? 'null' : typeof v);
     for (const [k, v] of Object.entries(defaults())) if (kind(settings[k]) !== kind(v)) settings[k] = v;
     if (!Array.isArray(settings.steamSlots) || !settings.steamSlots.includes(0)) settings.steamSlots = [0];
+    settings.appearance = theme.normalize(settings.appearance);
     // A fresh install remembers sign-ins (the vault is encrypted by the system),
     // except where the system has no protected storage for it.
     if (!saved) {

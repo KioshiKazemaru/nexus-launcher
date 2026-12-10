@@ -1022,7 +1022,10 @@ class LibraryService {
       const old = this.licences.get(a.key);
       if (!old || Date.now() - old.at > 10 * 60 * 1000)
         await this.steamUserdata(a.key).catch(e => this.ctx.log?.debug('licences', e.message));
-      for (const id of this.licences.get(a.key)?.ids || []) all.add(id);
+      const known = this.licences.get(a.key);
+      // An account whose licences Steam did not give: what it owns is unknown.
+      if (!known) all.unknown = true;
+      for (const id of known?.ids || []) all.add(id);
     }
     return all;
   }

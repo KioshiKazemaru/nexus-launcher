@@ -1,5 +1,6 @@
 'use strict';
 const { t } = require('../ui/i18n.js');
+const theme = require('../ui/theme.js');
 // Export / import of Nexus settings. The backup never contains secrets:
 // cookies, Epic tokens and API keys stay in the encrypted vault of this PC.
 // Account slots and web partitions belong to this PC and are not restored.
@@ -164,6 +165,12 @@ function restoreBackup(settings, data, size = 0) {
       settings.priceWatches.length,
       ...s.priceWatches.map(cleanWatch).filter(Boolean).slice(0, 100)
     );
+  // The look; a picture of its own is not in the backup (only its settings are).
+  if (isObject(s.appearance)) {
+    const a = theme.normalize(s.appearance);
+    if (a.background.kind === 'image') a.background = { ...a.background, kind: 'none', image: 0 };
+    settings.appearance = a;
+  }
   if (isObject(s.customPlaytime)) settings.customPlaytime = cleanPlaytime(s.customPlaytime);
   if (isObject(s.savedGames)) settings.savedGames = cleanSavedGames(s.savedGames);
   if (/^[A-Z]{2}$/.test(s.storeCountry || '')) settings.storeCountry = s.storeCountry;

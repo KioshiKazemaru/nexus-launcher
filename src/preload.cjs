@@ -1,5 +1,5 @@
 'use strict';
-const { contextBridge, ipcRenderer } = require('electron');
+const { contextBridge, ipcRenderer, webFrame } = require('electron');
 
 // The interface language, read by ui/i18n.js before the page's own scripts run.
 contextBridge.exposeInMainWorld('nexusI18n', { lang: ipcRenderer.sendSync('nexus:lang') });
@@ -48,6 +48,12 @@ const channels = [
   'steamRoot',
   'autoStart',
   'language',
+  'appearance',
+  'appearanceReset',
+  'appearanceImage',
+  'appearanceExport',
+  'appearanceImport',
+  'windowColors',
   'autoUpdate',
   'betaUpdates',
   'launchSetting',
@@ -147,6 +153,11 @@ contextBridge.exposeInMainWorld('nexus', {
   onShowGame: listen('show-game'),
   onShowFriend: listen('show-friend'),
   onAsk: listen('nexus-ask'),
+  // «Масштаб интерфейса» (ui/theme.js): the zoom of this window, 0.7…1.5.
+  setZoom: factor => {
+    const f = Number(factor);
+    if (Number.isFinite(f) && f >= 0.7 && f <= 1.5) webFrame.setZoomFactor(f);
+  },
   ...Object.fromEntries(
     channels.map(channel => [
       channel,

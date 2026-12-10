@@ -222,9 +222,10 @@ function newsPage() {
 function newsShelf() {
   if (demo || !api?.newsFeed) return '';
   loadNewsFeed();
-  const list = (newsFeedState.list || []).slice(0, 4);
+  // Four in view, more by ‹ › (the shelves of the store, app-store.js).
+  const list = (newsFeedState.list || []).slice(0, 20);
   if (!list.length) return '';
-  return `<div class="shelf-title"><h2>${t('Что нового')}</h2><button class="link" data-page="news">${t('Все новости')} →</button></div><div class="news-shelf">${list
+  return `<div class="shelf-title"><h2>${t('Что нового')}</h2><button class="link" data-page="news">${t('Все новости')} →</button></div><div class="news-shelf news-rail" data-rail-key="news">${list
     .map(
       x =>
         `<button class="news-card" data-open-link="${esc(x.url)}">${newsImage(x) ? `<img src="${esc(newsImage(x))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="news-card-game">${esc(x.game)}</span>`}<small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${esc(x.game)} · ${esc(new Date(x.date).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }))}</small><strong>${esc(x.title)}</strong></button>`

@@ -930,6 +930,7 @@ function languageCard() {
   return `<section class="settings-card"><h3>Язык · Language</h3><p>${t('Язык интерфейса Nexus. Описания игр, метки и новости магазины тоже присылают на этом языке.')}</p><label class="field">${t('ЯЗЫК')}<select id="ui-language">${option('system', t('Как в системе'))}${option('ru', 'Русский')}${option('en', 'English')}</select></label></section>`;
 }
 const SETTINGS_SECTIONS = [
+  { id: 'appearance', title: t('Внешний вид'), cards: () => appearanceCards() },
   { id: 'launch', title: t('Запуск игр'), cards: () => launchCard() },
   { id: 'downloads', title: t('Загрузки и диски'), cards: () => downloadsCard() + diskCard() },
   { id: 'social', title: t('Друзья, статус и оверлей'), cards: () => socialCard() },
@@ -1175,6 +1176,7 @@ function renderChrome() {
     ]
       .filter(Boolean)
       .join(' · ');
+  applyAppearance();
   renderProfiles();
   renderLibraryTree();
   $('#lib-count').textContent = libraryGames().length;
@@ -1721,8 +1723,11 @@ function rememberPage(p) {
 }
 function lastPage() {
   try {
+    // «Стартовая страница» in «Внешний вид», or the page used last.
+    const start = appearanceStartPage();
+    if (start) return start;
     const p = localStorage.getItem(LAST_PAGE_KEY);
-    return RESTORABLE_PAGES.includes(p) ? p : 'store';
+    return appearanceAllows(RESTORABLE_PAGES.includes(p) ? p : 'store');
   } catch {
     return 'store';
   }

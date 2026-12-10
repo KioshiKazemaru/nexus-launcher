@@ -310,8 +310,12 @@ class StoreService {
     };
     // DLC the Steam accounts already have are not offered: the library lists games only,
     // the account's licences list the DLC too.
-    const licences = await this.ctx.library.steamLicences?.().catch(() => new Set());
-    const bought = id => !!licences?.has(String(id));
+    const licences = await this.ctx.library.steamLicences?.().catch(() => null);
+    // Without the licences of every account the shelf would offer DLC already bought:
+    // it waits (not cached) until Steam gives them.
+    if (!licences?.size || licences.unknown)
+      return { items: [], checkedAt: Date.now(), country, unknown: true };
+    const bought = id => licences.has(String(id));
     const ids = [];
     for (const g of selected) {
       try {
