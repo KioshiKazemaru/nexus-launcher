@@ -974,6 +974,16 @@ const CHANGE_BY_ID = {
   'schedule-to': saveSchedule,
   'epic-auto-update': async el => (state = await call('downloadSettings', { epicAutoUpdate: el.checked })),
   'download-notify': async el => (state = await call('downloadSettings', { downloadNotify: el.checked })),
+  'download-pause-playing': async el =>
+    (state = await call('downloadSettings', { downloadPauseWhilePlaying: el.checked })),
+  'download-steam': async el => {
+    state = await call('downloadSettings', { downloadSteam: el.checked });
+    toast(
+      el.checked
+        ? t('Ограничения загрузок применяются и к Steam, пока он открыт')
+        : t('Steam снова качает без ограничений Nexus')
+    );
+  },
   'auto-start': el => revertOnError(el, async () => (state = await call('autoStart', el.checked))),
 };
 document.addEventListener('change', event =>

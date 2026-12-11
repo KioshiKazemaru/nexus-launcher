@@ -97,6 +97,8 @@ function applyAppearance() {
   layer.style.setProperty('--bg-blur', a.background.blur + 'px');
   layer.style.setProperty('--bg-shade', a.background.shade / 100);
   layer.hidden = !bg;
+  if (bg && bgNatural.url !== bg) loadBackgroundSize(bg);
+  placeBackground();
   api?.setZoom?.(a.scale / 100);
   document.documentElement.style.setProperty('--ui-zoom', a.scale / 100);
   // The window's own buttons (Windows, Linux) in the colours of the theme.
@@ -115,6 +117,92 @@ function applyAppearance() {
     if (item) item.hidden = a.hiddenNav.includes(nav);
   }
 }
+// ---- where the background picture sits ------------------------------------------------
+// The picture fills the window («cover») times zoom; x, y choose the part that shows.
+// The settings show the whole picture with a frame of what the window shows; the frame
+// is dragged.
+let bgNatural = { url: '', w: 0, h: 0 };
+function loadBackgroundSize(url) {
+  bgNatural = { url, w: 0, h: 0 };
+  const img = new Image();
+  img.onload = () => {
+    if (bgNatural.url !== url) return;
+    bgNatural = { url, w: img.naturalWidth, h: img.naturalHeight };
+    placeBackground();
+  };
+  img.src = url;
+}
+function backgroundGeometry(b) {
+  const layer = $('#app-background');
+  if (!layer || !bgNatural.w) return null;
+  const r = layer.getBoundingClientRect();
+  const W = r.width || innerWidth,
+    H = r.height || innerHeight;
+  const s = Math.max(W / bgNatural.w, H / bgNatural.h) * (b.zoom / 100);
+  return {
+    w: bgNatural.w * s,
+    h: bgNatural.h * s,
+    fw: Math.min(1, W / (bgNatural.w * s)),
+    fh: Math.min(1, H / (bgNatural.h * s)),
+  };
+}
+function placeBackground() {
+  const layer = $('#app-background');
+  if (!layer) return;
+  const b = appearanceNow().background;
+  const g = backgroundGeometry(b);
+  layer.style.backgroundSize = g ? `${g.w}px ${g.h}px` : '';
+  layer.style.backgroundPosition = `${b.x}% ${b.y}%`;
+  const pad = $('#bg-pad'),
+    frame = $('#bg-frame');
+  if (!pad || !frame) return;
+  if (bgNatural.w) pad.style.aspectRatio = `${bgNatural.w} / ${bgNatural.h}`;
+  if (!g) return (frame.hidden = true);
+  frame.hidden = false;
+  frame.style.width = g.fw * 100 + '%';
+  frame.style.height = g.fh * 100 + '%';
+  frame.style.left = (1 - g.fw) * b.x + '%';
+  frame.style.top = (1 - g.fh) * b.y + '%';
+  pad.classList.toggle('fits', g.fw > 0.99 && g.fh > 0.99);
+}
+let placeQueued = false;
+addEventListener('resize', () => {
+  if (placeQueued) return;
+  placeQueued = true;
+  requestAnimationFrame(() => {
+    placeQueued = false;
+    placeBackground();
+  });
+});
+// The frame's centre follows the pointer; the part of the picture under it shows.
+function padPosition(e) {
+  const pad = $('#bg-pad');
+  const g = backgroundGeometry(appearanceNow().background);
+  if (!pad || !g) return null;
+  const r = pad.getBoundingClientRect();
+  const axis = (p, size) =>
+    size >= 0.99 ? 50 : Math.round(Math.min(1, Math.max(0, (p - size / 2) / (1 - size))) * 100);
+  return { x: axis((e.clientX - r.left) / r.width, g.fw), y: axis((e.clientY - r.top) / r.height, g.fh) };
+}
+let padDrag = null;
+document.addEventListener('pointerdown', e => {
+  const pad = e.target.closest?.('#bg-pad');
+  if (!pad || demo) return;
+  pad.setPointerCapture(e.pointerId);
+  padDrag = padPosition(e);
+  if (padDrag) previewAppearance({ background: padDrag });
+});
+document.addEventListener('pointermove', e => {
+  if (!padDrag) return;
+  padDrag = padPosition(e) || padDrag;
+  previewAppearance({ background: padDrag });
+});
+document.addEventListener('pointerup', () => {
+  if (!padDrag) return;
+  const p = padDrag;
+  padDrag = null;
+  run(() => saveAppearance({ background: p }, { rerender: false }));
+});
 // A page whose menu item is hidden is not opened at start: the library instead.
 const PAGE_MENU = {
   store: 'store',
@@ -227,6 +315,13 @@ function appearanceSizeCard(a) {
     ]
   )}${selectField('font', t('Шрифт'), a.font, fonts)}</div>${checkField('reduceMotion', t('Меньше анимаций'), a.reduceMotion)}<p class="hint">${t('Без плавных переходов и движения — для слабых ПК и тех, кому движение мешает.')}</p></section>`;
 }
+// The whole picture with the frame of the window over it.
+function backgroundPad(a) {
+  const url = backgroundUrl(a);
+  if (!url) return '';
+  setTimeout(placeBackground, 0);
+  return `<div class="bg-place"><div class="bg-pad" id="bg-pad" style="background-image:url(&quot;${esc(url.replace(/["\\]/g, ''))}&quot;)" title="${t('Перетащите рамку: то, что внутри, видно в окне')}"><span id="bg-frame" hidden></span></div><div><p class="hint">${t('Перетащите рамку: то, что внутри, видно в окне. «Увеличение» делает рамку меньше — её можно двигать по всей картинке.')}</p><p class="hint bg-fits">${t('Картинка целиком помещается в окно — увеличьте её, чтобы выбрать часть.')}</p><button class="ghost" id="bg-center" ${demo ? 'disabled' : ''}>${t('По центру')}</button></div></div>`;
+}
 function appearanceBackgroundCard(a) {
   const b = a.background;
   const games = (state.games || [])
@@ -242,7 +337,7 @@ function appearanceBackgroundCard(a) {
   const sliders =
     b.kind === 'none'
       ? ''
-      : `<div class="appearance-fields">${rangeField('blur', t('Размытие'), b.blur, 0, 30, 1, ' px')}${rangeField('shade', t('Затемнение картинки'), b.shade, 0, 90, 5, '%')}${rangeField('panels', t('Прозрачность панелей'), b.panels, 0, 80, 5, '%')}</div>`;
+      : `${backgroundPad(a)}<div class="appearance-fields">${rangeField('zoom', t('Увеличение'), b.zoom, 100, 300, 5, '%')}${rangeField('blur', t('Размытие'), b.blur, 0, 30, 1, ' px')}${rangeField('shade', t('Затемнение картинки'), b.shade, 0, 90, 5, '%')}${rangeField('panels', t('Прозрачность панелей'), b.panels, 0, 80, 5, '%')}</div>`;
   return `<section class="settings-card appearance-card"><h3>${t('Фон')}</h3><p>${t('Картинка за интерфейсом Nexus: своя или обложка игры из библиотеки.')}</p><div class="appearance-fields">${selectField(
     'bgKind',
     t('Фон'),
@@ -383,7 +478,7 @@ function previewAppearance(patch) {
   };
   applyAppearance();
 }
-const BG_KEYS = ['blur', 'shade', 'panels'];
+const BG_KEYS = ['blur', 'shade', 'panels', 'zoom'];
 const RESIZING = ['scale', 'fontScale'];
 const CUSTOM_KEYS = { customHue: 'hue', customSat: 'sat', customSurface: 'surface' };
 const rangePatch = (key, value) =>
@@ -464,6 +559,7 @@ document.addEventListener('click', e =>
     if (el.id === 'gallery-refresh') return loadThemeGallery(true);
     if (el.id === 'gallery-share')
       return call('openLink', 'https://github.com/KioshiKazemaru/nexus-launcher/blob/beta/themes/README.md');
+    if (el.id === 'bg-center') return saveAppearance({ background: { x: 50, y: 50 } }, { rerender: false });
     if (el.id === 'appearance-image') {
       state = await call('appearanceImage');
       applyAppearance();

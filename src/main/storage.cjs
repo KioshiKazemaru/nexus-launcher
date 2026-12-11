@@ -75,6 +75,8 @@ const defaults = () => ({
   downloadSchedule: { enabled: false, from: '01:00', to: '07:00' },
   epicAutoUpdate: true,
   downloadNotify: true,
+  downloadPauseWhilePlaying: false,
+  downloadSteam: false,
   epicCloudSaves: true,
   steamSilent: true,
   steamCloseAfter: true,

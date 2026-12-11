@@ -9034,3 +9034,38 @@ input[data-appearance-range='customHue'] {
 #gallery-try-bar span {
   font-size: 13px;
 }
+/* «Фон»: the whole picture, the frame of the window over it (dragged). */
+.bg-place {
+  display: grid;
+  grid-template-columns: minmax(0, 360px) 1fr;
+  gap: 16px;
+  align-items: start;
+  margin: 12px 0;
+}
+.bg-pad {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 16 / 9;
+  overflow: hidden;
+  border-radius: 6px;
+  background: center / 100% 100% no-repeat;
+  cursor: grab;
+  touch-action: none;
+  user-select: none;
+}
+.bg-pad:active {
+  cursor: grabbing;
+}
+#bg-frame {
+  position: absolute;
+  border: 2px solid #fff;
+  border-radius: 3px;
+  box-shadow: 0 0 0 9999px #00000080;
+  pointer-events: none;
+}
+.bg-place .bg-fits {
+  display: none;
+}
+.bg-place:has(.bg-pad.fits) .bg-fits {
+  display: block;
+}

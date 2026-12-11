@@ -13,6 +13,7 @@ const PROGRESS_LABELS = {
   error: t('Ошибка'),
   queued: t('В очереди'),
   scheduled: t('Ждёт разрешённых часов'),
+  waitgame: t('Ждёт, пока вы играете'),
 };
 function bytesText(n) {
   if (!Number.isFinite(n)) return '';
@@ -33,7 +34,7 @@ function etaText(sec) {
 // "Загрузка · 45% · 12,3 МБ/с · осталось 2 мин."
 function progressText(p) {
   return [
-    PROGRESS_LABELS[p.state] || t('Загрузка'),
+    PROGRESS_LABELS[p.wait === 'playing' ? 'waitgame' : p.state] || t('Загрузка'),
     Number.isFinite(p.percent) ? p.percent + '%' : '',
     p.speed > 0 ? bytesText(p.speed) + t('/с') : '',
     Number.isFinite(p.eta) && p.state !== 'paused' ? t('осталось') + ' ' + etaText(p.eta) : '',
@@ -45,7 +46,7 @@ function progressLine(g) {
   const p = state.progress?.[g.id] || g.progress;
   if (!p) return '';
   const store = names[p.provider] || t('клиенте');
-  return `<div class="install-progress ${esc(p.state || '')}" title="${t('{0} в {1}', [esc(PROGRESS_LABELS[p.state] || t('Загрузка')), esc(store)])}"><span>${esc(progressText(p))}</span>${Number.isFinite(p.percent) ? `<i style="width:${p.percent}%"></i>` : '<i class="indeterminate"></i>'}</div>`;
+  return `<div class="install-progress ${esc(p.state || '')}" title="${t('{0} в {1}', [esc(PROGRESS_LABELS[p.wait === 'playing' ? 'waitgame' : p.state] || t('Загрузка')), esc(store)])}"><span>${esc(progressText(p))}</span>${Number.isFinite(p.percent) ? `<i style="width:${p.percent}%"></i>` : '<i class="indeterminate"></i>'}</div>`;
 }
 // A download keyed by its store id ("epic:AppName") of a game merged under another id.
 function gameByOffer(key) {
@@ -66,7 +67,7 @@ function downloadsPage() {
         : Number.isFinite(p.done)
           ? t('Записано {0}', [bytesText(p.done)])
           : '';
-      return `<article class="download-row ${esc(p.state || '')}"><button class="download-art" data-detail="${esc(id)}">${artTag(g)}</button><div class="download-main"><div class="download-title"><strong>${esc(g.name)}</strong><span class="pill ${p.provider === 'steam' ? 'blue' : ''}">${names[p.provider] || ''}</span></div><div class="download-state"><span>${esc(PROGRESS_LABELS[p.state] || t('Загрузка'))}${Number.isFinite(p.eta) && p.state !== 'paused' ? ' · ' + t('осталось') + ' ' + etaText(p.eta) : ''}</span><span>${esc(size)}</span></div><div class="download-bar">${Number.isFinite(p.percent) ? `<i style="width:${p.percent}%"></i>` : '<i class="indeterminate"></i>'}</div></div><div class="download-stats"><div><small>${t('СКОРОСТЬ')}</small><strong>${p.speed > 0 ? bytesText(p.speed) + t('/с') : '—'}</strong></div><div><small>${t('ГОТОВО')}</small><strong>${Number.isFinite(p.percent) ? p.percent + '%' : '—'}</strong></div></div><div class="download-actions">${
+      return `<article class="download-row ${esc(p.state || '')}"><button class="download-art" data-detail="${esc(id)}">${artTag(g)}</button><div class="download-main"><div class="download-title"><strong>${esc(g.name)}</strong><span class="pill ${p.provider === 'steam' ? 'blue' : ''}">${names[p.provider] || ''}</span></div><div class="download-state"><span>${esc(PROGRESS_LABELS[p.wait === 'playing' ? 'waitgame' : p.state] || t('Загрузка'))}${Number.isFinite(p.eta) && p.state !== 'paused' ? ' · ' + t('осталось') + ' ' + etaText(p.eta) : ''}</span><span>${esc(size)}</span></div><div class="download-bar">${Number.isFinite(p.percent) ? `<i style="width:${p.percent}%"></i>` : '<i class="indeterminate"></i>'}</div></div><div class="download-stats"><div><small>${t('СКОРОСТЬ')}</small><strong>${p.speed > 0 ? bytesText(p.speed) + t('/с') : '—'}</strong></div><div><small>${t('ГОТОВО')}</small><strong>${Number.isFinite(p.percent) ? p.percent + '%' : '—'}</strong></div></div><div class="download-actions">${
         p.nexus
           ? `${
               p.state === 'scheduled'
@@ -883,7 +884,9 @@ function downloadsCard() {
     `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${off}> ${label}</label>`;
   const limit = `<label class="field">${t('Ограничение скорости, МБ/с')} <input type="number" id="download-limit" min="0" max="10000" step="0.5" value="${mb}" ${off}><small>${t('0 — без ограничений')}</small></label>`;
   const hours = `${check('schedule-enabled', sch.enabled, t('Скачивать только в эти часы'))}<div class="time-range"><input type="time" id="schedule-from" value="${esc(sch.from)}" ${off}> — <input type="time" id="schedule-to" value="${esc(sch.to)}" ${off}></div><p class="hint">${t('Вне этих часов загрузки ждут; кнопка «Загрузить сейчас» запускает игру без ожидания.')}</p>`;
-  return `<section class="settings-card downloads-card"><h3>${t('Загрузки')}</h3><p>${t('Для игр, которые скачивает Nexus (Epic Games). Загрузками Steam управляет сам Steam.')}</p>${limit}${hours}${check(
+  const playing = `${check('download-pause-playing', s.downloadPauseWhilePlaying, t('Не скачивать, пока идёт игра'))}<p class="hint">${t('Загрузки ждут, пока открыта любая игра, и продолжаются через пару секунд после её закрытия — игре и стриму достаётся весь интернет.')}</p>`;
+  const steam = `${check('download-steam', s.downloadSteam, t('Применять и к загрузкам Steam'))}<p class="hint">${t('Ограничение скорости, часы и пауза во время игры передаются в клиент Steam (его «Настройки → Загрузки»), пока он открыт. Выключите — и Nexus вернёт Steam без ограничений.')}</p>`;
+  return `<section class="settings-card downloads-card"><h3>${t('Загрузки')}</h3><p>${t('Для игр, которые скачивает Nexus (Epic Games), а если включено ниже — и для загрузок Steam.')}</p>${limit}${hours}${playing}${steam}${check(
     'epic-auto-update',
     s.epicAutoUpdate !== false,
     t('Обновлять игры Epic автоматически')

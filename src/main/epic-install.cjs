@@ -17,6 +17,7 @@ const d = require('../epic-download.cjs');
 const { readChunkAsync } = require('../epic-saves.cjs');
 const { HashPool } = require('./hash-pool.cjs');
 const api = require('../epic-games-api.cjs');
+const { waitReason, playingNow } = require('./download-rules.cjs');
 
 const programData = () => process.env.ProgramData || 'C:\\ProgramData';
 const epicManifestDir = () => path.join(programData(), 'Epic', 'EpicGamesLauncher', 'Data', 'Manifests');
@@ -122,6 +123,9 @@ class EpicInstaller {
     this.prepared = new Map(); // gameId → what the install window showed
     this.dlcCache = new Map(); // account id → { at, records }
     this.moves = new Map(); // gameId → { title, done, total } while a game is moved
+    // A game closed: downloads that waited for it go on.
+    ctx.gameEvents?.on?.('stop', () => setTimeout(() => this.next(), 2000).unref?.());
+    ctx.gameEvents?.on?.('start', () => this.publish?.());
   }
   get saved() {
     return (this.ctx.settings.epicJobs ||= {});
@@ -157,6 +161,7 @@ class EpicInstaller {
         diskSpeed: j.state === 'downloading' ? Math.round(this.speed(j, 'written')) || undefined : undefined,
         eta: speed > 0 ? Math.round(left / speed) : undefined,
         error: j.error || undefined,
+        wait: j.state === 'scheduled' ? this.waitingFor() : undefined,
         // Place in the queue (1 = next).
         queue:
           j.state === 'queued' || j.state === 'scheduled'
@@ -840,18 +845,14 @@ class EpicInstaller {
   }
   // ---- queue and schedule -------------------------------------------------------------
   // Downloads may run only in the hours the user chose (e.g. at night).
+  // While a game runs they wait too, if the user asked so («Не скачивать во время игры»).
   allowedNow(job, date = new Date()) {
-    const s = this.ctx.settings.downloadSchedule;
-    if (job?.ignoreSchedule || !s?.enabled) return true;
-    const min = t => {
-      const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ''));
-      return m ? Math.min(23, +m[1]) * 60 + Math.min(59, +m[2]) : null;
-    };
-    const from = min(s.from),
-      to = min(s.to);
-    if (from === null || to === null || from === to) return true;
-    const now = date.getHours() * 60 + date.getMinutes();
-    return from < to ? now >= from && now < to : now >= from || now < to;
+    if (job?.ignoreSchedule) return true;
+    return !waitReason(this.ctx.settings, { playing: playingNow(this.ctx), date });
+  }
+  // Why the waiting jobs wait (shown on their rows).
+  waitingFor() {
+    return waitReason(this.ctx.settings, { playing: playingNow(this.ctx) }) || 'hours';
   }
   // The next waiting job starts when nothing downloads (and the schedule allows it).
   next() {

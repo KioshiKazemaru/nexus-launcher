@@ -96,7 +96,8 @@
     hiddenNav: [],
     hideWallet: false,
     reduceMotion: false,
-    background: { kind: 'none', game: '', image: 0, blur: 6, shade: 35, panels: 20 },
+    // x, y: which part of the picture shows (%, 50 — the middle); zoom: % of «fill the window».
+    background: { kind: 'none', game: '', image: 0, blur: 6, shade: 35, panels: 20, x: 50, y: 50, zoom: 100 },
     font: 'default',
     fontScale: 100,
     // How much the theme's colour covers a game's art on its store page, %.
@@ -155,6 +156,9 @@
         blur: int(b.blur, 0, 30, d.blur),
         shade: int(b.shade, 0, 90, d.shade),
         panels: int(b.panels, 0, 80, d.panels),
+        x: int(b.x, 0, 100, d.x),
+        y: int(b.y, 0, 100, d.y),
+        zoom: int(b.zoom, 100, 300, d.zoom),
       },
       font: Object.hasOwn(FONTS, x.font) ? x.font : DEFAULTS.font,
       fontScale: int(x.fontScale, 85, 130, DEFAULTS.fontScale),

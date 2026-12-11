@@ -607,6 +607,20 @@ test('Epic downloads: allowed hours (also over midnight), "Загрузить с
     assert.equal(e.allowedNow(null, at(3, 0)), true);
     assert.equal(e.allowedNow(null, at(7, 0)), false);
     assert.equal(e.allowedNow({ ignoreSchedule: true }, at(12, 0)), true);
+    // «Не скачивать, пока идёт игра»: waits while any game runs.
+    const sched = ctx.settings.downloadSchedule;
+    ctx.settings.downloadSchedule = { enabled: false };
+    ctx.settings.downloadPauseWhilePlaying = true;
+    const running = ctx.running;
+    ctx.running = { snapshot: () => ({ 'steam:1': {} }) };
+    assert.equal(e.allowedNow(null, at(12, 0)), false);
+    assert.equal(e.waitingFor(), 'playing');
+    assert.equal(e.allowedNow({ ignoreSchedule: true }, at(12, 0)), true);
+    ctx.running = { snapshot: () => ({}) };
+    assert.equal(e.allowedNow(null, at(12, 0)), true);
+    ctx.running = running;
+    ctx.settings.downloadPauseWhilePlaying = false;
+    ctx.settings.downloadSchedule = sched;
     // Outside the hours a new download waits…
     const h = new Date().getHours();
     ctx.settings.downloadSchedule = {

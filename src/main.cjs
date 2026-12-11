@@ -96,6 +96,7 @@ const { Notices } = require('./main/notices.cjs');
 const { guardCommunityViews } = require('./main/community-view.cjs');
 const { CheckoutViews } = require('./main/checkout-view.cjs');
 const { RunningGames } = require('./main/running.cjs');
+const { SteamDownloadRules } = require('./main/download-rules.cjs');
 const { Uninstaller } = require('./main/uninstall.cjs');
 const { Popups } = require('./main/popups.cjs');
 const { SocialWindows } = require('./main/social.cjs');
@@ -533,6 +534,7 @@ function createServices() {
   ctx.uninstall = new Uninstaller(ctx);
   ctx.epicInstall = new EpicInstaller(ctx);
   ctx.steamInstall = new SteamInstaller(ctx);
+  ctx.steamDownloads = new SteamDownloadRules(ctx);
   ctx.disk = new DiskInfo(ctx);
   ctx.friends = new FriendsService(ctx);
   ctx.social = new SocialWindows(ctx, { icon });
@@ -723,6 +725,7 @@ async function start() {
   ctx.presence.start();
   ctx.overlay.start();
   ctx.epicInstall.init();
+  ctx.steamDownloads.start();
   // Started from a game's desktop shortcut: the game starts once the library is read.
   const playFromShortcut = playArg(process.argv);
   if (playFromShortcut) setTimeout(() => ctx.shortcuts.launch(playFromShortcut), 3000).unref?.();

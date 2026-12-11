@@ -175,6 +175,30 @@ function myAchievements(steamId64, appId, deps = {}) {
     deps
   );
 }
+// Steam's own download settings, set the way its Settings → Downloads page sets them:
+// limit — KB/s, 0 = no limit (download_throttle_rate); enabled — false pauses every
+// Steam download, true lets them go on (the client's «Приостановить загрузки»; without
+// the client id, its second argument, the call does nothing).
+async function setDownloads({ limit, enabled } = {}, deps = {}) {
+  const url = await target(deps.fetch);
+  if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
+  const n = limit === undefined ? null : Math.max(0, Math.round(Number(limit) || 0));
+  const r = await evaluate(
+    url,
+    `(() => {
+  const st = window.settingsStore;
+  if (!st?.GetClientSetting || !SteamClient?.Downloads) return { error: 'notready' };
+  ${n === null ? '' : `const [cur, set] = st.GetClientSetting('download_throttle_rate'); if (cur !== ${n}) set(${n});`}
+  ${enabled === undefined ? '' : `SteamClient.Downloads.EnableAllDownloads(${!!enabled}, window.downloadsStore?.CurrentViewingRemoteClientID ?? 0);`}
+  return { value: { limit: st.GetClientSetting('download_throttle_rate')[0] } };
+})()`,
+    deps
+  );
+  if (r?.error === 'notready')
+    throw Object.assign(Error(t('клиент Steam ещё входит в аккаунт')), { code: 'NOT_READY' });
+  if (!r || r.error) throw Error(t('клиент Steam не ответил'));
+  return r.value;
+}
 // The user's collections as the client sees them, dynamic ones with their games worked out.
 function myCollections(steamId64, deps = {}) {
   const accountId = Number(BigInt(String(steamId64)) - STEAM_ID_BASE);
@@ -345,6 +369,7 @@ module.exports = {
   sendFriendMessage,
   setPersonaState,
   myAchievements,
+  setDownloads,
   myCollections,
   CLIENT_PERSONA,
   parseEvent,

@@ -298,3 +298,12 @@ test('«Своя»: colours within the limits of the built-in themes, a light ba
   assert.equal(T.isLight('custom'), false);
   assert.deepEqual(T.importData(T.exportData(a)).look.custom, a.custom);
 });
+
+test('background: the part of the picture that shows and its zoom are kept and travel in theme files', () => {
+  const a = T.normalize({ background: { kind: 'game', game: 'steam:1', x: 20, y: 85, zoom: 180 } });
+  assert.deepEqual([a.background.x, a.background.y, a.background.zoom], [20, 85, 180]);
+  const d = T.normalize({ background: { x: 'a', y: 300, zoom: 10 } }).background;
+  assert.deepEqual([d.x, d.y, d.zoom], [50, 100, 100]);
+  const back = T.importData(T.exportData(a)).look.background;
+  assert.deepEqual([back.x, back.y, back.zoom], [20, 85, 180]);
+});

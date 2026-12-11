@@ -119,6 +119,7 @@ function registerGamesIpc(register, ctx) {
     save(p => {
       applyDownloadSettings(settings, p);
       ctx.epicInstall.next();
+      ctx.steamDownloads?.soon(300);
     })
   );
   // "Удалить": removes the game files right in Nexus (or hands over to the client).
@@ -169,6 +170,8 @@ function applyDownloadSettings(s, p) {
   }
   if (p?.epicAutoUpdate !== undefined) s.epicAutoUpdate = !!p.epicAutoUpdate;
   if (p?.downloadNotify !== undefined) s.downloadNotify = !!p.downloadNotify;
+  if (p?.downloadPauseWhilePlaying !== undefined) s.downloadPauseWhilePlaying = !!p.downloadPauseWhilePlaying;
+  if (p?.downloadSteam !== undefined) s.downloadSteam = !!p.downloadSteam;
 }
 
 module.exports = { registerGamesIpc, LAUNCH_SETTINGS };
