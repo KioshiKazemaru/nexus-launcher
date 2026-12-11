@@ -1,4 +1,4 @@
-# Nexus Launcher 0.16.2 — Windows, macOS и Linux
+# Nexus Launcher — Windows, macOS и Linux
 
 Один лаунчер для Steam и Epic Games: общий магазин с ценами обоих сервисов и общая библиотека игр со всех подключённых аккаунтов. Nexus — независимое приложение, не связанное с Valve и Epic Games. Покупка проходит в официальных магазинах; игры Epic Nexus скачивает и запускает сам, игры Steam — через Steam, работающий в фоне.
 
