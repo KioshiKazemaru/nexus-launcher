@@ -86,6 +86,12 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     withState(() => ctx.appearance.pickImage(ctx.mainWindow()))
   );
   register('appearanceExport', () => ctx.appearance.exportTheme(ctx.mainWindow()));
+  // «Темы сообщества»: the list (cards only) and applying one.
+  register('themeGallery', p => ctx.themeGallery.list(p?.force === true));
+  register(
+    'themeGalleryApply',
+    withState(id => ctx.themeGallery.apply(String(id || '')))
+  );
   register('appearanceImport', async () => ({
     result: await ctx.appearance.importTheme(ctx.mainWindow()),
     state: ctx.hub.reply(),

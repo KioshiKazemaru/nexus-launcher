@@ -1124,9 +1124,12 @@ class LibraryService {
       for (const o of this.cloud[key] || []) if (minutes[o.appId]) o.playtime = minutes[o.appId];
     } catch {}
     // Also asked once: games without an English title (needed to match Steam names).
-    const pending = (this.cloud[key] || []).filter(
-      o => o.name === o.appId || !o.image || (!o.englishChecked && /[а-яё]/i.test(o.name) && !o.altName)
-    );
+    // Games shown by id or without a cover are asked first: the library shows them now.
+    const bare = o => o.name === o.appId || !o.image;
+    const pending = (this.cloud[key] || [])
+      .filter(o => bare(o) || (!o.englishChecked && /[а-яё]/i.test(o.name) && !o.altName))
+      .sort((x, y) => bare(y) - bare(x));
+    const firstBare = pending.filter(bare).length;
     let index = 0,
       completed = 0,
       denied = false;
@@ -1135,7 +1138,7 @@ class LibraryService {
       this.ctx.hub.publish();
     }
     await Promise.all(
-      Array.from({ length: 3 }, async () => {
+      Array.from({ length: 6 }, async () => {
         while (index < pending.length && valid() && !denied) {
           const o = pending[index++];
           try {
@@ -1158,7 +1161,9 @@ class LibraryService {
           } catch (e) {
             if (e.status === 401 || e.status === 403) denied = true;
           }
-          if (++completed % 25 === 0 && valid()) this.rebuild();
+          // The bare games appear in small steps, the English titles in larger ones.
+          const step = completed < firstBare ? 6 : 25;
+          if (++completed % step === 0 && valid()) this.rebuild();
         }
       })
     );
@@ -1378,10 +1383,17 @@ class LibraryService {
     } catch (e) {
       this.ctx.log.debug('achievements', e.message);
     }
-    for (const suffix of [
-      `stats/${offer.appId}/achievements/?xml=1&l=${i18n.steamLanguage()}`,
-      `stats/${offer.appId}/?xml=1&tab=achievements&l=${i18n.steamLanguage()}`,
-    ]) {
+    // The profile's achievement pages (icons): closed for many profiles. Once both are
+    // refused, they are not asked again for 12 hours, also after a restart.
+    const closed = (this.ctx.settings.achievementPagesClosed ||= {});
+    const pagesOpen = !(closed[account.id] > Date.now());
+    let refused = 0;
+    for (const suffix of pagesOpen
+      ? [
+          `stats/${offer.appId}/achievements/?xml=1&l=${i18n.steamLanguage()}`,
+          `stats/${offer.appId}/?xml=1&tab=achievements&l=${i18n.steamLanguage()}`,
+        ]
+      : []) {
       try {
         const r = await s.fetch(`https://steamcommunity.com/profiles/${account.id}/${suffix}`, {
           credentials: 'include',
@@ -1392,8 +1404,16 @@ class LibraryService {
         xml = achievements.parseXmlAchievements(await r.text());
         break;
       } catch (e) {
+        if (/страницу достижений|achievements page/i.test(e.message)) refused++;
         this.ctx.log.debug('achievements', e.message);
       }
+    }
+    if (refused === 2) {
+      closed[account.id] = Date.now() + 12 * 3600 * 1000;
+      this.ctx.storage?.saveSettings();
+    } else if (xml && closed[account.id]) {
+      delete closed[account.id];
+      this.ctx.storage?.saveSettings();
     }
     let list = achievements.mergeAchievements(api, xml);
     // Games marked private are hidden from the web API and the profile page even for

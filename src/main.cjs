@@ -114,6 +114,7 @@ const { WorkshopService } = require('./main/workshop.cjs');
 const { ProfileService } = require('./main/profile.cjs');
 const { Wallets } = require('./main/wallets.cjs');
 const { AppearanceService } = require('./main/appearance.cjs');
+const { ThemeGallery } = require('./main/theme-gallery.cjs');
 const { registerAllIpc } = require('./main/ipc/index.cjs');
 const { WelcomeWindow, shouldShowWelcome } = require('./main/welcome.cjs');
 const { friendlyError } = require('./errors.cjs');
@@ -549,6 +550,7 @@ function createServices() {
     dir: path.join(app.getPath('userData'), 'appearance'),
     dialog,
   });
+  ctx.themeGallery = new ThemeGallery(ctx);
   ctx.overlay = new Overlay(ctx);
   ctx.popups = new Popups(ctx);
   // A friend / chat notification: the small Nexus popup in the corner, or the
@@ -695,12 +697,23 @@ async function start() {
   setupFetchers();
   createServices();
 
+  // How long each step of the start takes: in the log, for «Nexus долго запускается».
+  const phase = { at: Date.now(), took: [] };
+  const done = name => {
+    phase.took.push(`${name} ${Date.now() - phase.at} ms`);
+    phase.at = Date.now();
+  };
+  done('settings');
   await ctx.accounts.init();
+  done('accounts');
   await ctx.library.scanLocal();
+  done('local games');
 
   createMainWindow();
   registerIpc();
   await main.loadURL(uiUrl);
+  done('window');
+  ctx.log.info('start', `${phase.took.join(', ')}; ${Math.round(process.uptime() * 1000)} ms since launch`);
 
   lastOnline = ctx.online();
   watchNetwork();

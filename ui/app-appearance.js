@@ -8,9 +8,18 @@ let appearanceApplied = ''; // the settings the window shows now (JSON)
 let appearanceBar = ''; // the colours given to the window's own buttons
 let appearanceDraft = null; // a slider being moved: the look before it is saved
 
+// The look the window shows: with «Смена темы» on, the light or the dark theme of now.
+const systemDark = window.matchMedia?.('(prefers-color-scheme: dark)');
 function appearanceNow() {
-  return T.normalize(appearanceDraft || state.settings?.appearance);
+  const a = T.normalize(appearanceDraft || state.settings?.appearance);
+  return {
+    ...a,
+    theme: T.activeTheme(a, { systemDark: !!systemDark?.matches, hour: new Date().getHours() }),
+  };
 }
+// The system switching between light and dark, and the clock passing an hour.
+systemDark?.addEventListener?.('change', () => state.settings && applyAppearance());
+setInterval(() => state.settings && applyAppearance(), 60000);
 // The background picture's address (none: '').
 function backgroundUrl(a) {
   const b = a.background;
@@ -35,7 +44,7 @@ function applyAppearance() {
   appearanceApplied = key;
   const body = document.body;
   body.dataset.theme = a.theme;
-  body.dataset.themeBase = T.THEMES[a.theme].base;
+  body.dataset.themeBase = T.themeOf(a).base;
   body.classList.toggle('reduce-motion', a.reduceMotion);
   body.classList.toggle('has-background', !!bg);
   document.documentElement.style.setProperty('--cover-min', a.cover + 'px');
@@ -46,7 +55,16 @@ function applyAppearance() {
   body.classList.toggle('art-veil', a.theme !== 'steam' || a.pageArt !== T.DEFAULTS.pageArt);
   body.classList.toggle('art-raw', a.pageArt === 0);
   // The colours, sizes and font: one sheet after style.css, rebuilt only when they change.
-  const look = [a.theme, a.accent, a.density, a.font, a.fontScale, !!bg && a.background.panels];
+  const custom = c => (a.theme === 'custom' ? JSON.stringify(c) : '');
+  const look = [
+    a.theme,
+    a.accent,
+    a.density,
+    a.font,
+    a.fontScale,
+    !!bg && a.background.panels,
+    custom(a.custom),
+  ];
   const lookBefore =
     before &&
     [
@@ -56,6 +74,7 @@ function applyAppearance() {
       before.font,
       before.fontScale,
       body.dataset.hadBackground === '1' && before.background.panels,
+      before.theme === 'custom' ? JSON.stringify(before.custom) : '',
     ].join('|');
   if (look.join('|') !== lookBefore) {
     let sheet = $('#nexus-theme');
@@ -81,7 +100,7 @@ function applyAppearance() {
   api?.setZoom?.(a.scale / 100);
   document.documentElement.style.setProperty('--ui-zoom', a.scale / 100);
   // The window's own buttons (Windows, Linux) in the colours of the theme.
-  const bar = T.preview(a.theme);
+  const bar = T.preview(a.theme, '', a.custom);
   // The theme's own background colour, for the pictures of the pages (style.css).
   document.documentElement.style.setProperty('--theme-bg', bar.bg);
   const colors = JSON.stringify({ color: bar.bg, symbolColor: bar.text });
@@ -115,10 +134,17 @@ function appearanceStartPage() {
 }
 
 // ---- the settings section -----------------------------------------------------------
+// A small window in the theme: the menu, the list of games and two cards of a page.
+function themeSwatch(id, accent, custom = null) {
+  const p = T.preview(id, accent, custom);
+  const vars = `--ts-bg:${p.bg};--ts-panel:${p.panel};--ts-text:${p.text};--ts-accent:${p.accent};--ts-top:${p.top};--ts-side:${p.side};--ts-muted:${p.muted}`;
+  const card =
+    '<span class="ts-card"><span class="ts-art"></span><b></b><b class="ts-short"></b><i></i></span>';
+  return `<span class="theme-swatch" style="${vars}" aria-hidden="true"><span class="ts-top"><i></i><b></b><b></b></span><span class="ts-body"><span class="ts-side"><b></b><b class="ts-short"></b><b></b><b class="ts-short"></b></span><span class="ts-main">${card}${card}</span></span></span>`;
+}
 function themeTile(id, a) {
   const th = T.THEMES[id];
-  const p = T.preview(id, a.theme === id ? a.accent : '');
-  return `<button class="theme-tile ${a.theme === id ? 'active' : ''}" data-theme-pick="${id}" aria-pressed="${a.theme === id}" title="${esc(t(th.name))}"><span class="theme-swatch" style="background:${p.bg}"><span style="background:${p.panel}"><i style="background:${p.accent}"></i><b style="background:${p.text}"></b><b style="background:${p.text};width:40%"></b></span></span><span class="theme-name">${esc(t(th.name))}</span></button>`;
+  return `<button class="theme-tile ${a.theme === id ? 'active' : ''}" data-theme-pick="${id}" aria-pressed="${a.theme === id}" title="${esc(t(th.name))}">${themeSwatch(id, a.theme === id ? a.accent : '', a.custom)}<span class="theme-name">${esc(t(th.name))}</span></button>`;
 }
 function rangeField(id, label, value, min, max, step, unit) {
   return `<label class="field appearance-range">${label} <output data-range-out="${id}">${value}${unit}</output><input type="range" data-appearance-range="${id}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${value}" ${demo ? 'disabled' : ''}></label>`;
@@ -140,7 +166,54 @@ function appearanceThemeCard(a) {
     .join('');
   const swatch = c =>
     `<button class="accent-swatch ${a.accent === c ? 'active' : ''}" data-accent-pick="${c}" style="background:${c}" title="${c}" aria-label="${c}" aria-pressed="${a.accent === c}"></button>`;
-  return `<section class="settings-card appearance-card"><h3>${t('Тема оформления')}</h3><p>${t('Цвета всего окна Nexus. Меняются сразу, без перезапуска.')}</p><div class="theme-grid">${tiles}</div><h3>${t('Цвет акцента')}</h3><p>${t('Кнопки, ссылки и выделение. «Как в теме» — цвет, подобранный к теме.')}</p><div class="accent-row"><button class="accent-swatch theme-default ${a.accent ? '' : 'active'}" data-accent-pick="" title="${t('Как в теме')}" aria-pressed="${!a.accent}">${t('Как в теме')}</button>${T.ACCENTS.map(swatch).join('')}<label class="accent-custom" title="${t('Свой цвет')}"><input type="color" id="accent-custom" value="${a.accent || T.THEMES[a.theme].accent}" ${demo ? 'disabled' : ''}> ${t('Свой…')}</label></div></section>`;
+  return `<section class="settings-card appearance-card"><h3>${t('Тема оформления')}</h3><p>${t('Цвета всего окна Nexus. Меняются сразу, без перезапуска.')}</p><div class="theme-grid">${tiles}</div>${appearanceCustomFields(a)}${appearanceAutoFields(a)}<h3>${t('Цвет акцента')}</h3><p>${t('Кнопки, ссылки и выделение. «Как в теме» — цвет, подобранный к теме.')}</p><div class="accent-row"><button class="accent-swatch theme-default ${a.accent ? '' : 'active'}" data-accent-pick="" title="${t('Как в теме')}" aria-pressed="${!a.accent}">${t('Как в теме')}</button>${T.ACCENTS.map(swatch).join('')}<label class="accent-custom" title="${t('Свой цвет')}"><input type="color" id="accent-custom" value="${a.accent || T.themeOf(a).accent}" ${demo ? 'disabled' : ''}> ${t('Свой…')}</label></div></section>`;
+}
+// «Своя»: the base, the tint and how strong it is, the lightness of the panels.
+const HUE_TRACK = 'linear-gradient(90deg,#f00,#ff0,#0f0,#0ff,#00f,#f0f,#f00)';
+function appearanceCustomFields(a) {
+  if (a.theme !== 'custom') return '';
+  const c = a.custom;
+  return `<h3>${t('Своя тема')}</h3><p>${t('Цвет текста Nexus подбирает сам, чтобы он оставался читаемым.')}</p><div class="appearance-fields custom-theme">${selectField(
+    'customBase',
+    t('Основа'),
+    c.base,
+    [
+      ['dark', t('Тёмная')],
+      ['light', t('Светлая')],
+    ]
+  )}${rangeField('customHue', t('Оттенок'), c.hue, 0, 359, 1, '°').replace('<input ', `<input style="background:${HUE_TRACK}" `)}${rangeField('customSat', t('Насыщенность'), c.sat, 0, 160, 5, '%')}${c.base === 'dark' ? rangeField('customSurface', t('Яркость панелей'), c.surface, 30, 170, 5, '%') : ''}</div>`;
+}
+// «Смена темы»: a light theme by day and a dark one by night.
+function appearanceAutoFields(a) {
+  const themes = light =>
+    Object.keys(T.THEMES)
+      .filter(id => id !== 'custom' && T.isLight(id) === light)
+      .map(id => [id, t(T.THEMES[id].name)]);
+  const hours = Array.from({ length: 24 }, (_, h) => [h, String(h).padStart(2, '0') + ':00']);
+  const pick =
+    a.themeAuto === 'off'
+      ? ''
+      : selectField('lightTheme', t('Светлая тема'), a.lightTheme, themes(true)) +
+        selectField('darkTheme', t('Тёмная тема'), a.darkTheme, themes(false));
+  const clock =
+    a.themeAuto === 'time'
+      ? selectField('dayStart', t('Светлая с'), a.dayStart, hours) +
+        selectField('nightStart', t('Тёмная с'), a.nightStart, hours)
+      : '';
+  const hint =
+    a.themeAuto === 'off'
+      ? ''
+      : `<p class="hint">${t('Карточка темы выше тоже меняет светлую или тёмную тему — смотря какая она.')}</p>`;
+  return `<h3>${t('Смена темы')}</h3><div class="appearance-fields">${selectField(
+    'themeAuto',
+    t('Светлая днём, тёмная ночью'),
+    a.themeAuto,
+    [
+      ['off', t('Не менять')],
+      ['system', t('Как в системе')],
+      ['time', t('По времени суток')],
+    ]
+  )}${pick}${clock}</div>${hint}`;
 }
 function appearanceSizeCard(a) {
   const fonts = Object.entries(T.FONTS).map(([id, f]) => [id, t(f.name)]);
@@ -206,6 +279,76 @@ function appearanceLayoutCard(a) {
 function appearanceFileCard() {
   return `<section class="settings-card appearance-card"><h3>${t('Поделиться оформлением')}</h3><p>${t('Файл .nexustheme с темой, цветом, шрифтом и фоном (вместе с картинкой). Стартовая страница и меню в него не входят.')}</p><div class="account-actions"><button class="secondary" id="appearance-export" ${demo ? 'disabled' : ''}>${t('Сохранить в файл…')}</button><button class="secondary" id="appearance-import" ${demo ? 'disabled' : ''}>${t('Загрузить из файла…')}</button><button class="ghost" id="appearance-reset" ${demo ? 'disabled' : ''}>${t('Сбросить оформление')}</button></div></section>`;
 }
+// «Темы сообщества» (themes/ of the repository): null — not asked yet, 'loading',
+// a list, or { error }.
+let themeGallery = null;
+async function loadThemeGallery(force = false) {
+  themeGallery = 'loading';
+  render();
+  try {
+    themeGallery = await call('themeGallery', { force });
+  } catch (e) {
+    themeGallery = { error: e.message || t('Не удалось загрузить темы сообщества') };
+  }
+  if (page === 'settings') render();
+}
+function galleryTile(x) {
+  const th = T.THEMES[x.look.theme];
+  const extra = [x.look.themeAuto !== 'off' ? t('день и ночь') : '', x.hasImage ? t('с картинкой') : '']
+    .filter(Boolean)
+    .join(' · ');
+  return `<div class="gallery-tile">${themeSwatch(x.look.theme, x.look.accent, x.look.custom)}<div class="gallery-info"><strong>${esc(x.name)}</strong><small>${esc(x.author ? t('Автор: {0}', [x.author]) : t(th.name))}${extra ? ' · ' + esc(extra) : ''}</small>${x.description ? `<p>${esc(x.description)}</p>` : ''}</div><div class="account-actions"><button class="secondary" data-gallery-try="${esc(x.id)}" ${demo ? 'disabled' : ''}>${t('Посмотреть')}</button><button class="ghost" data-gallery-apply="${esc(x.id)}" ${demo ? 'disabled' : ''}>${t('Применить')}</button></div></div>`;
+}
+// «Посмотреть»: the whole window in a theme of the gallery until «Оставить» or «Вернуть».
+// The picture of a theme with one comes only with «Оставить».
+let galleryTrying = null; // the theme looked at
+function tryGalleryTheme(id) {
+  const x = Array.isArray(themeGallery) ? themeGallery.find(e => e.id === id) : null;
+  if (!x) return;
+  const now = T.normalize(state.settings?.appearance);
+  const background =
+    x.look.background.kind === 'image'
+      ? { ...now.background, kind: 'none' }
+      : { ...x.look.background, image: now.background.image };
+  appearanceDraft = { ...now, ...x.look, background };
+  galleryTrying = x;
+  applyAppearance();
+  galleryBar();
+}
+function galleryBar() {
+  let bar = $('#gallery-try-bar');
+  if (!galleryTrying) return bar?.remove();
+  if (!bar) {
+    bar = document.createElement('div');
+    bar.id = 'gallery-try-bar';
+    bar.setAttribute('role', 'status');
+    document.body.append(bar);
+  }
+  bar.innerHTML = `<span>${t('Предпросмотр темы «{0}»', [esc(galleryTrying.name)])}${galleryTrying.hasImage ? ' · ' + t('картинка фона появится, если оставить') : ''}</span><button class="primary" id="gallery-keep">${t('Оставить')}</button><button class="secondary" id="gallery-back">${t('Вернуть как было')}</button>`;
+}
+async function endGalleryTry(keep) {
+  const x = galleryTrying;
+  galleryTrying = null;
+  appearanceDraft = null;
+  galleryBar();
+  if (keep && x) {
+    state = await call('themeGalleryApply', x.id);
+    toast(t('Тема применена'));
+  }
+  appearanceApplied = '';
+  applyAppearance();
+  render();
+}
+function appearanceGalleryCard() {
+  if (themeGallery === null && !demo) setTimeout(() => themeGallery === null && loadThemeGallery(), 0);
+  let body;
+  if (themeGallery === null || themeGallery === 'loading')
+    body = `<p class="hint">${t('Загружаем темы…')}</p>`;
+  else if (themeGallery.error) body = `<p class="hint">${esc(themeGallery.error)}</p>`;
+  else if (!themeGallery.length) body = `<p class="hint">${t('Тем пока нет.')}</p>`;
+  else body = `<div class="gallery-grid">${themeGallery.map(galleryTile).join('')}</div>`;
+  return `<section class="settings-card appearance-card"><h3>${t('Темы сообщества')}</h3><p>${t('Оформления, которые прислали пользователи Nexus. «Применить» — как загрузить файл темы: стартовая страница и меню не меняются.')}</p>${body}<div class="account-actions"><button class="ghost" id="gallery-refresh" ${themeGallery === 'loading' ? 'disabled' : ''}>${t('Обновить список')}</button><button class="ghost" id="gallery-share">${t('Предложить свою тему…')}</button></div></section>`;
+}
 function appearanceCards() {
   const a = appearanceNow();
   return (
@@ -213,13 +356,19 @@ function appearanceCards() {
     appearanceSizeCard(a) +
     appearanceBackgroundCard(a) +
     appearanceLayoutCard(a) +
-    appearanceFileCard()
+    appearanceFileCard() +
+    appearanceGalleryCard()
   );
 }
 
 // ---- changes ----------------------------------------------------------------------
 async function saveAppearance(patch, { rerender = true } = {}) {
   appearanceDraft = null;
+  // A change of its own ends the look at a community theme (the saved look is changed).
+  if (galleryTrying) {
+    galleryTrying = null;
+    galleryBar();
+  }
   state = await call('appearance', patch);
   applyAppearance();
   if (rerender) render();
@@ -236,8 +385,13 @@ function previewAppearance(patch) {
 }
 const BG_KEYS = ['blur', 'shade', 'panels'];
 const RESIZING = ['scale', 'fontScale'];
+const CUSTOM_KEYS = { customHue: 'hue', customSat: 'sat', customSurface: 'surface' };
 const rangePatch = (key, value) =>
-  BG_KEYS.includes(key) ? { background: { [key]: value } } : { [key]: value };
+  BG_KEYS.includes(key)
+    ? { background: { [key]: value } }
+    : CUSTOM_KEYS[key]
+      ? { custom: { ...T.normalize(state.settings?.appearance).custom, [CUSTOM_KEYS[key]]: value } }
+      : { [key]: value };
 
 document.addEventListener('input', e => {
   const el = e.target;
@@ -254,7 +408,10 @@ document.addEventListener('change', e =>
     const el = e.target;
     const d = el.dataset || {};
     if (d.appearanceRange)
-      return saveAppearance(rangePatch(d.appearanceRange, Number(el.value)), { rerender: false });
+      // «Своя»: its card shows the new colours.
+      return saveAppearance(rangePatch(d.appearanceRange, Number(el.value)), {
+        rerender: !!CUSTOM_KEYS[d.appearanceRange],
+      });
     if (el.id === 'accent-custom') return saveAppearance({ accent: el.value });
     if (d.appearanceCheck) return saveAppearance({ [d.appearanceCheck]: el.checked });
     if (d.appearanceNav) {
@@ -275,7 +432,9 @@ document.addEventListener('change', e =>
       return saveAppearance({ background: { kind: el.value } });
     }
     if (key === 'game') return saveAppearance({ background: { game: el.value } });
-    if (key === 'scale' || key === 'cover' || key === 'fontScale')
+    if (key === 'customBase')
+      return saveAppearance({ custom: { ...appearanceNow().custom, base: el.value } });
+    if (['scale', 'cover', 'fontScale', 'dayStart', 'nightStart'].includes(key))
       return saveAppearance({ [key]: Number(el.value) });
     return saveAppearance({ [key]: el.value });
   })
@@ -284,8 +443,27 @@ document.addEventListener('click', e =>
   run(async () => {
     const el = e.target.closest('button');
     if (!el || el.disabled) return;
-    if (el.dataset.themePick) return saveAppearance({ theme: el.dataset.themePick, accent: '' });
+    if (el.dataset.themePick) {
+      const id = el.dataset.themePick;
+      // With «Смена темы» on, a card sets the light or the dark theme of it.
+      const auto = T.normalize(state.settings?.appearance).themeAuto !== 'off';
+      const slot = auto ? { [T.isLight(id) ? 'lightTheme' : 'darkTheme']: id } : {};
+      return saveAppearance({ theme: id, accent: '', ...slot });
+    }
     if (el.dataset.accentPick !== undefined) return saveAppearance({ accent: el.dataset.accentPick });
+    if (el.dataset.galleryTry) return tryGalleryTheme(el.dataset.galleryTry);
+    if (el.id === 'gallery-keep') return endGalleryTry(true);
+    if (el.id === 'gallery-back') return endGalleryTry(false);
+    if (el.dataset.galleryApply) {
+      state = await call('themeGalleryApply', el.dataset.galleryApply);
+      applyAppearance();
+      render();
+      toast(t('Тема применена'));
+      return;
+    }
+    if (el.id === 'gallery-refresh') return loadThemeGallery(true);
+    if (el.id === 'gallery-share')
+      return call('openLink', 'https://github.com/KioshiKazemaru/nexus-launcher/blob/beta/themes/README.md');
     if (el.id === 'appearance-image') {
       state = await call('appearanceImage');
       applyAppearance();

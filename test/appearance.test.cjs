@@ -259,3 +259,42 @@ test('backup: the look is restored, a picture of its own is not', () => {
   assert.equal(settings.appearance.theme, 'mint');
   assert.equal(settings.appearance.background.kind, 'none');
 });
+
+test('«Смена темы»: the light theme by day or as the system has it, the dark one else', () => {
+  const a = T.normalize({ theme: 'forest', themeAuto: 'time', lightTheme: 'mint', darkTheme: 'ocean' });
+  assert.equal(T.activeTheme(a, { hour: 12 }), 'mint');
+  assert.equal(T.activeTheme(a, { hour: 7 }), 'mint');
+  assert.equal(T.activeTheme(a, { hour: 20 }), 'ocean');
+  assert.equal(T.activeTheme(a, { hour: 3 }), 'ocean');
+  // A day over midnight (from 22 to 6).
+  const night = T.normalize({ themeAuto: 'time', dayStart: 22, nightStart: 6 });
+  assert.equal(T.activeTheme(night, { hour: 23 }), 'light');
+  assert.equal(T.activeTheme(night, { hour: 12 }), 'steam');
+  const sys = T.normalize({ themeAuto: 'system', lightTheme: 'sand', darkTheme: 'midnight' });
+  assert.equal(T.activeTheme(sys, { systemDark: true }), 'midnight');
+  assert.equal(T.activeTheme(sys, { systemDark: false }), 'sand');
+  assert.equal(T.activeTheme(T.normalize({ theme: 'forest' }), { systemDark: false }), 'forest');
+  // A dark theme is never the light one, nor a light theme the dark one.
+  const wrong = T.normalize({ themeAuto: 'nope', lightTheme: 'ocean', darkTheme: 'mint', dayStart: 30 });
+  assert.equal(wrong.themeAuto, 'off');
+  assert.equal(wrong.lightTheme, 'light');
+  assert.equal(wrong.darkTheme, 'steam');
+  assert.equal(wrong.dayStart, 23);
+});
+
+test('«Своя»: colours within the limits of the built-in themes, a light base turns text dark', () => {
+  const a = T.normalize({ theme: 'custom', custom: { base: 'light', hue: 400, sat: 999, surface: 5 } });
+  assert.deepEqual(a.custom, { base: 'light', hue: 359, sat: 160, surface: 30 });
+  assert.equal(T.themeOf(a).base, 'light');
+  assert.equal(T.themeOf(T.normalize({ theme: 'forest' })).hue, 140);
+  const dark = T.preview('custom', '', { base: 'dark', hue: 150, sat: 130, surface: 140 });
+  const light = T.preview('custom', '', { base: 'light', hue: 20, sat: 120, surface: 100 });
+  const lum = hex =>
+    parseInt(hex.slice(1, 3), 16) + parseInt(hex.slice(3, 5), 16) + parseInt(hex.slice(5, 7), 16);
+  assert.ok(lum(dark.text) - lum(dark.bg) > 300, 'light text on a dark background');
+  assert.ok(lum(light.bg) - lum(light.text) > 300, 'dark text on a light background');
+  // «Своя» is never a slot of «Смена темы»; it travels in theme files.
+  assert.equal(T.normalize({ darkTheme: 'custom' }).darkTheme, 'steam');
+  assert.equal(T.isLight('custom'), false);
+  assert.deepEqual(T.importData(T.exportData(a)).look.custom, a.custom);
+});

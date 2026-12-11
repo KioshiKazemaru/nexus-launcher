@@ -1,0 +1,27 @@
+{
+  "format": "nexus-theme",
+  "version": 1,
+  "appearance": {
+    "theme": "nord",
+    "accent": "",
+    "density": "normal",
+    "cover": 140,
+    "reduceMotion": false,
+    "background": {
+      "kind": "none",
+      "game": "",
+      "image": 0,
+      "blur": 6,
+      "shade": 35,
+      "panels": 20
+    },
+    "font": "humanist",
+    "fontScale": 100,
+    "pageArt": 70,
+    "themeAuto": "off",
+    "lightTheme": "light",
+    "darkTheme": "steam",
+    "dayStart": 7,
+    "nightStart": 20
+  }
+}

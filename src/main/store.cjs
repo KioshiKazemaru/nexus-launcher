@@ -457,6 +457,8 @@ class StoreService {
         .then(value => {
           this.recResults.set(country, { key, at: Date.now(), value });
           this.saveRecCache();
+          // The window shows the fresh selection at once (it would ask again later).
+          this.ctx.mainWindow?.()?.webContents.send('recommendations-ready', { country });
           return value;
         })
         .finally(() => this.recRunning.delete(country));
@@ -467,10 +469,18 @@ class StoreService {
       // The library changed (a sync step, a purchase): the last selection is shown
       // now and a fresh one is prepared for the next request.
       if (old.key === key) return old.value;
-      start().catch(e => this.ctx.log?.warn('recommend', e.message));
+      // At start the accounts' lists arrive in steps (18 games, then 246, then 275):
+      // the fresh selection waits for the whole library, the window asks again.
+      if (!this.libraryLoading()) start().catch(e => this.ctx.log?.warn('recommend', e.message));
       return { ...old.value, refreshing: true };
     }
     return start();
+  }
+  // An account's game list or its Epic titles still loading.
+  libraryLoading() {
+    return Object.values(this.ctx.library?.state || {}).some(
+      x => x?.status === 'loading' || x?.metadataLoading
+    );
   }
   async computeRecommendations(owned, country) {
     const basedOn = {
@@ -658,12 +668,14 @@ class StoreService {
     if (!g) throw Error(t('Игра не найдена'));
     const page = require('../store-page.cjs');
     const appId = String(g.steam || g.storeOffers?.find(o => o.provider === 'steam')?.appId || '');
-    const epic = g.storeOffers?.find(
-      o =>
-        o.provider === 'epic' &&
-        /^[\w-]{1,64}$/.test(o.appId || '') &&
-        /^[\w-]{1,64}$/.test(o.namespace || '')
-    );
+    const validEpic = o =>
+      o?.provider === 'epic' &&
+      /^[\w-]{1,64}$/.test(o.appId || '') &&
+      /^[\w-]{1,64}$/.test(o.namespace || '');
+    let epic = g.storeOffers?.find(validEpic);
+    // A game of the Epic library: its store offer is found by its namespace.
+    if (!/^\d{1,10}$/.test(appId) && !epic) epic = await this.epicStoreOffer(g).catch(() => null);
+    if (!validEpic(epic)) epic = null;
     if (!/^\d{1,10}$/.test(appId) && !epic) return null;
     const country = this.country(),
       key = (/^\d{1,10}$/.test(appId) ? appId : 'epic:' + epic.appId) + ':' + country;
@@ -699,6 +711,25 @@ class StoreService {
     if (this.pageCache.size > 50) this.pageCache.delete(this.pageCache.keys().next().value);
     this.pageCache.set(key, { at: Date.now(), value });
     return value;
+  }
+  // The store offer of a game known only from the Epic library (its account list has no
+  // description): the store search by its title, the offer of the same namespace.
+  async epicStoreOffer(g) {
+    const owned = g.offers?.find(o => o.provider === 'epic' && o.namespace);
+    if (!owned) return null;
+    this.epicOfferCache ||= new Map();
+    if (this.epicOfferCache.has(g.id)) return this.epicOfferCache.get(g.id);
+    const r = await searchEpic(this.epicFetch, canonicalTitle(g.name) || g.name, this.country());
+    const same = r.offers.filter(o => o.namespace === owned.namespace && o.type !== 'dlc');
+    const name = canonicalTitle(g.name);
+    const offer =
+      same.find(o => o.items?.some(i => i.id === owned.itemId)) ||
+      same.find(o => canonicalTitle(o.name) === name) ||
+      same[0] ||
+      null;
+    if (this.epicOfferCache.size > 300) this.epicOfferCache.delete(this.epicOfferCache.keys().next().value);
+    this.epicOfferCache.set(g.id, offer);
+    return offer;
   }
   async deals({ id }) {
     const g = this.find(id);

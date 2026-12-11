@@ -49,6 +49,8 @@
       surface: 0.45,
       accent: '#ffd400',
     },
+    // «Своя»: base, tint, saturation and surfaces from appearance.custom (themeOf).
+    custom: { name: mark('Своя'), base: 'dark', hue: 210, sat: 1, surface: 1, accent: '#1a9fff' },
   };
   const ACCENTS = [
     '#1a9fff',
@@ -99,6 +101,15 @@
     fontScale: 100,
     // How much the theme's colour covers a game's art on its store page, %.
     pageArt: 45,
+    // A light theme by day and a dark one by night: off, as the system has it, or by
+    // the hours of the clock (day from dayStart to nightStart).
+    themeAuto: 'off',
+    lightTheme: 'light',
+    darkTheme: 'steam',
+    dayStart: 7,
+    nightStart: 20,
+    // The colours of «Своя»: sat and surface in %.
+    custom: { base: 'dark', hue: 210, sat: 100, surface: 100 },
   };
   // What a theme file carries: the look, not the personal choices (start page, menu).
   const EXPORTED = [
@@ -111,6 +122,12 @@
     'font',
     'fontScale',
     'pageArt',
+    'themeAuto',
+    'lightTheme',
+    'darkTheme',
+    'dayStart',
+    'nightStart',
+    'custom',
   ];
   const FORMAT = 'nexus-theme';
 
@@ -142,7 +159,46 @@
       font: Object.hasOwn(FONTS, x.font) ? x.font : DEFAULTS.font,
       fontScale: int(x.fontScale, 85, 130, DEFAULTS.fontScale),
       pageArt: int(x.pageArt, 0, 100, DEFAULTS.pageArt),
+      themeAuto: ['system', 'time'].includes(x.themeAuto) ? x.themeAuto : 'off',
+      lightTheme: isLight(x.lightTheme) ? x.lightTheme : DEFAULTS.lightTheme,
+      darkTheme:
+        Object.hasOwn(THEMES, x.darkTheme) && x.darkTheme !== 'custom' && !isLight(x.darkTheme)
+          ? x.darkTheme
+          : DEFAULTS.darkTheme,
+      dayStart: int(x.dayStart, 0, 23, DEFAULTS.dayStart),
+      nightStart: int(x.nightStart, 0, 23, DEFAULTS.nightStart),
+      custom: customOf(x.custom),
     };
+  }
+  // The colours of «Своя» within the limits of the built-in themes: text stays readable.
+  function customOf(v) {
+    const c = v && typeof v === 'object' ? v : {};
+    const d = DEFAULTS.custom;
+    return {
+      base: c.base === 'light' ? 'light' : 'dark',
+      hue: int(c.hue, 0, 359, d.hue),
+      sat: int(c.sat, 0, 160, d.sat),
+      surface: int(c.surface, 30, 170, d.surface),
+    };
+  }
+  // A theme's rule: the built-in one, or «Своя» made from appearance.custom.
+  function themeOf(a) {
+    if (a.theme !== 'custom') return THEMES[a.theme];
+    const c = customOf(a.custom);
+    return { ...THEMES.custom, base: c.base, hue: c.hue, sat: c.sat / 100, surface: c.surface / 100 };
+  }
+  function isLight(id) {
+    return Object.hasOwn(THEMES, id) && id !== 'custom' && THEMES[id].base === 'light';
+  }
+  // The theme the window shows now: the chosen one, or by «Смена темы» the light or the
+  // dark one (systemDark: the system's choice; hour: 0–23 of the clock).
+  function activeTheme(a, { systemDark = false, hour = 12 } = {}) {
+    if (a.themeAuto === 'off') return a.theme;
+    let day;
+    if (a.themeAuto === 'system') day = !systemDark;
+    else if (a.dayStart <= a.nightStart) day = hour >= a.dayStart && hour < a.nightStart;
+    else day = hour >= a.dayStart || hour < a.nightStart;
+    return day ? a.lightTheme : a.darkTheme;
   }
 
   // ---- colours ------------------------------------------------------------------
@@ -192,7 +248,7 @@
   // The settings → what the mapping needs (null: nothing to change).
   function options(appearance, { backgroundOn = false } = {}) {
     const a = normalize(appearance);
-    const theme = THEMES[a.theme];
+    const theme = themeOf(a);
     const accent = a.accent || theme.accent;
     const [ah, as] = toHsl(parse(accent));
     const fontStack = FONTS[a.font].stack;
@@ -300,8 +356,8 @@
     return v;
   }
   // The theme's own colours for its card in the settings.
-  function preview(themeId, accent = '') {
-    const o = options({ theme: themeId, accent }) || {
+  function preview(themeId, accent = '', custom = null) {
+    const o = options({ theme: themeId, accent, custom }) || {
       theme: THEMES.steam,
       accent: null,
       panels: 1,
@@ -312,6 +368,11 @@
       panel: one('#2a3442', 'background'),
       text: one('#c7d5e0', 'color'),
       accent: one('#1a9fff', 'color'),
+      // For the small window of the card: the menu strip, the list beside the pages and
+      // the dimmer text.
+      top: one('#171a21', 'background'),
+      side: one('#1b2838', 'background'),
+      muted: one('#8f98a0', 'color'),
     };
   }
 
@@ -418,6 +479,9 @@
     DEFAULTS,
     FORMAT,
     normalize,
+    activeTheme,
+    isLight,
+    themeOf,
     parse,
     format,
     options,

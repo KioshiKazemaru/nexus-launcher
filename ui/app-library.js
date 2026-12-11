@@ -405,12 +405,39 @@ function installSpaceLine(owned) {
   const drive = x.where ? x.where.slice(0, 2).toUpperCase() : '';
   return `<div class="install-space ${short ? 'short' : ''}"><small>${t('НУЖНО НА ДИСКЕ')}</small><strong>≈ ${bytesText(x.need)}</strong>${x.download && x.download !== x.need ? `<span>${t('скачать {0}', [bytesText(x.download)])}</span>` : ''}${x.free ? `<span>${t('свободно {0}', [bytesText(x.free)])}${drive ? ' · ' + esc(drive) : ''}</span>` : ''}${short ? `<em>${t('Не хватает места')}</em>` : ''}</div>`;
 }
+// A game with no description of its own (the Epic library has none): the short text of
+// its store page, asked once when its page opens.
+function storeDescription(g) {
+  const st = storePageState.get(g.id);
+  if (!st) {
+    setTimeout(() => librarySelection === g.id && loadStorePage(g.id).then(() => render()), 0);
+    return '';
+  }
+  const d = st.data;
+  if (!d) return st.loading ? t('Загружаем описание…') : '';
+  const plain = s =>
+    String(s || '')
+      // A heading runs into its text: it ends with a full stop.
+      .replace(/([^.!?…:\s])\s*<\/(h\d|li|p)>/g, '$1. ')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(
+        /&(amp|lt|gt|quot|#39);/g,
+        (_, e) => ({ amp: '&', lt: '<', gt: '>', quot: '"', '#39': "'" })[e]
+      )
+      .replace(/\s+/g, ' ')
+      .trim();
+  const short = plain(d.short);
+  if (short && short.toLowerCase() !== plain(g.name).toLowerCase() && short.length > 40) return short;
+  const about = plain(d.about);
+  return about.length > 700 ? about.slice(0, 700).replace(/\s+\S*$/, '') + '…' : about;
+}
 // Left column: description, tags, collections, launch settings, platforms, news.
 function libraryGameAbout(g, owned, preferred) {
   const p = preferred?.provider || 'steam';
   const desc =
     (g.desc && t(g.desc)) ||
     g.storeOffers?.find(o => o.description)?.description ||
+    storeDescription(g) ||
     t('Описание пока не получено от магазина.');
   const tags = (g.tags || []).map(tag => `<span>${tagText(tag)}</span>`).join('');
   const platform = o =>

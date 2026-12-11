@@ -253,3 +253,31 @@ test('recommendations: Steam limiting every search is an error, not "nothing to 
   const owned = [{ id: 'steam:10', provider: 'steam', name: 'A', steamIds: ['10'], minutes: 6000, installed: true }];
   await assert.rejects(() => store.computeRecommendations(owned, 'US'), /ограничил запросы/);
 });
+
+test('recommendations: while the library still loads at start, the last selection waits for it', async () => {
+  const { StoreService } = require('../src/main/store.cjs');
+  const store = Object.create(StoreService.prototype);
+  const library = { state: { 'steam:0': { status: 'loading' } } };
+  let runs = 0;
+  Object.assign(store, {
+    ctx: { log: { warn() {} }, library },
+    recResults: new Map([['US', { key: 'a', at: Date.now(), value: { items: ['old'] } }]]),
+    recRunning: new Map(),
+    checkCountry() {},
+    ownedForRecommendations: () => [{ id: 'a' }, { id: 'b' }],
+    saveRecCache() {},
+    computeRecommendations: async () => {
+      runs++;
+      return { items: ['new'] };
+    },
+  });
+  assert.deepEqual(await store.recommendations({ country: 'US' }), { items: ['old'], refreshing: true });
+  library.state['steam:0'] = { status: 'ready' };
+  library.state['epic:0'] = { status: 'ready', metadataLoading: true };
+  await store.recommendations({ country: 'US' });
+  assert.equal(runs, 0, 'Epic titles still loading');
+  library.state['epic:0'].metadataLoading = false;
+  await store.recommendations({ country: 'US' });
+  await new Promise(r => setImmediate(r));
+  assert.equal(runs, 1, 'computed once the library is complete');
+});

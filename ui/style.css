@@ -8754,32 +8754,86 @@ body.reduce-motion *::after {
   border-color: #1a9fff;
 }
 .theme-swatch {
-  display: block;
-  height: 58px;
-  border-radius: 5px;
-  padding: 9px 10px;
-  box-shadow: inset 0 0 0 1px #ffffff14;
-}
-.theme-swatch > span {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  height: 100%;
-  border-radius: 4px;
-  padding: 6px;
+  height: 68px;
+  overflow: hidden;
+  border-radius: 5px;
+  background: var(--ts-bg);
+  box-shadow: inset 0 0 0 1px #ffffff14;
 }
+.theme-swatch b,
 .theme-swatch i {
   display: block;
-  width: 44%;
-  height: 8px;
   border-radius: 2px;
 }
 .theme-swatch b {
-  display: block;
-  width: 70%;
   height: 3px;
+  background: var(--ts-muted);
+  opacity: 0.85;
+}
+.theme-swatch .ts-short {
+  width: 55%;
+}
+.ts-top {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 11px;
+  padding: 0 5px;
+  background: var(--ts-top);
+}
+.ts-top i {
+  width: 14px;
+  height: 3px;
+  background: var(--ts-accent);
+}
+.ts-top b {
+  width: 10px;
+  background: var(--ts-text);
+}
+.ts-body {
+  display: flex;
+  flex: 1;
+  min-height: 0;
+}
+.ts-side {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  width: 28%;
+  padding: 5px 4px;
+  background: var(--ts-side);
+}
+.ts-main {
+  display: flex;
+  flex: 1;
+  gap: 4px;
+  padding: 5px;
+}
+.ts-card {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+  padding: 3px;
+  border-radius: 3px;
+  background: var(--ts-panel);
+}
+.ts-card .ts-art {
+  height: 14px;
   border-radius: 2px;
-  opacity: 0.8;
+  background: linear-gradient(135deg, var(--ts-accent), var(--ts-side));
+  opacity: 0.55;
+}
+.ts-card b:first-of-type {
+  background: var(--ts-text);
+}
+.ts-card i {
+  width: 60%;
+  height: 5px;
+  margin-top: auto;
+  background: var(--ts-accent);
 }
 .theme-name {
   font-size: 12px;
@@ -8897,4 +8951,86 @@ body[data-theme-base='light'] .sg-top {
   .news-shelf.news-rail {
     grid-auto-columns: 50%;
   }
+}
+/* Profile chips in the light themes: a light chip with dark text; «в игре» is a pale
+   green with a dark green name (the dark theme's lime on a light strip is unreadable). */
+body[data-theme-base='light'] .app-strip .profile-chip {
+  background: color-mix(in srgb, var(--theme-bg) 55%, #ffffff);
+  border: 1px solid color-mix(in srgb, var(--theme-bg) 75%, #000000);
+}
+body[data-theme-base='light'] .app-strip .profile-chip:hover {
+  background: color-mix(in srgb, var(--theme-bg) 30%, #ffffff);
+}
+body[data-theme-base='light'] .app-strip .profile-chip.in-game {
+  background: linear-gradient(90deg, #d3e6b4, #e9f1dc);
+  border-color: #9fc06c;
+}
+body[data-theme-base='light'] .app-strip .profile-chip.in-game strong,
+body[data-theme-base='light'] .app-strip .profile-chip.in-game small {
+  color: #33500a;
+  text-shadow: none;
+}
+body[data-theme-base='light'] .app-strip .profile-chip.in-game .status-dot {
+  background: #4f8a00;
+}
+/* «Темы сообщества»: a picture of the theme, its name and author, «Применить». */
+.gallery-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 12px;
+  margin: 10px 0 12px;
+}
+.gallery-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 8px;
+  border-radius: 8px;
+  background: #ffffff08;
+}
+.gallery-tile .theme-swatch {
+  height: 84px;
+}
+.gallery-info {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 3px;
+}
+.gallery-info small {
+  color: #8f98a0;
+}
+.gallery-info p {
+  margin: 2px 0 0;
+  font-size: 12px;
+  line-height: 1.4;
+  color: #b8c4cf;
+}
+.gallery-tile > button {
+  align-self: flex-start;
+}
+/* «Своя тема»: the tint slider shows the colours it picks (inline: the theme must not
+   recolour them). */
+input[data-appearance-range='customHue'] {
+  height: 8px;
+  border-radius: 4px;
+  appearance: none;
+}
+/* «Посмотреть» a community theme: the choice stays over the whole window. */
+#gallery-try-bar {
+  position: fixed;
+  left: 50%;
+  bottom: 56px;
+  z-index: 900;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 10px 14px;
+  border-radius: 8px;
+  background: #1b2838;
+  box-shadow: 0 8px 30px #000000a0;
+  transform: translateX(-50%);
+}
+#gallery-try-bar span {
+  font-size: 13px;
 }

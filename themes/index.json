@@ -1,0 +1,41 @@
+{
+  "format": "nexus-theme-gallery",
+  "version": 1,
+  "themes": [
+    {
+      "id": "neon-night",
+      "name": "Неоновая ночь",
+      "author": "Nexus",
+      "description": "Синтвейв с бирюзовым акцентом и сильнее окрашенными страницами игр.",
+      "file": "neon-night.nexustheme"
+    },
+    {
+      "id": "paper",
+      "name": "Бумага",
+      "author": "Nexus",
+      "description": "Тёплая песочная тема со шрифтом с засечками — как книга.",
+      "file": "paper.nexustheme"
+    },
+    {
+      "id": "oled-red",
+      "name": "OLED: красный",
+      "author": "Nexus",
+      "description": "Чёрная «Полночь» с красным акцентом и компактными отступами.",
+      "file": "oled-red.nexustheme"
+    },
+    {
+      "id": "nord-calm",
+      "name": "Спокойный север",
+      "author": "Nexus",
+      "description": "«Северная» с мягким шрифтом и приглушённым артом игр.",
+      "file": "nord-calm.nexustheme"
+    },
+    {
+      "id": "day-and-night",
+      "name": "День и ночь",
+      "author": "Nexus",
+      "description": "Мята днём, «Лес» ночью — переключается вместе с Windows.",
+      "file": "day-and-night.nexustheme"
+    }
+  ]
+}

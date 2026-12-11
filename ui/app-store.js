@@ -477,6 +477,13 @@ async function requestRecommendations(force = false) {
     updateShowcase(true);
   }
 }
+// A fresh selection computed in the background: asked for at once.
+api?.onRecommendationsReady?.(({ country } = {}) => {
+  const cur = recState.get(country);
+  if (!cur || cur.loading) return;
+  recState.set(country, { ...cur, checkedAt: 0 });
+  if (page === 'store') requestRecommendations();
+});
 function updateRecommendations() {
   const block = $('#recommendations');
   if (block) block.outerHTML = recommendationsShelf();
