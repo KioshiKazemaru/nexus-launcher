@@ -65,19 +65,6 @@ function registerStoreIpc(register, ctx) {
     return { opened: true, account: target.account?.name || null };
   });
   registerCheckoutIpc(register, ctx);
-  register('claimFree', ({ appId, account }) => {
-    const acc = optionalAccount(account);
-    const url = store.claimUrl({ appId });
-    const target = accounts.checkoutTarget('epic', acc, true);
-    ctx.windows.open({
-      key: target.key,
-      provider: 'epic',
-      session: target.session,
-      url,
-      purpose: 'checkout',
-    });
-    return { opened: true, account: target.account?.name || null };
-  });
   register('freeGames', () => store.freeGames(true));
   register('syncWishlists', async () => ({
     report: await store.syncWishlists(),
@@ -129,6 +116,17 @@ function registerStoreIpc(register, ctx) {
   );
 }
 
+// The Epic game of a purchase dialog, for «В библиотеке» on its page to find it in the
+// Nexus library: its namespaces and name. An edition is sold from its own namespace;
+// its pictures (cdn1.epicgames.com/offer/<namespace>/…) name the game's own one.
+function epicRef(g) {
+  const o = (g?.storeOffers || g?.offers || []).find(x => x.provider === 'epic');
+  const pictures = [g?.image, g?.portrait, g?.hero, o?.image].filter(v => typeof v === 'string');
+  const fromPictures = pictures.map(u => /\/offer\/([0-9a-f]{32})\//i.exec(u)?.[1]).filter(Boolean);
+  const namespaces = [...new Set([o?.namespace, g?.namespace, ...fromPictures].filter(Boolean))];
+  return { namespaces, name: g?.name || '' };
+}
+
 function registerCheckoutIpc(register, ctx) {
   const { accounts, store } = ctx;
   // «Купить» inside the Nexus window: the purchase dialog (ui/app-checkout.js) shows the
@@ -143,7 +141,33 @@ function registerCheckoutIpc(register, ctx) {
       : accounts.partitionName(key);
     ctx.checkoutViews.prepare(partition);
     ctx.checkoutViews.lastKey = target.account ? key : null;
-    return { url, cart, provider, account: target.account?.name || null, key: target.account ? key : null };
+    const game = store.index.get(id) || ctx.library.games?.find(g => g.id === id);
+    return {
+      url,
+      cart,
+      provider,
+      account: target.account?.name || null,
+      key: target.account ? key : null,
+      ...epicRef(game),
+    };
+  });
+  // «Забрать в Epic»: the giveaway's page in the same purchase dialog, signed in with
+  // the chosen Epic account.
+  register('checkoutClaim', ({ appId, account }) => {
+    const acc = optionalAccount(account);
+    const target = accounts.checkoutTarget('epic', acc, true);
+    const url = store.claimUrl({ appId });
+    ctx.checkoutViews.prepare(accounts.partitionName(accounts.webKey(target.key.slice(5))));
+    ctx.checkoutViews.lastKey = target.account ? target.key : null;
+    return {
+      url,
+      cart: false,
+      claim: true,
+      provider: 'epic',
+      account: target.account?.name || null,
+      key: target.account ? target.key : null,
+      ...epicRef(store.free?.current.find(x => x.appId === appId)),
+    };
   });
   // The balances of the accounts, read again now (the ↻ next to them).
   register('wallets', () => ctx.wallets.refresh(), { quiet: true });

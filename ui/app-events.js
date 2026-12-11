@@ -335,14 +335,12 @@ const CLICK_BY_DATA = [
   [
     el => el.dataset.claim,
     async el => {
-      const r = await call('claimFree', {
-        appId: el.dataset.claim,
-        account: $('#claim-account')?.value || undefined,
-      });
-      toast(
-        t('Открыта страница раздачи в Epic Games{0}. Нажмите «Получить» и подтвердите заказ.', [
-          r?.account ? ' · ' + t('аккаунт') + ' ' + r.account : '',
-        ])
+      toast(t('Открываем магазин…'));
+      checkoutShow(
+        await call('checkoutClaim', {
+          appId: el.dataset.claim,
+          account: $('#claim-account')?.value || undefined,
+        })
       );
     },
   ],

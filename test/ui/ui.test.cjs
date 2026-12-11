@@ -230,8 +230,15 @@ function mockApi() {
       case 'browseDlc':
         return { items: [], checkedAt: Date.now() };
       case 'buy':
-      case 'claimFree':
         return { opened: true, account: 'EpicB' };
+      case 'checkoutClaim':
+        return {
+          url: 'https://store.epicgames.com/p/free',
+          cart: false,
+          claim: true,
+          provider: 'epic',
+          account: 'EpicB',
+        };
       case 'getArtwork':
         throw Error('offline');
       case 'uninstallGame':
@@ -276,6 +283,9 @@ test(
       assert.equal(await p.locator('#claim-account option').count(), 2);
       await p.selectOption('#claim-account', 'epic:' + 'b'.repeat(32));
       await p.click('[data-claim]');
+      // The giveaway opens in the purchase dialog inside Nexus, not in a window of its own.
+      await p.waitForSelector('#checkout-dialog');
+      await p.keyboard.press('Escape');
       // Library: lazy grid, hidden game excluded, collection filter.
       await p.click('button.nav[data-page="library"]');
       await p.waitForTimeout(200);
@@ -492,8 +502,8 @@ test(
       assert.equal(await p.locator('.library-grid .library-card').count(), before, 'game list kept');
       assert.deepEqual(errors, []);
       const names = await p.evaluate(() => window.__calls.map(c => c[0]));
-      for (const n of ['claimFree', 'achievements']) assert.ok(names.includes(n), n);
-      const claim = await p.evaluate(() => window.__calls.find(c => c[0] === 'claimFree')[1]);
+      for (const n of ['checkoutClaim', 'achievements']) assert.ok(names.includes(n), n);
+      const claim = await p.evaluate(() => window.__calls.find(c => c[0] === 'checkoutClaim')[1]);
       assert.equal(claim.account, 'epic:' + 'b'.repeat(32));
     } finally {
       await browser.close();

@@ -131,3 +131,45 @@ test('switching accounts immediately hides previous entitlements, but retains lo
   assert.equal(visible[0].offers[0].owned, false);
   assert.equal(games[0].offers[0].owned, true);
 });
+
+test('Epic library read again: a fresh list naming games by id keeps the known titles', async () => {
+  const { LibraryService } = require('../src/main/library.cjs');
+  const lib = Object.create(LibraryService.prototype);
+  const key = 'epic:0';
+  let enriched = null;
+  Object.assign(lib, {
+    state: { [key]: { status: 'ready', accountId: 'a1', provider: 'epic' } },
+    cloud: {},
+    checks: {},
+    ownedCache: {
+      'epic:a1': {
+        accountId: 'a1',
+        offers: [
+          {
+            provider: 'epic',
+            appId: 'f9b5',
+            name: 'SKULL AND BONES™',
+            image: 'https://x/i.jpg',
+            englishChecked: true,
+          },
+        ],
+      },
+    },
+    ctx: {
+      accounts: { monitor: { states: { [key]: { status: 'connected', id: 'a1' } }, epochs: { [key]: 1 } } },
+      hub: { publish() {} },
+      log: { warn() {}, debug() {} },
+    },
+    epicOwned: async () => [{ provider: 'epic', appId: 'f9b5', name: 'f9b5' }],
+    saveOwned() {},
+    rebuild() {},
+    enrichEpic(k) {
+      enriched = lib.cloud[k];
+      return Promise.resolve();
+    },
+  });
+  await lib.syncOwned(key, true);
+  assert.equal(lib.cloud[key][0].name, 'SKULL AND BONES™');
+  assert.equal(lib.cloud[key][0].image, 'https://x/i.jpg');
+  assert.ok(enriched, 'the catalogue is still asked for what is missing');
+});

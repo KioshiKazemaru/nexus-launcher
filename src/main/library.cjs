@@ -826,6 +826,9 @@ class LibraryService {
           for (const o of offers) {
             const old = before.get(o.appId);
             if (!old) continue;
+            // The fresh list may name a game only by its id: the known title stays (else
+            // the library shows ids until the catalogue answers again for every game).
+            if (o.name === o.appId && old.name && old.name !== old.appId) o.name = old.name;
             if (!o.altName && old.altName && old.altName !== o.name) o.altName = old.altName;
             if (old.name !== o.name && old.name !== o.appId && !o.altName) o.altName = old.name;
             o.image ||= old.image;
