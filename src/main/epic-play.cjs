@@ -265,17 +265,19 @@ class EpicPlayService {
     return out.filter(f => keep.has(f.path));
   }
   // The last sync of this game for this account (each account has its own cloud).
-  // (Before 0.17.2-beta.3 it was kept per game: with one Epic account that one is still it.)
+  // (Before 0.17.2-beta.3 it was kept per game, without the account: not used — it may be
+  // another account's, e.g. one that signed out of Nexus and let another sign in.)
   state(sync) {
-    const all = this.settings().epicSaveSync || {};
-    const own = all[`${sync.account.id}:${sync.offer.appId}`];
-    if (own) return own;
-    return this.ctx.accounts.connected('epic').length === 1 ? all[sync.offer.appId] || null : null;
+    return this.settings().epicSaveSync?.[`${sync.account.id}:${sync.offer.appId}`] || null;
   }
   setState(sync, value) {
     const s = this.settings();
     s.epicSaveSync ||= {};
     s.epicSaveSync[`${sync.account.id}:${sync.offer.appId}`] = { ...value, at: Date.now() };
+    // Every Epic account that synced this game here (they may take turns signing in).
+    s.epicSavePlayers ||= {};
+    const list = (s.epicSavePlayers[sync.offer.appId] ||= []);
+    if (!list.includes(sync.account.id)) list.push(sync.account.id);
     this.ctx.storage.saveSettings();
   }
   // ---- whose saves are in the folder ----
@@ -299,8 +301,13 @@ class EpicPlayService {
   }
   // Could another Epic account have put saves here? Yes with two accounts in Nexus, and
   // in the game folder (other Windows users of this PC play from it too).
+  // Also when another account synced this game here before, or someone did before
+  // Nexus noted the accounts (the old per-game state).
   othersPossible(sync) {
+    const s = this.settings();
     if (this.ctx.accounts.connected('epic').length > 1) return true;
+    if ((s.epicSavePlayers?.[sync.offer.appId] || []).some(id => id !== sync.account.id)) return true;
+    if (s.epicSaveSync?.[sync.offer.appId]) return true;
     const dir = String(sync.offer.installLocation || '').toLowerCase();
     return !!dir && path.resolve(sync.folder).toLowerCase().startsWith(path.resolve(dir).toLowerCase());
   }
@@ -399,7 +406,7 @@ class EpicPlayService {
       shared &&
       local.length &&
       !owner &&
-      (decision === 'upload' || decision === 'conflict') &&
+      (decision === 'upload' || decision === 'conflict' || (decision === 'same' && !this.state(sync))) &&
       this.othersPossible(sync)
     ) {
       const whose = await this.askOwner(sync);
