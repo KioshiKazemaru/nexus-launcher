@@ -24,7 +24,6 @@ const { redact, hideUserPaths } = require('./log.cjs');
 const { EpicPlayService } = require('./epic-play.cjs');
 const { ClientInstaller } = require('./clients.cjs');
 const launchOptions = require('../launch-options.cjs');
-const steamAccount = require('./steam-account.cjs');
 
 class ActionsService {
   constructor(ctx) {
@@ -103,7 +102,7 @@ class ActionsService {
     if (this.viaLegendary(o)) return this.playLegendary(o, extra);
     if (o.installed && o.provider === 'epic' && this.epic.canStart(o)) return this.playEpic(o, g);
     if (o.installed && o.provider === 'steam' && this.ctx.settings.steamSilent !== false)
-      return this.playSteam(o, extra, g);
+      return this.playSteam(o, extra);
     if (o.installed && o.provider === 'steam' && extra)
       return this.openClient(
         'steam',
@@ -216,13 +215,8 @@ class ActionsService {
   // window does not: when Steam is closed, Nexus starts it hidden in the tray
   // ("-silent") together with the game, and closes it again after the game
   // if the user wants that.
-  async playSteam(o, extra = '', g = null) {
+  async playSteam(o, extra = '') {
     const exe = this.steamExe();
-    const who = await this.steamPlayer(o, g, exe).catch(e => {
-      this.ctx.log.warn('steam', `account check: ${e.message}`);
-      return { go: true };
-    });
-    if (who.canceled) return 'canceled';
     if (!exe || (await this.steamRunning()))
       return this.openClient(
         'steam',
@@ -230,9 +224,7 @@ class ActionsService {
         t('запустить игру'),
         'steam'
       );
-    // A Steam that has to show its sign-in window is not started hidden.
-    const silent = who.signIn ? [] : ['-silent'];
-    const child = spawn(exe, [...silent, '-applaunch', String(o.appId), ...launchOptions.splitArgs(extra)], {
+    const child = spawn(exe, ['-silent', '-applaunch', String(o.appId), ...launchOptions.splitArgs(extra)], {
       cwd: path.dirname(exe),
       detached: true,
       stdio: 'ignore',
@@ -240,86 +232,10 @@ class ActionsService {
     });
     child.on('error', e => this.ctx.log.warn('steam', e.message));
     child.unref();
-    // Steam that the user had open (restarted only to change the account) stays open.
-    this.steamStartedByNexus = !who.wasOpen;
-    if (this.ctx.settings.steamCloseAfter !== false && !who.wasOpen)
+    this.steamStartedByNexus = true;
+    if (this.ctx.settings.steamCloseAfter !== false)
       this.closeSteamAfter(exe, String(o.appId)).catch(e => this.ctx.log.warn('steam', e.message));
     return 'steam-silent';
-  }
-  // ---- the Steam account the game is played in (see steam-account.cjs) ----
-  // { go } — start as it is; { canceled }; after a switch { wasOpen, signIn }: Steam is
-  // closed now and starts in the player's account (signIn: its sign-in window first).
-  async steamPlayer(o, g, exe) {
-    if ((this.platform || process.platform) !== 'win32' || !exe || this.ctx.settings.steamAccountCheck === false)
-      return { go: true };
-    const connected = this.ctx.accounts.connected('steam');
-    if (!connected.length) return { go: true };
-    const running = !!(await this.steamRunning());
-    const root = this.steamRoot();
-    const client = await steamAccount.clientAccount({ running, root });
-    const s = this.ctx.settings;
-    let { owners, player } = steamAccount.playerFor(o, connected, {
-      lastChoice: s.steamPlayAs?.[o.appId],
-      client: client?.steamId,
-    });
-    if (!owners.length) return { go: true }; // not in a connected library (Family Sharing…)
-    const win = this.ctx.mainWindow?.() || null;
-    const title = g?.name || o.name || '';
-    const nameOf = id => connected.find(a => a.id === id)?.name || t('другой аккаунт');
-    if (!player) {
-      // Several people own it and nobody played it here yet: who plays?
-      const { response } = await dialog.showMessageBox(win, {
-        type: 'question',
-        buttons: [...owners.map(a => a.name || a.id), t('Отмена')],
-        defaultId: 0,
-        cancelId: owners.length,
-        title: t('Аккаунт Steam'),
-        message: t('В каком аккаунте Steam играть в «{0}»?', [title]),
-        detail: t(
-          'Игра есть в нескольких подключённых аккаунтах. Сохранения Steam Cloud у каждого свои. Nexus запомнит выбор для этой игры.'
-        ),
-      });
-      if (response >= owners.length) return { canceled: true };
-      player = owners[response];
-      (s.steamPlayAs ||= {})[o.appId] = player.id;
-      this.ctx.storage.saveSettings();
-    }
-    if (!client || client.steamId === player.id) return { go: true };
-    const clientOwns = owners.some(a => a.id === client.steamId);
-    const remembered = (await steamAccount.loginUsers(root)).some(u => u.steamId === player.id && u.remember);
-    const buttons = [t('Перезапустить Steam в аккаунте «{0}»', [player.name || player.id])];
-    if (clientOwns) buttons.push(t('Играть в аккаунте «{0}»', [nameOf(client.steamId)]));
-    buttons.push(t('Отмена'));
-    const { response } = await dialog.showMessageBox(win, {
-      type: 'warning',
-      buttons,
-      defaultId: 0,
-      cancelId: buttons.length - 1,
-      title: t('Аккаунт Steam'),
-      message: running
-        ? t('Steam открыт в аккаунте «{0}», а играть в «{1}» будет «{2}»', [
-            nameOf(client.steamId),
-            title,
-            player.name || player.id,
-          ])
-        : t('Steam войдёт в аккаунт «{0}», а играть в «{1}» будет «{2}»', [
-            nameOf(client.steamId),
-            title,
-            player.name || player.id,
-          ]),
-      detail: `${t('Игра берёт сохранения Steam Cloud того аккаунта, в котором открыт Steam: без смены аккаунта «{0}» получит чужие сохранения.', [player.name || player.id])}${remembered ? '' : '\n\n' + t('Steam попросит войти в аккаунт «{0}» — на этом ПК он ещё не запомнен в Steam.', [player.name || player.id])}`,
-    });
-    if (response === buttons.length - 1) return { canceled: true };
-    if (clientOwns && response === 1) return { go: true };
-    if (running) {
-      spawn(exe, ['-shutdown'], { detached: true, stdio: 'ignore', shell: false }).unref();
-      const until = Date.now() + 45000;
-      while (Date.now() < until && (await this.steamRunning())) await this.sleep(1000);
-      if (await this.steamRunning()) throw Error(t('Steam не закрылся'));
-    }
-    const how = await steamAccount.setNextAccount(player.id, { root });
-    this.ctx.log.info('steam', `account switched for ${o.appId} (${how})`);
-    return { wasOpen: running, signIn: how === 'login' };
   }
   // Steam keeps the running game in HKCU\Software\Valve\Steam\RunningAppID
   // (the registry on Windows, its own registry.vdf on macOS and Linux).

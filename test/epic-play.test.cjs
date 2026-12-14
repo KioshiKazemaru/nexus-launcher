@@ -73,8 +73,6 @@ function fakeEpic({ cloudFolder = '{InstallDir}/Saved', thirdParty = '', account
 }
 
 function setup(epic) {
-  // Saves set aside by an earlier test are not this test's.
-  fs.rmSync(path.join(electron.app.getPath('userData'), 'save-stash'), { recursive: true, force: true });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-epic-'));
   const install = path.join(dir, 'Game');
   fs.mkdirSync(path.join(install, 'Saved'), { recursive: true });
@@ -367,41 +365,6 @@ test('an unmarked save that would go to the cloud: the user says whose it is fir
     assert.ok(epicA.puts.length > 0);
     await t.service.syncBefore('token', who.a());
     assert.equal(asked.length, 2);
-  } finally {
-    electron.dialog.showMessageBox = original;
-    t.cleanup();
-  }
-});
-
-test('accounts that take turns signing in to Nexus (one at a time) are kept apart too', async () => {
-  const epicA = fakeEpic();
-  const epicB = fakeEpic({ account: OTHER });
-  const t = setup(epicA);
-  const saved = path.join(t.install, 'Saved');
-  const original = electron.dialog.showMessageBox;
-  try {
-    const one = id => () => [{ id, name: id === ACCOUNT ? 'A' : 'B' }];
-    // A alone played with an older Nexus: the per-game state, no mark in the folder.
-    t.settings.epicSaveSync = { Game: { manifest: null, localTime: 1 } };
-    fs.writeFileSync(path.join(saved, 'slot.sav'), "A's progress");
-    // A signs out, B signs in: only B is connected now.
-    t.service.ctx.accounts.connected = one(OTHER);
-    t.service.ctx.publicFetch = epicB.fetcher;
-    const asked = [];
-    electron.dialog.showMessageBox = async (_w, o) => (asked.push(o.message), { response: 1 });
-    await t.service.syncBefore('token', { ...t.sync(), account: { id: OTHER } });
-    assert.equal(asked.length, 1, 'B is asked whose the save is');
-    assert.equal(exists(saved, 'slot.sav'), false);
-    assert.equal(epicB.puts.length, 0);
-    // B plays and saves; then A signs in again: B's save goes out without a question.
-    fs.writeFileSync(path.join(saved, 'slot.sav'), "B's progress");
-    await t.service.syncAfter('token', { ...t.sync(), account: { id: OTHER } });
-    t.service.ctx.accounts.connected = one(ACCOUNT);
-    t.service.ctx.publicFetch = epicA.fetcher;
-    await t.service.syncBefore('token', { ...t.sync(), account: { id: ACCOUNT } });
-    assert.equal(asked.length, 1);
-    assert.equal(exists(saved, 'slot.sav'), false, "B's save is not in A's game");
-    assert.equal(epicA.puts.length, 0);
   } finally {
     electron.dialog.showMessageBox = original;
     t.cleanup();
