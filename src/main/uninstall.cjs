@@ -377,7 +377,9 @@ class Uninstaller {
       const local = await epic.localFiles(sync);
       if (!local.length) return;
       const backup = await epic.backup(sync, local);
-      if (this.ctx.settings.epicCloudSaves !== false) await epic.upload(token, sync, local);
+      // Another account's saves are kept in the backups only, never put in this cloud.
+      if (this.ctx.settings.epicCloudSaves !== false && !(await epic.foreign(sync)))
+        await epic.upload(token, sync, local);
       this.ctx.log.info(
         'uninstall',
         `${offer.appId}: saves in the game folder kept${backup ? ' (backup)' : ''}`

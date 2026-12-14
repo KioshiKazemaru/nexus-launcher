@@ -13,10 +13,10 @@ const ACCOUNT = 'a'.repeat(32);
 const FIXTURE = path.join(__dirname, 'fixtures', 'legendary-save');
 
 // In-memory Epic save storage: list, upload links and pre-signed GET/PUT.
-function fakeEpic({ cloudFolder = '{InstallDir}/Saved', thirdParty = '' } = {}) {
+function fakeEpic({ cloudFolder = '{InstallDir}/Saved', thirdParty = '', account = ACCOUNT } = {}) {
   const store = new Map(); // full path → Buffer
   const puts = [];
-  const prefix = `x/${ACCOUNT}/Game`;
+  const prefix = `x/${account}/Game`;
   const response = (status, body, type = 'application/json') => ({
     ok: status >= 200 && status < 300,
     status,
@@ -139,7 +139,7 @@ test('an older local save is replaced by the newer cloud save (Legendary format)
     const backups = path.join(electron.app.getPath('userData'), 'save-backups', 'Game');
     const [backup] = fs.readdirSync(backups);
     assert.equal(fs.readFileSync(path.join(backups, backup, 'Slot 1', 'progress.ini'), 'utf8'), 'level=1\n');
-    assert.equal(t.settings.epicSaveSync.Game.manifest, '2026.10.15-20.01.02.manifest');
+    assert.equal(t.settings.epicSaveSync[`${ACCOUNT}:Game`].manifest, '2026.10.15-20.01.02.manifest');
     assert.equal(epic.puts.length, 0, 'nothing was uploaded');
   } finally {
     t.cleanup();
@@ -278,4 +278,95 @@ test('"Играть": if Nexus cannot start the game itself, the Epic launcher s
   actions.epic.play = async () => ({ direct: true });
   assert.equal((await actions.play({ id: 'epic:Game', provider: 'epic' })).how, 'direct');
   assert.equal(T.opened.length, before + 1, 'no launcher this time');
+});
+
+// Two people on one PC, two Epic accounts, a game that keeps saves in its own folder.
+const OTHER = 'b'.repeat(32);
+function twoAccounts(t, epicA, epicB) {
+  t.service.ctx.accounts.connected = () => [
+    { id: ACCOUNT, name: 'A' },
+    { id: OTHER, name: 'B' },
+  ];
+  const as = (id, epic) => {
+    t.service.ctx.publicFetch = epic.fetcher;
+    return { ...t.sync(), account: { id } };
+  };
+  return { a: () => as(ACCOUNT, epicA), b: () => as(OTHER, epicB) };
+}
+const read = (dir, rel) => fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8');
+const exists = (dir, rel) => fs.existsSync(path.join(dir, ...rel.split('/')));
+
+test("another account's saves never reach the game or the cloud of the account that plays now", async () => {
+  const epicA = fakeEpic();
+  epicA.addLegendarySave();
+  const epicB = fakeEpic({ account: OTHER }); // B has no cloud save yet
+  const t = setup(epicA);
+  const saved = path.join(t.install, 'Saved');
+  try {
+    const who = twoAccounts(t, epicA, epicB);
+    // A plays: A's cloud save comes down, A saves on.
+    await t.service.syncBefore('token', who.a());
+    fs.writeFileSync(path.join(saved, 'Slot 1', 'progress.ini'), 'level=9 (A)\n');
+    await t.service.syncAfter('token', who.a());
+    // B plays on the same PC: A's save is out of the game, nothing goes to B's cloud.
+    assert.equal(await t.service.syncBefore('token', who.b()), true);
+    assert.equal(exists(saved, 'Slot 1/progress.ini'), false, "A's save is not in B's game");
+    assert.equal(epicB.puts.length, 0, "A's save did not go to B's cloud");
+    // B's own progress goes to B's cloud, A's does not.
+    fs.mkdirSync(path.join(saved, 'Slot 1'), { recursive: true });
+    fs.writeFileSync(path.join(saved, 'Slot 1', 'progress.ini'), 'level=2 (B)\n');
+    await t.service.syncAfter('token', who.b());
+    const m = saves.readManifest(epicB.store.get(epicB.puts.at(-1)));
+    const chunks = new Map(
+      m.chunks.map(c => {
+        const ch = saves.readChunk(epicB.store.get(`${epicB.prefix}/${c.path}`));
+        return [saves.guidKey(ch.guid), ch.data];
+      })
+    );
+    const files = Object.fromEntries(saves.unpackSave(m, chunks).map(f => [f.path, f.data.toString('utf8')]));
+    assert.deepEqual(files, { 'Slot 1/progress.ini': 'level=2 (B)\n' });
+    // A again: A's own save is back, B's is out.
+    const putsA = epicA.puts.length;
+    await t.service.syncBefore('token', who.a());
+    assert.equal(read(saved, 'Slot 1/progress.ini'), 'level=9 (A)\n');
+    assert.equal(epicA.puts.length, putsA, "B's save did not go to A's cloud");
+    // And B again: B's save is back.
+    await t.service.syncBefore('token', who.b());
+    assert.equal(read(saved, 'Slot 1/progress.ini'), 'level=2 (B)\n');
+  } finally {
+    t.cleanup();
+  }
+});
+
+test('an unmarked save that would go to the cloud: the user says whose it is first', async () => {
+  const epicA = fakeEpic();
+  const epicB = fakeEpic({ account: OTHER });
+  const t = setup(epicA);
+  const saved = path.join(t.install, 'Saved');
+  const original = electron.dialog.showMessageBox;
+  try {
+    const who = twoAccounts(t, epicA, epicB);
+    fs.writeFileSync(path.join(saved, 'slot.sav'), 'somebody'); // from before the check
+    const asked = [];
+    electron.dialog.showMessageBox = async (_w, o) => {
+      asked.push(o.message);
+      return { response: 1 }; // "Это сохранения другого аккаунта"
+    };
+    assert.equal(await t.service.syncBefore('token', who.b()), true);
+    assert.match(asked[0], /Чьи сохранения/);
+    assert.equal(exists(saved, 'slot.sav'), false);
+    assert.equal(epicB.puts.length, 0);
+    // "Это мои": kept and uploaded, asked once.
+    fs.writeFileSync(path.join(saved, 'slot.sav'), 'mine');
+    fs.rmSync(path.join(saved, '.nexus-owner'), { force: true });
+    electron.dialog.showMessageBox = async (_w, o) => (asked.push(o.message), { response: 0 });
+    await t.service.syncBefore('token', who.a());
+    assert.equal(read(saved, 'slot.sav'), 'mine');
+    assert.ok(epicA.puts.length > 0);
+    await t.service.syncBefore('token', who.a());
+    assert.equal(asked.length, 2);
+  } finally {
+    electron.dialog.showMessageBox = original;
+    t.cleanup();
+  }
 });

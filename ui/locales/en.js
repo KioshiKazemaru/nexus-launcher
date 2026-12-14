@@ -1970,4 +1970,9 @@
     "Применять и к загрузкам Steam": "Apply to Steam downloads too",
     "Ограничение скорости, часы и пауза во время игры передаются в клиент Steam (его «Настройки → Загрузки»), пока он открыт. Выключите — и Nexus вернёт Steam без ограничений.": "The speed limit, the hours and the pause while playing are passed to the Steam client (its «Settings → Downloads») while it is open. Turn this off and Nexus gives Steam back without limits.",
     "Для игр, которые скачивает Nexus (Epic Games), а если включено ниже — и для загрузок Steam.": "For games Nexus downloads (Epic Games), and for Steam downloads if turned on below.",
+    "Это мои сохранения": "These are my saves",
+    "Это сохранения другого аккаунта": "These are another account's saves",
+    "Чьи сохранения «{0}» лежат на этом ПК?": "Whose saves of «{0}» are on this PC?",
+    "В папке сохранений уже есть сохранения, и Nexus не знает, какого аккаунта Epic они: {0} или другого, который тоже играл на этом ПК.\n\nЕсли они другого аккаунта, Nexus уберёт их из игры (копия останется в резервных копиях) и возьмёт сохранения {0} из облака.": "The save folder already has saves, and Nexus doesn't know which Epic account they belong to: {0} or another one that also played on this PC.\n\nIf they are another account's, Nexus takes them out of the game (a copy stays in the backups) and takes {0}'s saves from the cloud.",
+    "этого аккаунта": "this account",
 });
