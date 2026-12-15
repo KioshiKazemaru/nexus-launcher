@@ -90,6 +90,52 @@ function parseBadges(json) {
   };
 }
 
+// One Steam account's part of the library (two Steam accounts in Nexus): its own games,
+// its own hours. Same fields as libraryStats; byProvider has Steam only.
+function steamAccountStats(games, accountId, now = Date.now()) {
+  const mine = o =>
+    o.provider === 'steam' && (o.accountIds || [o.accountId]).includes(accountId) && offerShare(o);
+  const rows = (Array.isArray(games) ? games : [])
+    .filter(g => g && Array.isArray(g.offers))
+    .map(g => {
+      const o = g.offers.filter(mine);
+      if (!o.length) return null;
+      const minutes = Math.max(0, ...o.map(x => Number(x.playtimeBy?.[accountId]) || 0));
+      return {
+        g,
+        family: !o.some(x => offerShare(x) === 'own'),
+        installed: o.some(x => x.installed),
+        minutes,
+        lastPlayed: minutes > 0 ? Math.max(0, ...o.map(x => Number(x.lastPlayed) || 0)) : 0,
+      };
+    })
+    .filter(Boolean);
+  const own = rows.filter(x => !x.family);
+  const played = rows.filter(x => x.minutes > 0);
+  const minutes = rows.reduce((n, x) => n + x.minutes, 0);
+  const none = { games: 0, family: 0, minutes: 0 };
+  return {
+    games: own.length,
+    family: rows.length - own.length,
+    foundOnPc: 0,
+    unconfirmed: 0,
+    installed: rows.filter(x => x.installed).length,
+    played: played.length,
+    neverPlayed: rows.length - played.length,
+    minutes,
+    byProvider: {
+      steam: { games: own.length, family: rows.length - own.length, minutes },
+      epic: none,
+      custom: none,
+    },
+    playedThisMonth: rows.filter(x => x.lastPlayed * 1000 > now - 30 * 24 * 3600 * 1000).length,
+    top: played
+      .sort((a, b) => b.minutes - a.minutes)
+      .slice(0, 10)
+      .map(x => ({ id: x.g.id, name: x.g.name, minutes: x.minutes, steam: x.g.steam || '' })),
+  };
+}
+
 // The Epic Games side of the library for the Epic profile tab.
 function epicStats(games) {
   const list = (Array.isArray(games) ? games : []).filter(g => g && Array.isArray(g.offers));
@@ -159,4 +205,12 @@ function libraryList(games, kind = 'owned', source = 'all') {
     );
 }
 
-module.exports = { libraryStats, libraryList, offerShare, latestAchievements, parseBadges, epicStats };
+module.exports = {
+  libraryStats,
+  libraryList,
+  offerShare,
+  latestAchievements,
+  parseBadges,
+  epicStats,
+  steamAccountStats,
+};

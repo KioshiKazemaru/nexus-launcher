@@ -82,12 +82,14 @@ class ProfileService {
       );
   }
   async info({ force = false } = {}) {
-    const mine = this.ctx.accounts.connected('steam')[0];
-    // ↻ on the page: fresh level, badges and Steam page.
-    if (mine && force) {
-      this.badges.delete(mine.id);
-      this.ctx.friends?.profiles?.delete(mine.id);
-    }
+    const steamAccounts = this.ctx.accounts.connected('steam');
+    const mine = steamAccounts[0];
+    // ↻ on the page: fresh level, badges and Steam pages.
+    if (force)
+      for (const a of steamAccounts) {
+        this.badges.delete(a.id);
+        this.ctx.friends?.profiles?.delete(a.id);
+      }
     const games = this.ctx.library.games || [];
     // Level and badges, the Steam page and the Epic accounts load at the same time.
     const accountsJob = Promise.all(
@@ -112,28 +114,37 @@ class ProfileService {
     const nameOf = appId =>
       games.find(g => g.offers.some(o => o.provider === 'steam' && String(o.appId) === String(appId)))
         ?.name || '';
-    // The Steam page of my first Steam account: background, frame, «О себе», recent games.
-    const steamJob =
-      mine && this.ctx.friends
-        ? this.ctx.friends.profile(mine.id).catch(e => {
-            this.ctx.log.debug?.('profile', 'steam page: ' + e.message);
-            return null;
-          })
-        : Promise.resolve(null);
+    // The Steam page of every Steam account (a tab each): background, frame, «О себе»,
+    // recent games; with two or more, each tab counts that account's own games and hours.
+    const several = steamAccounts.length > 1;
+    const steamJob = Promise.all(
+      steamAccounts.map(async a => ({
+        id: a.id,
+        name: a.name || '',
+        page: this.ctx.friends
+          ? await this.ctx.friends.profile(a.id).catch(e => {
+              this.ctx.log.debug?.('profile', 'steam page: ' + e.message);
+              return null;
+            })
+          : null,
+        stats: several ? pr.steamAccountStats(games, a.id) : null,
+      }))
+    );
     const epicJob = Promise.all(
       this.ctx.accounts.connected('epic').map(a => this.epicProfile(a, games, force))
     );
     // «Последние достижения»: the recently played Steam games are asked fresh (the
     // cache otherwise holds only games whose page was opened, and gets old).
     const achievementsJob = this.recentAchievements(games, force);
-    const [accounts, steamProfile, epic] = await Promise.all([
+    const [accounts, steamProfiles, epic] = await Promise.all([
       accountsJob,
       steamJob,
       epicJob,
       achievementsJob,
     ]);
     return {
-      steamProfile,
+      steamProfile: steamProfiles.find(x => x.id === mine?.id)?.page || null,
+      steamProfiles: steamProfiles.filter(x => x.page),
       epic,
       accounts,
       stats: pr.libraryStats(games),

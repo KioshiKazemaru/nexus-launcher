@@ -360,10 +360,16 @@ function spRefreshButton() {
 }
 // "Профиль" laid out like my Steam profile page: the Steam background, frame and
 // «О себе» on top, Nexus statistics of every store below.
-function myProfilePage(d) {
-  const sp = d.steamProfile;
-  const steam = d.accounts.find(a => a.provider === 'steam') || {};
+// acc: one of d.steamProfiles (a tab per Steam account); its stats, when there are
+// several Steam accounts, are that account's own.
+function myProfilePage(d, acc) {
+  const sp = acc?.page || d.steamProfile;
+  const steam =
+    d.accounts.find(a => a.provider === 'steam' && acc && a.id === acc.id) ||
+    d.accounts.find(a => a.provider === 'steam') ||
+    {};
   const id = sp.id || steam.id;
+  if (acc?.stats) d = { ...d, stats: acc.stats };
   const runningId = Object.keys(state.running || {})[0];
   const runningName = runningId ? game(runningId)?.name || '' : '';
   const presence = spPresence(d.status, runningId, t('В игре') + (runningName ? ': ' + runningName : ''));
@@ -500,7 +506,17 @@ function setProfileTab(tab) {
 }
 function profileTabsPage(d) {
   const tabs = [
-    ...(d.steamProfile ? [{ id: 'steam', label: 'Steam', cls: 'steam' }] : []),
+    ...(d.steamProfiles?.length
+      ? d.steamProfiles.map((acc, i, all) => ({
+          // The first keeps the old id: a tab chosen before stays chosen.
+          id: i === 0 ? 'steam' : 'steam:' + acc.id,
+          label: all.length > 1 ? 'Steam · ' + (acc.page?.name || acc.name) : 'Steam',
+          cls: 'steam',
+          acc,
+        }))
+      : d.steamProfile
+        ? [{ id: 'steam', label: 'Steam', cls: 'steam' }]
+        : []),
     ...(d.epic || []).map((e, i, all) => ({
       id: 'epic:' + e.id,
       label: all.length > 1 ? 'Epic Games · ' + e.name : 'Epic Games',
@@ -519,7 +535,7 @@ function profileTabsPage(d) {
           .join('')}</div>`
       : '';
   // The tabs sit at the top of the profile card, over its background.
-  const page = current.e ? epicProfilePage(d, current.e) : myProfilePage(d);
+  const page = current.e ? epicProfilePage(d, current.e) : myProfilePage(d, current.acc);
   const body = profileView ? withView(page, myProfileView(d)) : page;
   return notice() + body.replace('<div class="sp-inner">', '<div class="sp-inner">' + bar);
 }

@@ -769,3 +769,33 @@ test('Epic profile tab: only Epic games, hours, most played and games launched t
     recent: [],
   });
 });
+
+test('two Steam accounts: each profile tab counts its own games and its own hours', () => {
+  const { mergeGames } = require('../src/core.cjs');
+  const { steamAccountStats } = require('../src/profile.cjs');
+  const A = '76561198000000001',
+    B = '76561198000000002';
+  const offer = (appId, accountId, playtime) => ({
+    provider: 'steam',
+    appId,
+    name: 'Game ' + appId,
+    owned: true,
+    accountId,
+    playtime,
+    lastPlayed: 1,
+  });
+  // Both own 10 (A played 600 min, B 30); only A owns 20, only B owns 30.
+  const games = mergeGames([offer('10', A, 600), offer('10', B, 30), offer('20', A, 0), offer('30', B, 90)]);
+  const a = steamAccountStats(games, A);
+  const b = steamAccountStats(games, B);
+  assert.deepEqual([a.games, a.minutes, a.played], [2, 600, 1]);
+  assert.deepEqual([b.games, b.minutes, b.played], [2, 120, 2]);
+  assert.deepEqual(
+    b.top.map(x => [x.name, x.minutes]),
+    [
+      ['Game 30', 90],
+      ['Game 10', 30],
+    ]
+  );
+  assert.equal(b.byProvider.steam.games, 2);
+});

@@ -61,10 +61,18 @@ function combineOffer(old, o) {
     accountId: old.accountId || o.accountId,
     accountIds,
     playtime: Math.max(Number(old.playtime) || 0, Number(o.playtime) || 0),
+    // Each account's own time (two Steam accounts own the same game).
+    playtimeBy: { ...playtimeBy(old), ...playtimeBy(o) },
     lastPlayed: Math.max(Number(old.lastPlayed) || 0, Number(o.lastPlayed) || 0),
     image: old.image || o.image,
     portrait: old.portrait || o.portrait,
   });
+}
+function playtimeBy(o) {
+  const out = { ...(o.playtimeBy || {}) };
+  if (o.accountId && Number(o.playtime) > 0)
+    out[o.accountId] = Math.max(out[o.accountId] || 0, Number(o.playtime));
+  return out;
 }
 // options: { links, splits, externalId } — see matching.cjs.
 function mergeGames(offers, options = {}) {
@@ -72,7 +80,12 @@ function mergeGames(offers, options = {}) {
   for (const o of offers) {
     const k = offerKey(o);
     if (unique.has(k)) combineOffer(unique.get(k), { ...o });
-    else unique.set(k, { ...o, accountIds: o.accountIds || (o.accountId ? [o.accountId] : []) });
+    else
+      unique.set(k, {
+        ...o,
+        accountIds: o.accountIds || (o.accountId ? [o.accountId] : []),
+        playtimeBy: playtimeBy(o),
+      });
   }
   const groups = groupOffers([...unique.values()], {
     catalogId: o => catalogEntry(o)?.id,
