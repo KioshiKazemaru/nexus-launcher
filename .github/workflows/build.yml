@@ -56,6 +56,13 @@ jobs:
           PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: '1'
       - run: npm run lint
       - run: npm test
+      # The window in a real browser (test/ui). Once is enough: the pages are the same
+      # on every system, so only Linux downloads the browser.
+      - name: UI tests
+        if: runner.os == 'Linux'
+        run: |
+          npx playwright install --with-deps chromium
+          npm run test:ui
       # Unsigned test builds: macOS and Windows warn about an unknown developer.
       - run: ${{ matrix.dist }}
         env:
