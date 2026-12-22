@@ -75,6 +75,7 @@ const channels = [
   'importGame',
   'moveGame',
   'storageInfo',
+  'steamClient',
   'openGameFolder',
   'bigPicture',
   'friends',

@@ -81,6 +81,7 @@ const defaults = () => ({
   steamSilent: true,
   steamCloseAfter: true,
   epicSaveSync: {},
+  keptSaves: {}, // gameId → when its saves were copied before removal (kept-saves.cjs)
   nexusPlaytime: {},
   clientInstallDirs: {}, // where the user installed Epic Games Launcher / Steam last time
   // Status and notifications (main/presence.cjs), tray, per-game launch options, overlay.

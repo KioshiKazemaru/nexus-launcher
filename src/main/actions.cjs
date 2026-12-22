@@ -24,6 +24,7 @@ const { redact, hideUserPaths } = require('./log.cjs');
 const { EpicPlayService } = require('./epic-play.cjs');
 const { ClientInstaller } = require('./clients.cjs');
 const launchOptions = require('../launch-options.cjs');
+const steamAccount = require('./steam-account.cjs');
 
 class ActionsService {
   constructor(ctx) {
@@ -50,6 +51,11 @@ class ActionsService {
       throw Error(t('Игра уже запущена — её можно закрыть кнопкой «Закрыть»'));
     const extra = launchOptions.optionsFor(this.ctx.settings, id);
     if (this.nexusInstalls(o)) return this.installWithNexus(o, id, provider);
+    // Saves Nexus copied from the game's folder when it was removed (kept-saves.cjs).
+    if (o.installed)
+      await this.ctx.keptSaves
+        ?.giveBack(id, o.installDir || o.installLocation)
+        .catch(e => this.ctx.log.warn('saves', e.message));
     const how = await this.startOffer(o, g, extra);
     if (how === 'canceled' || how === 'client-install') return { how };
     if (!o.installed && o.provider !== 'custom') this.ctx.library.expectChange();
@@ -207,6 +213,10 @@ class ActionsService {
     for (const root of roots)
       if (system.steamExecutables(root).some(exe => fs.existsSync(exe)) && fs.existsSync(root)) return root;
     return roots.find(r => fs.existsSync(r)) || null;
+  }
+  // The account Steam plays in, for the line next to «Играть».
+  async steamClient() {
+    return steamAccount.clientAccount({ running: !!(await this.steamRunning()), root: this.steamRoot() });
   }
   steamRunning() {
     return processes.anyRunning(system.steamProcessNames());

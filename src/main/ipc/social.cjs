@@ -109,11 +109,12 @@ function registerSocialIpc(register, ctx) {
   // My profile: the games behind «Игр в библиотеке», «Установлено», «Запускались».
   register(
     'profileGames',
-    ({ kind, source } = {}) =>
+    ({ kind, source, account } = {}) =>
       libraryList(
         ctx.library.games || [],
         ['owned', 'family', 'installed', 'played'].includes(kind) ? kind : 'owned',
-        ['steam', 'epic'].includes(source) ? source : 'all'
+        ['steam', 'epic'].includes(source) ? source : 'all',
+        /^\d{17}$/.test(account) ? account : ''
       ),
     { quiet: true }
   );

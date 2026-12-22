@@ -162,6 +162,13 @@ const CLICK_BY_DATA = [
     },
   ],
   [
+    el => el.dataset.storageSort !== undefined,
+    async el => {
+      storageSort = el.dataset.storageSort || null;
+      render();
+    },
+  ],
+  [
     el => el.id === 'storage-refresh',
     async el => {
       storageState.data = null;
@@ -981,7 +988,7 @@ const CHANGE_BY_ID = {
     toast(
       el.checked
         ? t('Ограничения загрузок применяются и к Steam, пока он открыт')
-        : t('Steam снова качает без ограничений Nexus')
+        : t('Nexus больше не ограничивает загрузки Steam')
     );
   },
   'auto-start': el => revertOnError(el, async () => (state = await call('autoStart', el.checked))),

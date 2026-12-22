@@ -34,6 +34,29 @@ const EPIC_ID = /^[0-9a-f]{32}$/i;
 
 class FallbackToLauncher extends Error {}
 
+// The same save file as its copy, by content.
+async function sameFile(a, b) {
+  if (!a || a.size !== b.size) return false;
+  const [x, y] = await Promise.all([fsp.readFile(a.full), fsp.readFile(b.full)]);
+  return x.equals(y);
+}
+// The files that are the same in one of these copies (see stashes()).
+async function filesIn(copies, files) {
+  const out = new Set();
+  for (const f of files)
+    for (const s of copies)
+      if (!out.has(f) && (await sameFile(s.files.get(f.path), f))) out.add(f);
+  return out;
+}
+async function copySaves(files, folder) {
+  for (const f of files) {
+    const dest = path.join(folder, ...f.path.split('/'));
+    await fsp.mkdir(path.dirname(dest), { recursive: true });
+    await fsp.copyFile(f.full, dest);
+    await fsp.utimes(dest, new Date(f.mtime), new Date(f.mtime));
+  }
+}
+
 class EpicPlayService {
   constructor(ctx) {
     this.ctx = ctx;
@@ -117,6 +140,7 @@ class EpicPlayService {
       sync = { account, offer, info, folder: this.saveFolder(offer, account, info.cloudFolder) };
       if (sync.folder) {
         const proceed = await this.syncBefore(token, sync).catch(e => {
+          sync.unchecked = true;
           this.ctx.log.warn('epic-saves', `${offer.appId}: ${e.message}`);
           this.ctx.toast?.(
             t('Облачные сохранения «{0}» не синхронизированы: {1}', [game?.name || offer.name, e.message])
@@ -265,17 +289,21 @@ class EpicPlayService {
     return out.filter(f => keep.has(f.path));
   }
   // The last sync of this game for this account (each account has its own cloud).
-  // (Before 0.17.2-beta.3 it was kept per game: with one Epic account that one is still it.)
-  state(sync) {
+  // Before 0.17.2-beta.3 it was kept per game, without the account. That one is this
+  // account's only when it names the newest save of this account's cloud (remote).
+  state(sync, remote = null) {
     const all = this.settings().epicSaveSync || {};
-    const own = all[`${sync.account.id}:${sync.offer.appId}`];
-    if (own) return own;
-    return this.ctx.accounts.connected('epic').length === 1 ? all[sync.offer.appId] || null : null;
+    const old = all[sync.offer.appId];
+    return (
+      all[`${sync.account.id}:${sync.offer.appId}`] || (old?.manifest && old.manifest === remote ? old : null)
+    );
   }
   setState(sync, value) {
     const s = this.settings();
     s.epicSaveSync ||= {};
     s.epicSaveSync[`${sync.account.id}:${sync.offer.appId}`] = { ...value, at: Date.now() };
+    // This account's now: the old per-game record must not speak for another one.
+    delete s.epicSaveSync[sync.offer.appId];
     this.ctx.storage.saveSettings();
   }
   // ---- whose saves are in the folder ----
@@ -298,11 +326,27 @@ class EpicPlayService {
       .catch(() => {});
   }
   // Could another Epic account have put saves here? Yes with two accounts in Nexus, and
-  // in the game folder (other Windows users of this PC play from it too).
+  // in the game folder (other Windows users of this PC play from it too). People may also
+  // take turns signing in: then this game was synced here for an account that is not
+  // connected now, or by a Nexus that did not note the account (the old per-game record).
   othersPossible(sync) {
     if (this.ctx.accounts.connected('epic').length > 1) return true;
-    const dir = String(sync.offer.installLocation || '').toLowerCase();
-    return !!dir && path.resolve(sync.folder).toLowerCase().startsWith(path.resolve(dir).toLowerCase());
+    const mine = `${sync.account.id}:${sync.offer.appId}`;
+    if (
+      Object.keys(this.settings().epicSaveSync || {}).some(
+        k => k !== mine && (k === sync.offer.appId || k.endsWith(`:${sync.offer.appId}`))
+      )
+    )
+      return true;
+    if (!sync.offer.installLocation) return false;
+    const dir = path.resolve(sync.offer.installLocation).toLowerCase();
+    return `${path.resolve(sync.folder).toLowerCase()}${path.sep}`.startsWith(dir + path.sep);
+  }
+  // The saves in the folder may go to this account's cloud without a question.
+  async surelyMine(sync) {
+    if (!this.sharedFolder(sync)) return true;
+    const owner = await this.folderOwner(sync);
+    return owner ? owner === String(sync.account.id).toLowerCase() : !this.othersPossible(sync);
   }
   // The saves of another account (owner) in the shared folder: not for this player.
   async foreign(sync) {
@@ -314,41 +358,62 @@ class EpicPlayService {
     return path.join(
       app.getPath('userData'),
       'save-stash',
-      String(accountId).replace(/[^\w-]/g, '_'),
+      String(accountId)
+        .toLowerCase()
+        .replace(/[^\w-]/g, '_'),
       appId.replace(/[^\w.-]/g, '_')
     );
   }
-  // Takes another account's saves out of the folder: into the backups and into that
-  // account's stash on this PC (it gets them back when it plays here again).
-  async setAside(sync, local, owner) {
-    await this.backup(sync, local);
-    const dir = this.stashDir(owner, sync.offer.appId);
-    await fsp.rm(dir, { recursive: true, force: true });
-    for (const f of local) {
-      const dest = path.join(dir, ...f.path.split('/'));
-      await fsp.mkdir(path.dirname(dest), { recursive: true });
-      await fsp.copyFile(f.full, dest);
-      await fsp.utimes(dest, new Date(f.mtime), new Date(f.mtime));
+  // Copies of this game's saves kept for others: [{ name, files: Map path → file }].
+  // name: an account id, or `not-<account>-<time>` — files that account said are not its own.
+  async stashes(sync) {
+    const root = path.join(app.getPath('userData'), 'save-stash');
+    const names = await fsp.readdir(root).catch(() => []);
+    const out = [];
+    for (const name of names) {
+      const files = await this.localFiles({ ...sync, folder: this.stashDir(name, sync.offer.appId) });
+      if (files.length) out.push({ name, files: new Map(files.map(f => [f.path, f])) });
     }
-    for (const f of local) await fsp.rm(f.full, { force: true });
+    return out;
+  }
+  // Nexus never deletes saves from the game's folder, so another account's files may stay
+  // there. Those the game has not changed since (same as the copy kept for their owner)
+  // are not this account's: they do not count in decisions and never go to its cloud.
+  async ownFiles(sync, local, accountId = sync.account.id) {
+    if (!local.length || !this.sharedFolder(sync)) return local;
+    const me = String(accountId).toLowerCase();
+    const others = (await this.stashes(sync)).filter(
+      s => s.name !== me && (!s.name.startsWith('not-') || s.name.startsWith(`not-${me}-`))
+    );
+    const theirs = await filesIn(others, local);
+    return local.filter(f => !theirs.has(f));
+  }
+  // Keeps a copy of the saves for their owner (it gets them back when it plays here
+  // again), next to the usual backup. The files themselves stay where they are.
+  async keepFor(sync, local, owner) {
+    await this.backup(sync, local);
+    const files = await this.ownFiles(sync, local, owner);
+    if (!files.length) return;
+    const dir = this.stashDir(owner, sync.offer.appId);
+    // The earlier copy goes only when the new one is complete.
+    const fresh = `${dir}.new`;
+    await fsp.rm(fresh, { recursive: true, force: true });
+    await copySaves(files, fresh);
+    await fsp.rm(dir, { recursive: true, force: true });
+    await fsp.rename(fresh, dir);
     this.ctx.log.info(
       'epic-saves',
-      `${sync.offer.appId}: ${local.length} files of another Epic account set aside`
+      `${sync.offer.appId}: ${files.length} files of another Epic account copied for it`
     );
   }
-  // This account's own saves set aside earlier (another account played here since).
+  // This account's own saves copied earlier (another account played here since).
   async restoreStash(sync) {
     const dir = this.stashDir(sync.account.id, sync.offer.appId);
-    if (!fs.existsSync(dir)) return;
     const stashed = await this.localFiles({ ...sync, folder: dir });
-    for (const f of stashed) {
-      const dest = path.join(sync.folder, ...f.path.split('/'));
-      await fsp.mkdir(path.dirname(dest), { recursive: true });
-      await fsp.copyFile(f.full, dest);
-      await fsp.utimes(dest, new Date(f.mtime), new Date(f.mtime));
-    }
-    await fsp.rm(dir, { recursive: true, force: true });
+    if (!stashed.length) return false;
+    await copySaves(stashed, sync.folder);
     this.ctx.log.info('epic-saves', `${sync.offer.appId}: ${stashed.length} own files back from the stash`);
+    return true;
   }
   // No mark yet (saves from before this check, or put there by the Epic launcher):
   // asked once, when the local save would go to this account's cloud.
@@ -363,65 +428,88 @@ class EpicPlayService {
       title: t('Облачные сохранения Epic'),
       message: t('Чьи сохранения «{0}» лежат на этом ПК?', [sync.offer.name]),
       detail: t(
-        'В папке сохранений уже есть сохранения, и Nexus не знает, какого аккаунта Epic они: {0} или другого, который тоже играл на этом ПК.\n\nЕсли они другого аккаунта, Nexus уберёт их из игры (копия останется в резервных копиях) и возьмёт сохранения {0} из облака.',
+        'В папке сохранений уже есть сохранения, и Nexus не знает, какого аккаунта Epic они: {0} или другого, который тоже играл на этом ПК.\n\nЕсли они другого аккаунта, Nexus сохранит их копию и возьмёт сохранения {0} из облака. Если в облаке пусто, файлы останутся на месте.',
         [name || t('этого аккаунта')]
       ),
     });
     return ['mine', 'foreign', 'cancel'][response] || 'cancel';
   }
+  // Another account played here last: its saves are copied for it, ours come back over them.
+  // Done before anything is asked from the network, so it also works without it.
+  async takeOver(sync, local, owner) {
+    const mine = String(sync.account.id).toLowerCase();
+    if (owner && owner !== mine) await this.keepFor(sync, local, owner);
+    else if (local.length) return local;
+    const restored = await this.restoreStash(sync);
+    // Nothing of ours on this PC: the game may go on from the other's files. What it
+    // makes of them must not win over our cloud save by itself (the user is asked).
+    if (!restored && local.length)
+      this.setState(sync, { manifest: null, localTime: Math.max(...local.map(f => f.mtime)) });
+    if (local.length || restored) await this.markOwner(sync);
+    return restored ? this.localFiles(sync) : local;
+  }
+  // Nobody marked these files, or another account said they are not its own.
+  async ownerUnknown(sync, own, owner) {
+    if (!own.length || !this.sharedFolder(sync) || owner === String(sync.account.id).toLowerCase())
+      return false;
+    if (!owner) return this.othersPossible(sync);
+    const disowned = (await this.stashes(sync)).filter(s => s.name.startsWith('not-'));
+    return (await filesIn(disowned, own)).size > 0;
+  }
   async syncBefore(token, sync) {
     const { offer, account } = sync;
-    const files = await api.cloudFiles(this.ctx.publicFetch, token, account.id, offer.appId);
-    const remote = api.latestManifest(files);
     let local = await this.localFiles(sync);
     const shared = this.sharedFolder(sync);
     const owner = shared && local.length ? await this.folderOwner(sync) : null;
-    const me = String(account.id).toLowerCase();
-    // Another account played here last: its saves go out of the game, ours come back.
-    if (owner && owner !== me) {
-      await this.setAside(sync, local, owner);
-      await this.restoreStash(sync);
-      local = await this.localFiles(sync);
-    } else if (!local.length && shared) {
-      await this.restoreStash(sync);
-      local = await this.localFiles(sync);
-    }
+    if (shared) local = await this.takeOver(sync, local, owner);
+    let own = await this.ownFiles(sync, local);
+    const files = await api.cloudFiles(this.ctx.publicFetch, token, account.id, offer.appId);
+    const remote = api.latestManifest(files);
+    const time = () => Math.max(0, ...own.map(f => f.mtime));
     const decide = () =>
       saves.syncDecision({
-        localTime: Math.max(0, ...local.map(f => f.mtime)),
+        localTime: time(),
         remote: remote?.name || null,
-        lastSync: this.state(sync),
+        lastSync: this.state(sync, remote?.name),
       });
     let decision = decide();
-    // Nobody marked the folder yet: the local save may be someone else's — before it goes
-    // to this account's cloud (or wins over it), the user says whose it is.
-    if (
-      shared &&
-      local.length &&
-      !owner &&
-      (decision === 'upload' || decision === 'conflict') &&
-      this.othersPossible(sync)
-    ) {
+    // The local save may be someone else's: before it goes to this account's cloud (or
+    // wins over it), the user says whose it is.
+    if ((decision === 'upload' || decision === 'conflict') && (await this.ownerUnknown(sync, own, owner))) {
       const whose = await this.askOwner(sync);
       if (whose === 'cancel') return false;
       if (whose === 'foreign') {
-        await this.setAside(sync, local, 'unknown');
-        local = [];
+        await this.keepFor(sync, own, `not-${account.id}-${Date.now()}`);
+        own = [];
         decision = decide();
       }
     }
-    const localTime = Math.max(0, ...local.map(f => f.mtime));
-    if (decision === 'conflict') decision = await this.askConflict(offer, localTime, remote);
+    if (decision === 'conflict') decision = await this.askConflict(offer, time(), remote);
     if (decision === 'cancel') return false;
     if (decision === 'download') await this.download(sync, files, remote, local);
-    else if (decision === 'upload') await this.upload(token, sync, local);
-    else if (decision === 'same' || decision === 'none')
-      this.setState(sync, { manifest: remote?.name || null, localTime });
+    else if (decision === 'upload') await this.upload(token, sync, own);
+    else this.setState(sync, { manifest: remote?.name || null, localTime: time() });
+    if (decision === 'none' && local.length)
+      this.ctx.toast?.(
+        t(
+          'У этого аккаунта Epic ещё нет сохранений «{0}»: игра откроется на тех, что уже лежат на этом ПК.',
+          [offer.name]
+        )
+      );
     await this.markOwner(sync);
     this.ctx.log.info('epic-saves', `${offer.appId}: before play — ${decision}`);
     return true;
   }
   async syncAfter(token, sync) {
+    // The check before the game did not finish (network, Epic): whose the saves are and
+    // what the cloud has is not known, so nothing is uploaded; the next start decides.
+    if (sync.unchecked) {
+      this.ctx.log.info(
+        'epic-saves',
+        `${sync.offer.appId}: after play — not checked before, left for the next start`
+      );
+      return;
+    }
     // Saves of another account (it played while this game ran?): never into this cloud.
     if (await this.foreign(sync)) {
       this.ctx.log.warn(
@@ -430,7 +518,7 @@ class EpicPlayService {
       );
       return;
     }
-    const local = await this.localFiles(sync);
+    const local = await this.ownFiles(sync, await this.localFiles(sync));
     if (local.length) await this.markOwner(sync);
     const localTime = Math.max(0, ...local.map(f => f.mtime));
     const last = this.state(sync);

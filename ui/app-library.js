@@ -134,9 +134,36 @@ async function loadStorage() {
   }
   if (page === 'storage' || propsDlg) render();
 }
-function storageRow(x) {
+// «Освободить место»: every installed game in one list, the biggest or the longest not
+// played first. null — the usual page by drives.
+let storageSort = null; // 'size' | 'old'
+function storageFreeUp(drives) {
+  const games = drives
+    .flatMap(d => d.games)
+    .filter(x => x.provider !== 'custom')
+    .sort((a, b) =>
+      storageSort === 'old' ? (a.lastPlayed || 0) - (b.lastPlayed || 0) || b.size - a.size : b.size - a.size
+    );
+  const tab = (id, label) =>
+    `<button class="secondary ${storageSort === id ? 'active' : ''}" aria-pressed="${storageSort === id}" data-storage-sort="${id}">${label}</button>`;
+  return `<div class="storage-sort">${tab('size', t('Сначала большие'))}${tab('old', t('Давно не запускались'))}</div><p class="hint">${t('Сохранения из папки игры Nexus скопирует перед удалением и вернёт, когда вы снова установите и запустите игру. Если скопировать не получится, игра не удалится.')}</p>${
+    games.length
+      ? `<div class="storage-list">${games.map(x => storageRow(x, true)).join('')}</div>`
+      : `<p class="hint">${t('Установленных игр нет')}</p>`
+  }`;
+}
+function storageRow(x, dates = false) {
+  const last = x.lastPlayed
+    ? t('Последний запуск: {0}', [
+        new Date(x.lastPlayed).toLocaleDateString(I18N.locale(), {
+          day: 'numeric',
+          month: 'long',
+          year: 'numeric',
+        }),
+      ])
+    : t('Запусков не найдено');
   const busy = x.busy || !!state.progress?.[x.id];
-  return `<div class="storage-row"><button class="storage-name" data-detail="${esc(x.id)}"><strong>${esc(x.name)}</strong><small>${esc(x.dir)}</small></button><span class="pill ${x.provider === 'steam' ? 'blue' : ''}">${names[x.provider] || ''}</span><span class="storage-size">${x.size ? bytesText(x.size) : '—'}</span><span class="storage-actions"><button class="secondary" data-open-folder="${esc(x.dir)}" title="${t('Открыть папку')}">📁</button>${x.provider === 'epic' && !busy ? `<button class="secondary" data-move-game="${esc(x.id)}">${t('Переместить')}</button>` : ''}${x.provider !== 'custom' && !busy ? `<button class="secondary" data-uninstall="${esc(x.provider)}" data-game-id="${esc(x.id)}">${t('Удалить')}</button>` : ''}</span></div>`;
+  return `<div class="storage-row"><button class="storage-name" data-detail="${esc(x.id)}"><strong>${esc(x.name)}</strong><small>${dates ? last : esc(x.dir)}</small></button><span class="pill ${x.provider === 'steam' ? 'blue' : ''}">${names[x.provider] || ''}</span><span class="storage-size">${x.size ? bytesText(x.size) : '—'}</span><span class="storage-actions"><button class="secondary" data-open-folder="${esc(x.dir)}" title="${t('Открыть папку')}">📁</button>${x.provider === 'epic' && !busy ? `<button class="secondary" data-move-game="${esc(x.id)}">${t('Переместить')}</button>` : ''}${x.provider !== 'custom' && !busy ? `<button class="secondary" data-uninstall="${esc(x.provider)}" data-game-id="${esc(x.id)}">${t('Удалить')}</button>` : ''}</span></div>`;
 }
 function storagePage() {
   if (!storageState.data && !storageState.loading && !storageState.error) loadStorage();
@@ -145,18 +172,20 @@ function storagePage() {
   const body = !storageState.data
     ? `<div class="empty"><h2>${storageState.error ? esc(storageState.error) : t('Считаем место на дисках…')}</h2></div>`
     : drives.length
-      ? drives
-          .map(
-            d =>
-              `<section class="drive"><div class="drive-head"><h2>${t('Диск {0}', [esc(d.root)])}</h2><span>${t('Свободно')} <strong>${bytesText(d.free)}</strong> ${t('из {0}', [bytesText(d.total)])}</span></div><div class="drive-bar" title="${t('Игры: {0} · другое: {1} · свободно: {2}', [bytesText(d.gamesSize), bytesText(d.other), bytesText(d.free)])}"><i class="games" style="width:${pct(d.gamesSize, d.total)}%"></i><i class="other" style="width:${pct(d.other, d.total)}%"></i></div><div class="drive-legend"><span><i class="games"></i>${t('Игры {0}', [bytesText(d.gamesSize)])}</span><span><i class="other"></i>${t('Другое {0}', [bytesText(d.other)])}</span><span><i class="free"></i>${t('Свободно {0}', [bytesText(d.free)])}</span></div>${
-                d.games.length
-                  ? `<div class="storage-list">${d.games.map(storageRow).join('')}</div>`
-                  : `<p class="hint">${t('Игр на этом диске нет.')}</p>`
-              }</section>`
-          )
-          .join('')
+      ? storageSort
+        ? storageFreeUp(drives)
+        : drives
+            .map(
+              d =>
+                `<section class="drive"><div class="drive-head"><h2>${t('Диск {0}', [esc(d.root)])}</h2><span>${t('Свободно')} <strong>${bytesText(d.free)}</strong> ${t('из {0}', [bytesText(d.total)])}</span></div><div class="drive-bar" title="${t('Игры: {0} · другое: {1} · свободно: {2}', [bytesText(d.gamesSize), bytesText(d.other), bytesText(d.free)])}"><i class="games" style="width:${pct(d.gamesSize, d.total)}%"></i><i class="other" style="width:${pct(d.other, d.total)}%"></i></div><div class="drive-legend"><span><i class="games"></i>${t('Игры {0}', [bytesText(d.gamesSize)])}</span><span><i class="other"></i>${t('Другое {0}', [bytesText(d.other)])}</span><span><i class="free"></i>${t('Свободно {0}', [bytesText(d.free)])}</span></div>${
+                  d.games.length
+                    ? `<div class="storage-list">${d.games.map(x => storageRow(x)).join('')}</div>`
+                    : `<p class="hint">${t('Игр на этом диске нет.')}</p>`
+                }</section>`
+            )
+            .join('')
       : `<div class="empty"><h2>${t('Установленных игр нет')}</h2></div>`;
-  return `${notice()}<div class="section-head"><h1>${t('Хранилище')}</h1><button class="secondary" id="storage-refresh" ${storageState.loading ? 'disabled' : ''}>↻ ${t('Обновить')}</button></div><p class="subheading">${t('Сколько места занимают игры на каждом диске. Размеры — из данных Steam и Epic.')}</p>${body}`;
+  return `${notice()}<div class="section-head"><h1>${t('Хранилище')}</h1>${drives.some(d => d.games.length) ? `<button class="secondary" data-storage-sort="${storageSort ? '' : 'size'}">${storageSort ? '← ' + t('По дискам') : t('Освободить место')}</button>` : ''}<button class="secondary" id="storage-refresh" ${storageState.loading ? 'disabled' : ''}>↻ ${t('Обновить')}</button></div><p class="subheading">${t('Сколько места занимают игры на каждом диске. Размеры — из данных Steam и Epic.')}</p>${body}`;
 }
 // Install / uninstall / verify through the official client.
 function clientButtons(o) {
@@ -365,6 +394,42 @@ function libraryGameAction(g, preferred) {
   if (!(preferred?.namespace && preferred?.itemId)) return t('ОТКРЫТЬ В EPIC');
   return state.settings.nexusDownloads !== false ? '↓ ' + t('УСТАНОВИТЬ') : '↓ ' + t('УСТАНОВИТЬ В EPIC');
 }
+// The account the Steam client is in: Steam Cloud gives the game that account's saves.
+let steamClient = { at: 0, value: null };
+function loadSteamClient() {
+  if (!api?.steamClient || demo || Date.now() - steamClient.at < 10000) return;
+  steamClient.at = Date.now();
+  call('steamClient')
+    .then(v => {
+      const changed = JSON.stringify(v) !== JSON.stringify(steamClient.value);
+      steamClient.value = v;
+      if (changed && page === 'library') render();
+    })
+    .catch(() => {});
+}
+function steamAccountFact(preferred, fact) {
+  if (preferred?.provider !== 'steam' || !preferred.installed) return '';
+  loadSteamClient();
+  const c = steamClient.value;
+  const mine = (state.accountList || []).filter(a => a.provider === 'steam' && a.status === 'connected');
+  if (!c || !mine.length) return '';
+  const owners = mine.filter(a => preferred.accountIds?.includes(a.id));
+  const known = mine.find(a => a.id === c.steamId);
+  // Several people here, or Steam is in an account that is not in Nexus.
+  if (known && mine.length < 2) return '';
+  const name = c.name || known?.name || t('другой аккаунт');
+  const wrong = owners.length ? !owners.some(a => a.id === c.steamId) : !known;
+  const title = t('Steam запустит игру в этом аккаунте и возьмёт его сохранения.');
+  const who = (owners.length ? owners : mine).map(a => a.name || a.id).join(', ');
+  return fact(
+    t('АККАУНТ STEAM'),
+    `<span class="steam-player ${wrong ? 'wrong' : ''}" title="${esc(title)}">${wrong ? '⚠ ' : ''}${esc(name)}</span>${
+      wrong
+        ? `<small class="steam-player-note">${t('Сохранения будут этого аккаунта, а не «{0}». Сменить: Steam → «Сменить аккаунт».', [esc(who)])}</small>`
+        : ''
+    }`
+  );
+}
 // The bar under the hero: play or stop, status, last launch, hours, and the buttons.
 function libraryGameActions(g, owned, preferred, played) {
   const main = isRunning(g.id)
@@ -383,7 +448,8 @@ function libraryGameActions(g, owned, preferred, played) {
           })
         : t('Пока не запускалась')
     ) +
-    fact(t('ВЫ ИГРАЛИ'), owned.playtime ? hours(owned.playtime) : '—');
+    fact(t('ВЫ ИГРАЛИ'), owned.playtime ? hours(owned.playtime) : '—') +
+    steamAccountFact(preferred, fact);
   const buttons = `${clientButtons(preferred)}<button class="secondary" id="library-hide" title="${owned.hidden ? t('Показать в библиотеке') : t('Скрыть из библиотеки')}">${owned.hidden ? '👁 ' + t('Показать') : t('Скрыть')}</button><button class="secondary" id="library-favorite" aria-label="${t('Избранное')}">${has('favorites', g.id) ? '★' : '☆'}</button><button class="secondary" id="library-wish" aria-label="${t('Желаемое')}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="secondary" data-props-open="${esc(g.id)}" aria-label="${t('Свойства')}" title="${t('Свойства')}">⚙</button>`;
   return `<div class="library-game-actions">${main}<div class="library-game-launch">${facts}</div>${progressLine(owned)}${installSpaceLine(owned)}<div class="library-game-right">${buttons}</div></div>`;
 }
@@ -884,8 +950,8 @@ function downloadsCard() {
     `<label class="check"><input type="checkbox" id="${id}" ${on ? 'checked' : ''} ${off}> ${label}</label>`;
   const limit = `<label class="field">${t('Ограничение скорости, МБ/с')} <input type="number" id="download-limit" min="0" max="10000" step="0.5" value="${mb}" ${off}><small>${t('0 — без ограничений')}</small></label>`;
   const hours = `${check('schedule-enabled', sch.enabled, t('Скачивать только в эти часы'))}<div class="time-range"><input type="time" id="schedule-from" value="${esc(sch.from)}" ${off}> — <input type="time" id="schedule-to" value="${esc(sch.to)}" ${off}></div><p class="hint">${t('Вне этих часов загрузки ждут; кнопка «Загрузить сейчас» запускает игру без ожидания.')}</p>`;
-  const playing = `${check('download-pause-playing', s.downloadPauseWhilePlaying, t('Не скачивать, пока идёт игра'))}<p class="hint">${t('Загрузки ждут, пока открыта любая игра, и продолжаются через пару секунд после её закрытия — игре и стриму достаётся весь интернет.')}</p>`;
-  const steam = `${check('download-steam', s.downloadSteam, t('Применять и к загрузкам Steam'))}<p class="hint">${t('Ограничение скорости, часы и пауза во время игры передаются в клиент Steam (его «Настройки → Загрузки»), пока он открыт. Выключите — и Nexus вернёт Steam без ограничений.')}</p>`;
+  const playing = `${check('download-pause-playing', s.downloadPauseWhilePlaying, t('Не скачивать, пока идёт игра'))}<p class="hint">${t('Загрузки ждут, пока открыта любая игра, и продолжаются через пару секунд после её закрытия — игре и стриму достаётся весь интернет. Программы из Steam (OBS, Wallpaper Engine) играми не считаются.')}</p>`;
+  const steam = `${check('download-steam', s.downloadSteam, t('Применять и к загрузкам Steam'))}<p class="hint">${t('Ограничение скорости, часы и пауза во время игры передаются в клиент Steam (его «Настройки → Загрузки»), пока он открыт. Если вы сами продолжите загрузку в Steam, Nexus не остановит её до следующей паузы. Выключите — и Nexus вернёт прежний лимит Steam.')}</p>`;
   return `<section class="settings-card downloads-card"><h3>${t('Загрузки')}</h3><p>${t('Для игр, которые скачивает Nexus (Epic Games), а если включено ниже — и для загрузок Steam.')}</p>${limit}${hours}${playing}${steam}${check(
     'epic-auto-update',
     s.epicAutoUpdate !== false,

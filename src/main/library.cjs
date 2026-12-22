@@ -1346,7 +1346,16 @@ class LibraryService {
   // ---- achievements -----------------------------------------------------
 
   // force: skip the 10-minute cache (new achievements while the game runs).
-  async achievements(gameId, { force = false } = {}) {
+  achievementAccount(offer, accountId) {
+    const accounts = this.ctx.accounts.connected('steam');
+    return (
+      accounts.find(a => a.id === accountId) ||
+      accounts.find(a => offer.accountIds?.includes(a.id)) ||
+      accounts[0]
+    );
+  }
+  // accountId: of this Steam account (several people may own the game).
+  async achievements(gameId, { force = false, accountId = '' } = {}) {
     const g = this.games.find(x => x.id === gameId);
     const offer = g?.offers.find(o => o.provider === 'steam');
     if (!offer) {
@@ -1357,8 +1366,7 @@ class LibraryService {
         };
       throw Error(t('Игра не найдена'));
     }
-    const accounts = this.ctx.accounts.connected('steam');
-    const account = accounts.find(a => offer.accountIds?.includes(a.id)) || accounts[0];
+    const account = this.achievementAccount(offer, accountId);
     if (!account)
       return { available: false, reason: t('Войдите в аккаунт Steam, чтобы увидеть достижения.') };
     const key = `${account.id}:${offer.appId}`;

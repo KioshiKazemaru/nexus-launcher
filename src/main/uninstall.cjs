@@ -12,8 +12,9 @@ const { t } = require('../../ui/i18n.js');
 // running, is restarted hidden so it rereads its library. When removal stops
 // half way (a file in use), the game keeps a "Удалить снова" button.
 // Saves stay: Steam Cloud / Epic cloud saves and saves in AppData/Documents are
-// not touched. Saves inside the game folder (some Epic games) are copied to
-// save-backups and, when possible, uploaded to the Epic cloud before deletion.
+// not touched. Saves inside the game folder are copied first (kept-saves.cjs; if that
+// fails, the game is not removed) and come back when the game is installed and started
+// again; those of the Epic cloud are also uploaded when possible.
 //
 // Safety: only a folder that belongs to exactly this game is removed — never a
 // drive root, a system or user folder, a library root or a folder that holds
@@ -147,7 +148,10 @@ class Uninstaller {
     if (this.ctx.running?.isRunning(gameId)) throw Error(t('Сначала закройте игру'));
     // Steam is open: it removes the game itself (its own confirmation), so Steam is
     // never restarted — a restart can bring up Steam's «Кто играет?» account picker.
-    if (provider === 'steam' && (await this.steamOpen())) return { how: 'client' };
+    if (provider === 'steam' && (await this.steamOpen())) {
+      if (offer.installDir) await this.ctx.keptSaves?.keep(gameId, offer.installDir);
+      return { how: 'client' };
+    }
     const plan = this.plan(game, offer);
     const risk = folderRisk(plan.dir, [...this.otherFolders(gameId), ...plan.roots]);
     if (risk) throw Error(t('Nexus не удалит {0}: {1}', [plan.dir, risk]));
@@ -162,6 +166,7 @@ class Uninstaller {
     let epicExe = null;
     try {
       job.total = await folderBytes(plan.dir);
+      await this.ctx.keptSaves?.keep(gameId, plan.dir);
       if (offer.provider === 'epic') {
         epicExe = await this.closeEpicLauncher();
         await this.keepSaves(game, offer);
@@ -377,9 +382,9 @@ class Uninstaller {
       const local = await epic.localFiles(sync);
       if (!local.length) return;
       const backup = await epic.backup(sync, local);
-      // Another account's saves are kept in the backups only, never put in this cloud.
-      if (this.ctx.settings.epicCloudSaves !== false && !(await epic.foreign(sync)))
-        await epic.upload(token, sync, local);
+      // Saves that are, or may be, another account's stay in the backups only.
+      if (this.ctx.settings.epicCloudSaves !== false && (await epic.surelyMine(sync)))
+        await epic.upload(token, sync, await epic.ownFiles(sync, local));
       this.ctx.log.info(
         'uninstall',
         `${offer.appId}: saves in the game folder kept${backup ? ' (backup)' : ''}`

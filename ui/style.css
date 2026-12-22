@@ -4858,6 +4858,26 @@ button.link:hover {
   display: flex;
   gap: 6px;
 }
+.section-head > [data-storage-sort] {
+  margin-left: auto;
+}
+.storage-sort {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+.storage-sort .active {
+  outline: 1px solid currentColor;
+}
+.steam-player.wrong {
+  color: #f0b13c;
+}
+.library-game-launch .steam-player-note {
+  display: block;
+  max-width: 260px;
+  white-space: normal;
+  text-transform: none;
+}
 /* ---- gamepad mode (ui/bigpicture.js) ---- */
 .bell-wrap {
   position: relative;

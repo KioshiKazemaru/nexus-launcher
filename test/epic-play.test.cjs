@@ -79,6 +79,8 @@ function setup(epic) {
   fs.writeFileSync(path.join(install, 'Game.exe'), 'MZ');
   const settings = {};
   const toasts = [];
+  // The copies of an earlier test are not of this one.
+  fs.rmSync(path.join(electron.app.getPath('userData'), 'save-stash'), { recursive: true, force: true });
   const ctx = {
     settings,
     storage: { saveSettings() {} },
@@ -294,7 +296,6 @@ function twoAccounts(t, epicA, epicB) {
   return { a: () => as(ACCOUNT, epicA), b: () => as(OTHER, epicB) };
 }
 const read = (dir, rel) => fs.readFileSync(path.join(dir, ...rel.split('/')), 'utf8');
-const exists = (dir, rel) => fs.existsSync(path.join(dir, ...rel.split('/')));
 
 test("another account's saves never reach the game or the cloud of the account that plays now", async () => {
   const epicA = fakeEpic();
@@ -308,9 +309,11 @@ test("another account's saves never reach the game or the cloud of the account t
     await t.service.syncBefore('token', who.a());
     fs.writeFileSync(path.join(saved, 'Slot 1', 'progress.ini'), 'level=9 (A)\n');
     await t.service.syncAfter('token', who.a());
-    // B plays on the same PC: A's save is out of the game, nothing goes to B's cloud.
+    // B plays on the same PC: B has no save, A's stays in the game (nothing is ever
+    // deleted) but does not go to B's cloud.
     assert.equal(await t.service.syncBefore('token', who.b()), true);
-    assert.equal(exists(saved, 'Slot 1/progress.ini'), false, "A's save is not in B's game");
+    assert.equal(read(saved, 'Slot 1/progress.ini'), 'level=9 (A)\n');
+    await t.service.syncAfter('token', who.b());
     assert.equal(epicB.puts.length, 0, "A's save did not go to B's cloud");
     // B's own progress goes to B's cloud, A's does not.
     fs.mkdirSync(path.join(saved, 'Slot 1'), { recursive: true });
@@ -354,7 +357,7 @@ test('an unmarked save that would go to the cloud: the user says whose it is fir
     };
     assert.equal(await t.service.syncBefore('token', who.b()), true);
     assert.match(asked[0], /Чьи сохранения/);
-    assert.equal(exists(saved, 'slot.sav'), false);
+    assert.equal(read(saved, 'slot.sav'), 'somebody', 'the file stays');
     assert.equal(epicB.puts.length, 0);
     // "Это мои": kept and uploaded, asked once.
     fs.writeFileSync(path.join(saved, 'slot.sav'), 'mine');
@@ -365,6 +368,70 @@ test('an unmarked save that would go to the cloud: the user says whose it is fir
     assert.ok(epicA.puts.length > 0);
     await t.service.syncBefore('token', who.a());
     assert.equal(asked.length, 2);
+  } finally {
+    electron.dialog.showMessageBox = original;
+    t.cleanup();
+  }
+});
+
+test('no network: the game starts on the saves that are there, and nothing is uploaded', async () => {
+  const epicA = fakeEpic();
+  const epicB = fakeEpic({ account: OTHER });
+  epicB.addLegendarySave();
+  const t = setup(epicA);
+  const saved = path.join(t.install, 'Saved');
+  const file = path.join(saved, 'Slot 1', 'progress.ini');
+  const original = electron.dialog.showMessageBox;
+  try {
+    const who = twoAccounts(t, epicA, epicB);
+    fs.mkdirSync(path.dirname(file), { recursive: true });
+    fs.writeFileSync(file, 'level=9 (A)');
+    fs.writeFileSync(path.join(saved, '.nexus-owner'), ACCOUNT);
+    const b = who.b();
+    t.service.ctx.publicFetch = async () => {
+      throw Error('offline');
+    };
+    await assert.rejects(t.service.syncBefore('token', b));
+    assert.equal(read(saved, 'Slot 1/progress.ini'), 'level=9 (A)');
+    // B plays on from it; the cloud was not checked: not uploaded.
+    fs.writeFileSync(file, 'level=10 (B on the save of A)');
+    fs.utimesSync(file, new Date(Date.now() + 60000), new Date(Date.now() + 60000));
+    const later = who.b();
+    await t.service.syncAfter('token', { ...later, unchecked: true });
+    assert.equal(epicB.puts.length, 0);
+    // Online again: it does not win over B's cloud save by itself, B is asked.
+    const asked = [];
+    electron.dialog.showMessageBox = async (_w, o) => (asked.push(o.message), { response: 0 });
+    await t.service.syncBefore('token', who.b());
+    assert.match(asked[0], /изменились и в облаке, и на этом ПК/);
+    assert.equal(epicB.puts.length, 0);
+    // A comes back to its own save.
+    electron.dialog.showMessageBox = async () => ({ response: 2 });
+    await t.service.syncBefore('token', who.a());
+    assert.equal(read(saved, 'Slot 1/progress.ini'), 'level=9 (A)');
+  } finally {
+    electron.dialog.showMessageBox = original;
+    t.cleanup();
+  }
+});
+
+test('people who take turns signing in to Nexus: an unmarked save is asked about too', async () => {
+  const epicB = fakeEpic({ account: OTHER });
+  const t = setup(epicB);
+  const original = electron.dialog.showMessageBox;
+  try {
+    // Outside the game folder, only B signed in; A synced this game here before.
+    const folder = path.join(t.dir, 'Documents', 'Saves');
+    fs.mkdirSync(folder, { recursive: true });
+    fs.writeFileSync(path.join(folder, 'slot.sav'), 'of A');
+    t.service.ctx.accounts.connected = () => [{ id: OTHER, name: 'B' }];
+    t.settings.epicSaveSync = { [`${ACCOUNT}:Game`]: { manifest: null, localTime: 1 } };
+    let asked = 0;
+    electron.dialog.showMessageBox = async () => (asked++, { response: 1 });
+    await t.service.syncBefore('token', { ...t.sync(), account: { id: OTHER }, folder });
+    assert.equal(asked, 1);
+    assert.equal(read(folder, 'slot.sav'), 'of A');
+    assert.equal(epicB.puts.length, 0);
   } finally {
     electron.dialog.showMessageBox = original;
     t.cleanup();

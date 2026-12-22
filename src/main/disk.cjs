@@ -44,6 +44,11 @@ class DiskInfo {
       }
     return out;
   }
+  // The latest start Nexus knows of (Steam's own time, or a start seen here), ms; 0 = unknown.
+  lastPlayed(g) {
+    const seen = (this.ctx.settings?.recent || []).find(r => r.id === g.id)?.time || 0;
+    return Math.max((Number(g.lastPlayed) || 0) * 1000, Number(seen) || 0);
+  }
   async info() {
     const drives = new Map();
     const progress = {
@@ -59,6 +64,7 @@ class DiskInfo {
         provider: o.provider,
         dir,
         size: await this.sizeOf(o, dir),
+        lastPlayed: this.lastPlayed(g),
         busy: !!progress[g.id],
       });
     }

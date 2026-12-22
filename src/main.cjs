@@ -98,6 +98,7 @@ const { CheckoutViews } = require('./main/checkout-view.cjs');
 const { RunningGames } = require('./main/running.cjs');
 const { SteamDownloadRules } = require('./main/download-rules.cjs');
 const { Uninstaller } = require('./main/uninstall.cjs');
+const { KeptSaves } = require('./main/kept-saves.cjs');
 const { Popups } = require('./main/popups.cjs');
 const { SocialWindows } = require('./main/social.cjs');
 const { NexusBrowser } = require('./main/browser.cjs');
@@ -531,6 +532,7 @@ function createServices() {
   ctx.actions = new ActionsService(ctx);
   ctx.updater = new Updater(ctx);
   ctx.running = new RunningGames(ctx);
+  ctx.keptSaves = new KeptSaves(ctx);
   ctx.uninstall = new Uninstaller(ctx);
   ctx.epicInstall = new EpicInstaller(ctx);
   ctx.steamInstall = new SteamInstaller(ctx);

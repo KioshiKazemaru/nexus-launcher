@@ -23,7 +23,16 @@ function waitReason(settings, { playing = false, date = new Date() } = {}) {
   if (settings?.downloadPauseWhilePlaying && playing) return 'playing';
   return '';
 }
-const playingNow = ctx => Object.keys(ctx.running?.snapshot?.() || {}).length > 0;
+// Programs that Steam's library lists next to games (OBS, Wallpaper Engine, Soundpad…) run
+// for hours in the background: downloads do not wait for them.
+const STEAM_SOFTWARE = 6; // EStoreAppType, see steam-library.cjs
+const PROGRAMS = new Set(['431960', '1905180']); // Wallpaper Engine, OBS Studio
+function isProgram(ctx, gameId) {
+  const g = (ctx.library?.games || []).find(x => x.id === gameId);
+  const appIds = (g?.offers || []).filter(o => o.provider === 'steam').map(o => String(o.appId));
+  return appIds.some(id => PROGRAMS.has(id) || ctx.library.steamTypes?.get(id) === STEAM_SOFTWARE);
+}
+const playingNow = ctx => Object.keys(ctx.running?.snapshot?.() || {}).some(id => !isProgram(ctx, id));
 
 class SteamDownloadRules {
   constructor(ctx, { cef, now } = {}) {
@@ -33,7 +42,9 @@ class SteamDownloadRules {
     this.timer = null;
     this.busy = null;
   }
-  // What Nexus last set in Steam: { limit: KB/s or null, paused: bool }.
+  // What Nexus set in Steam: { limit: KB/s or null (not touched), before: the limit Steam
+  // had, paused, released: the user resumed the downloads in Steam during this pause,
+  // keep: they were paused before Nexus paused them }.
   get applied() {
     return (this.ctx.settings.steamDownloadRules ||= { limit: null, paused: false });
   }
@@ -54,32 +65,61 @@ class SteamDownloadRules {
   apply() {
     return (this.busy ||= this.applyNow().finally(() => (this.busy = null)));
   }
-  async applyNow() {
+  // What Steam should have now.
+  wanted() {
     const s = this.ctx.settings;
-    const a = this.applied;
-    const on = !!s.downloadSteam;
-    const want = {
-      limit: on ? Math.max(0, Math.round(Number(s.downloadLimit) || 0)) : a.limit === null ? null : 0,
-      paused: on && !!waitReason(s, { playing: playingNow(this.ctx), date: this.now() }),
+    if (!s.downloadSteam) return { limit: null, paused: false };
+    return {
+      // No limit in Nexus: Steam keeps its own.
+      limit: Math.max(0, Math.round(Number(s.downloadLimit) || 0)) || null,
+      paused: !!waitReason(s, { playing: playingNow(this.ctx), date: this.now() }),
     };
+  }
+  // What has to be told to Steam for that (nothing: null).
+  patchFor({ limit, paused }) {
+    const a = this.applied;
     const patch = {};
-    if (want.limit !== null && want.limit !== a.limit) patch.limit = want.limit;
+    if (limit !== a.limit) patch.limit = limit ?? a.before ?? 0;
+    // Given back only if it is still the one Nexus set.
+    if (limit === null && a.limit !== null) patch.ifLimit = a.limit;
     // Paused: said again each time (Steam forgets it on restart); resumed once.
-    if (want.paused || a.paused) patch.enabled = !want.paused;
-    if (!Object.keys(patch).length) return { changed: false };
+    if (paused && !a.released) Object.assign(patch, { pause: true, again: !!a.paused });
+    if (!paused && a.paused && !a.keep) patch.pause = false;
+    return Object.keys(patch).length ? patch : null;
+  }
+  // Steam did it: remembered, with what it had before.
+  remember({ limit, paused }, r) {
+    const a = this.applied;
+    if (limit !== a.limit) {
+      if (a.limit === null) a.before = r.before || 0;
+      if (limit === null) delete a.before;
+      a.limit = limit;
+    }
+    const note = m => this.ctx.log?.info?.('steam-downloads', m);
+    if (paused && r.resumedByUser) {
+      Object.assign(a, { paused: false, keep: false, released: true });
+      return note('resumed by the user in Steam: left alone until the next pause');
+    }
+    const now = paused && !a.released;
+    if (a.paused !== now) note(now ? 'paused by the rules' : 'resumed');
+    a.keep = now && (a.paused ? !!a.keep : !!r.wasPaused);
+    a.paused = now;
+  }
+  async applyNow() {
+    const want = this.wanted();
+    if (!want.paused) this.applied.released = false;
+    const patch = this.patchFor(want);
+    if (!patch) {
+      this.remember(want, {});
+      return { changed: false };
+    }
     if (!(await this.steamOpen())) return { changed: false, closed: true };
     try {
-      await this.cef.setDownloads(patch);
+      this.remember(want, (await this.cef.setDownloads(patch)) || {});
     } catch (e) {
       if (e.code !== 'NO_PORT') this.ctx.log?.warn?.('steam-downloads', e.message);
       else this.ctx.chat?.prepareSteamClient?.();
       return { changed: false, error: e.message };
-    }
-    if ('limit' in patch) a.limit = on ? patch.limit : null;
-    if ('enabled' in patch) {
-      if (a.paused !== want.paused)
-        this.ctx.log?.info?.('steam-downloads', want.paused ? 'paused by the rules' : 'resumed');
-      a.paused = want.paused;
     }
     this.ctx.storage?.saveSettings?.();
     return { changed: true, patch };

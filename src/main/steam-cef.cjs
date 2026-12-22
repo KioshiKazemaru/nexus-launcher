@@ -175,22 +175,44 @@ function myAchievements(steamId64, appId, deps = {}) {
     deps
   );
 }
-// Steam's own download settings, set the way its Settings → Downloads page sets them:
-// limit — KB/s, 0 = no limit (download_throttle_rate); enabled — false pauses every
-// Steam download, true lets them go on (the client's «Приостановить загрузки»; without
-// the client id, its second argument, the call does nothing).
-async function setDownloads({ limit, enabled } = {}, deps = {}) {
+// Steam's own download settings, set the way its Settings → Downloads page sets them.
+// limit — KB/s, 0 = no limit (download_throttle_rate); ifLimit — only when Steam still has
+// this value (the user may have changed it there since).
+// pause: true pauses every Steam download, false lets them go on (without the client id,
+// its second argument, EnableAllDownloads does nothing). again: Nexus paused already —
+// then a download that runs anyway was resumed by the user and is left alone. The mark
+// (window.__nexusPaused) is gone after a restart of Steam, and Steam is paused anew.
+// Returns { before: the limit found, resumedByUser, wasPaused }.
+async function setDownloads({ limit, ifLimit, pause, again = false } = {}, deps = {}) {
   const url = await target(deps.fetch);
   if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
-  const n = limit === undefined ? null : Math.max(0, Math.round(Number(limit) || 0));
+  const kb = v => Math.max(0, Math.round(Number(v) || 0));
+  const enable = on =>
+    `SteamClient.Downloads.EnableAllDownloads(${on}, window.downloadsStore?.CurrentViewingRemoteClientID ?? 0);`;
   const r = await evaluate(
     url,
     `(() => {
   const st = window.settingsStore;
   if (!st?.GetClientSetting || !SteamClient?.Downloads) return { error: 'notready' };
-  ${n === null ? '' : `const [cur, set] = st.GetClientSetting('download_throttle_rate'); if (cur !== ${n}) set(${n});`}
-  ${enabled === undefined ? '' : `SteamClient.Downloads.EnableAllDownloads(${!!enabled}, window.downloadsStore?.CurrentViewingRemoteClientID ?? 0);`}
-  return { value: { limit: st.GetClientSetting('download_throttle_rate')[0] } };
+  const [cur, set] = st.GetClientSetting('download_throttle_rate');
+  const out = { before: Number(cur) || 0, resumedByUser: false, wasPaused: false };
+  ${limit === undefined ? '' : `if (cur !== ${kb(limit)}${ifLimit === undefined ? '' : ` && out.before === ${kb(ifLimit)}`}) set(${kb(limit)});`}
+  const o = window.downloadsStore?.LocalDownloadOverview;
+  // An idle Steam also says «paused»: only a paused queue is the user's own pause.
+  const queued = Array.from(window.downloadsStore?.QueuedTransfers || []).length;
+  ${
+    pause === true
+      ? `if (${!!again} && window.__nexusPaused && o && !o.paused && o.update_appid) out.resumedByUser = true;
+  else {
+    out.wasPaused = !window.__nexusPaused && !!o?.paused && !!(o.update_appid || queued);
+    window.__nexusPaused = true;
+    ${enable(false)}
+  }`
+      : pause === false
+        ? `delete window.__nexusPaused; ${enable(true)}`
+        : ''
+  }
+  return { value: out };
 })()`,
     deps
   );

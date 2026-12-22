@@ -91,6 +91,8 @@ function registerGamesIpc(register, ctx) {
     else if (p?.action !== 'status') throw Error(t('Неизвестное действие'));
     return { exists: ctx.shortcuts.exists(id), supported: ctx.shortcuts.supported() };
   });
+  // The account the Steam client is in (its saves go to the game), next to «Играть».
+  register('steamClient', () => ctx.actions.steamClient(), { quiet: true });
   // "Хранилище": drives, free space, games by size.
   register('storageInfo', () => ctx.disk.info(), { quiet: true });
   register('openGameFolder', dir => {

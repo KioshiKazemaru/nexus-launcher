@@ -57,10 +57,12 @@ function libraryStats(games, now = Date.now()) {
   };
 }
 
-// The newest unlocked achievements in the cached achievement lists.
-function latestAchievements(entries, gameName, max = 12) {
+// The newest unlocked achievements in the cached achievement lists (keys
+// `<Steam account>:<appId>`), of one account when accountId is given.
+function latestAchievements(entries, gameName, max = 12, accountId = '') {
   const out = [];
   for (const [key, hit] of entries) {
+    if (accountId && !String(key).startsWith(accountId + ':')) continue;
     const v = hit?.value;
     if (!v?.available) continue;
     const appId = String(key).split(':')[1];
@@ -175,7 +177,9 @@ function epicStats(games) {
 }
 // The games behind a label of my profile: 'owned' | 'family' | 'installed' | 'played',
 // of all stores or one ('steam' | 'epic'); most played first, like Steam's list.
-function libraryList(games, kind = 'owned', source = 'all') {
+// accountId: one Steam account's own games and hours (its tab of the profile).
+function libraryList(games, kind = 'owned', source = 'all', accountId = '') {
+  if (accountId) return libraryList(accountGames(games, accountId), kind, 'steam');
   const list = (Array.isArray(games) ? games : []).filter(g => g && Array.isArray(g.offers));
   // Only what the profile counts (see offerShare): never games merely found on the PC.
   const of = g => g.offers.filter(o => (source === 'all' || o.provider === source) && offerShare(o));
@@ -203,6 +207,20 @@ function libraryList(games, kind = 'owned', source = 'all') {
       (a, b) =>
         b.minutes - a.minutes || (b.lastPlayed || 0) - (a.lastPlayed || 0) || a.name.localeCompare(b.name)
     );
+}
+
+// The games as one Steam account has them: its Steam offers only, with its own hours.
+function accountGames(games, accountId) {
+  return (Array.isArray(games) ? games : [])
+    .filter(g => g && Array.isArray(g.offers))
+    .map(g => {
+      const offers = g.offers
+        .filter(o => o.provider === 'steam' && (o.accountIds || [o.accountId]).includes(accountId))
+        .map(o => ({ ...o, playtime: Number(o.playtimeBy?.[accountId]) || 0 }));
+      const playtime = Math.max(0, ...offers.map(o => o.playtime));
+      return { ...g, offers, playtime, lastPlayed: playtime ? g.lastPlayed : 0 };
+    })
+    .filter(g => g.offers.length);
 }
 
 module.exports = {

@@ -2,7 +2,12 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { EventEmitter } = require('node:events');
-const { scheduleAllows, waitReason, SteamDownloadRules } = require('../src/main/download-rules.cjs');
+const {
+  scheduleAllows,
+  waitReason,
+  playingNow,
+  SteamDownloadRules,
+} = require('../src/main/download-rules.cjs');
 
 const at = (h, m = 0) => new Date(2026, 0, 1, h, m);
 
@@ -32,9 +37,11 @@ function rig(settings, { open = true, playing = false } = {}) {
     storage: { saveSettings() {} },
     steamOpen: async () => open,
     log: { info() {}, warn() {} },
+    library: { games: [], steamTypes: new Map() },
   };
   rig.playing = playing;
-  const cef = { setDownloads: async p => void calls.push(p) };
+  const cef = { setDownloads: async p => (calls.push(p), rig.reply || {}) };
+  rig.reply = null;
   return { ctx, calls, rules: new SteamDownloadRules(ctx, { cef, now: () => at(12) }) };
 }
 
@@ -53,22 +60,26 @@ test('Steam follows the rules only with «Применять и к загруз�
   settings.downloadSchedule = { enabled: true, from: '01:00', to: '07:00' };
   await rules.apply();
   await rules.apply();
-  assert.deepEqual(calls.slice(1), [{ enabled: false }, { enabled: false }]);
+  assert.deepEqual(calls.slice(1), [
+    { pause: true, again: false },
+    { pause: true, again: true },
+  ]);
   // …and goes on once inside them.
   settings.downloadSchedule.enabled = false;
   await rules.apply();
   await rules.apply();
-  assert.deepEqual(calls.slice(3), [{ enabled: true }]);
+  assert.deepEqual(calls.slice(3), [{ pause: false }]);
   // A game runs: paused with «Не скачивать, пока идёт игра».
   settings.downloadPauseWhilePlaying = true;
   rig.playing = true;
   await rules.apply();
-  assert.deepEqual(calls.at(-1), { enabled: false });
+  assert.deepEqual(calls.at(-1), { pause: true, again: false });
   // Off again: no limit and downloads go on.
   settings.downloadSteam = false;
   await rules.apply();
-  assert.deepEqual(calls.at(-1), { limit: 0, enabled: true });
-  assert.deepEqual(settings.steamDownloadRules, { limit: null, paused: false });
+  assert.deepEqual(calls.at(-1), { limit: 0, ifLimit: 2048, pause: false });
+  assert.equal(settings.steamDownloadRules.limit, null);
+  assert.equal(settings.steamDownloadRules.paused, false);
   const n = calls.length;
   await rules.apply();
   assert.equal(calls.length, n);
@@ -80,4 +91,54 @@ test('Steam closed: nothing is sent and nothing is marked as done', async () => 
   assert.equal((await rules.apply()).closed, true);
   assert.equal(calls.length, 0);
   assert.equal(settings.steamDownloadRules.limit, null);
+});
+
+test("Steam's own limit comes back; without a limit in Nexus it is not touched", async () => {
+  const settings = { downloadSteam: true, downloadLimit: 2048 };
+  const { calls, rules } = rig(settings);
+  rig.reply = { before: 500 };
+  await rules.apply();
+  settings.downloadLimit = 0;
+  await rules.apply();
+  assert.deepEqual(calls, [{ limit: 2048 }, { limit: 500, ifLimit: 2048 }]);
+  await rules.apply();
+  assert.equal(calls.length, 2);
+});
+
+test('a download the user resumed in Steam goes on until the next pause; their own pause stays', async () => {
+  const settings = { downloadSteam: true, downloadPauseWhilePlaying: true };
+  const { calls, rules } = rig(settings, { playing: true });
+  await rules.apply();
+  rig.reply = { resumedByUser: true };
+  await rules.apply();
+  const n = calls.length;
+  await rules.apply();
+  assert.equal(calls.length, n, 'not paused again');
+  rig.playing = false;
+  await rules.apply();
+  assert.equal(calls.length, n);
+  // The next game pauses again. It was paused in Steam before: it stays so afterwards.
+  rig.playing = true;
+  rig.reply = { wasPaused: true };
+  await rules.apply();
+  assert.deepEqual(calls.at(-1), { pause: true, again: false });
+  rig.playing = false;
+  await rules.apply();
+  assert.equal(calls.length, n + 1);
+});
+
+test('programs from Steam (OBS, Wallpaper Engine…) are not a running game', () => {
+  const ctx = {
+    running: { snapshot: () => ({ obs: {}, tool: {} }) },
+    library: {
+      games: [
+        { id: 'obs', offers: [{ provider: 'steam', appId: '1905180' }] },
+        { id: 'tool', offers: [{ provider: 'steam', appId: '5' }] },
+      ],
+      steamTypes: new Map([['5', 6]]),
+    },
+  };
+  assert.equal(playingNow(ctx), false);
+  ctx.library.steamTypes.set('5', 0);
+  assert.equal(playingNow(ctx), true);
 });

@@ -369,7 +369,7 @@ function myProfilePage(d, acc) {
     d.accounts.find(a => a.provider === 'steam') ||
     {};
   const id = sp.id || steam.id;
-  if (acc?.stats) d = { ...d, stats: acc.stats };
+  if (acc?.stats) d = { ...d, stats: acc.stats, achievements: acc.achievements || [], steamId: acc.id };
   const runningId = Object.keys(state.running || {})[0];
   const runningName = runningId ? game(runningId)?.name || '' : '';
   const presence = spPresence(d.status, runningId, t('В игре') + (runningName ? ': ' + runningName : ''));
@@ -433,7 +433,11 @@ function myProfileMain(d, sp) {
       recent,
       recentMinutes ? `<small>${t('{0} ч за последние 2 недели', [spHours(recentMinutes)])}</small>` : ''
     ) +
-    spPanel(t('Больше всего времени'), top, `<small>${t('Steam, Epic Games и Nexus')}</small>`) +
+    spPanel(
+      t('Больше всего времени'),
+      top,
+      `<small>${d.steamId ? 'Steam' : t('Steam, Epic Games и Nexus')}</small>`
+    ) +
     spPanel(
       t('Последние достижения'),
       spAchievements(
@@ -451,6 +455,8 @@ function platformCount(x) {
 function myProfileSide(d, sp, steam, id, presence) {
   const s = d.stats;
   const by = s.byProvider;
+  // The lists behind the numbers are that account's too.
+  const whose = d.steamId ? ` data-sp-account="${esc(d.steamId)}"` : '';
   const platforms = [
     ['steam', 'Steam'],
     ['epic', 'Epic Games'],
@@ -459,7 +465,7 @@ function myProfileSide(d, sp, steam, id, presence) {
     .filter(([p]) => by[p]?.games || by[p]?.family)
     .map(
       ([p, n]) =>
-        `<div class="sp-stat">${p === 'custom' ? `<span>${n}</span>` : `<button class="sp-stat-link" data-sp-go="owned" data-sp-source="${p}">${n}</button>`}<b>${t('{0} · {1} ч', [platformCount(by[p]), spHours(by[p].minutes)])}</b></div>`
+        `<div class="sp-stat">${p === 'custom' ? `<span>${n}</span>` : `<button class="sp-stat-link" data-sp-go="owned" data-sp-source="${p}"${whose}>${n}</button>`}<b>${t('{0} · {1} ч', [platformCount(by[p]), spHours(by[p].minutes)])}</b></div>`
     )
     .join('');
   const epicCards = d.accounts
@@ -470,13 +476,17 @@ function myProfileSide(d, sp, steam, id, presence) {
     )
     .join('');
   const stats = [
-    spStat(t('Игр в библиотеке'), s.games.toLocaleString(I18N.locale()), 'data-sp-go="owned"'),
+    spStat(t('Игр в библиотеке'), s.games.toLocaleString(I18N.locale()), 'data-sp-go="owned"' + whose),
     s.family
-      ? spStat(t('Из семейной библиотеки'), s.family.toLocaleString(I18N.locale()), 'data-sp-go="family"')
+      ? spStat(
+          t('Из семейной библиотеки'),
+          s.family.toLocaleString(I18N.locale()),
+          'data-sp-go="family"' + whose
+        )
       : '',
-    spStat(t('Установлено'), s.installed, 'data-sp-go="installed"'),
+    spStat(t('Установлено'), s.installed, 'data-sp-go="installed"' + whose),
     spStat(t('Часов в играх'), spHours(s.minutes)),
-    spStat(t('Запускались'), s.played, 'data-sp-go="played"'),
+    spStat(t('Запускались'), s.played, 'data-sp-go="played"' + whose),
     spStat(t('За последние 30 дней'), s.playedThisMonth, 'data-page="recent"'),
     spStat(t('Значки'), sp.badges ?? steam.badges, id ? `data-sp-badges="${esc(id)}"` : ''),
     spStat(t('В Steam с'), memberSince(sp.memberSince)),
@@ -728,12 +738,14 @@ function withView(html, view) {
 // A label in my profile («Игр в библиотеке», «Установлено», «Запускались», «Значки»).
 let profileView = null; // { kind: owned|installed|played|badges, source, id }
 const profileGamesState = new Map(); // kind:source → { loading, list, error }
-async function loadProfileGames(kind, source) {
-  const key = kind + ':' + source;
+const profileGamesKey = v => [v.kind, v.source, v.account || ''].join(':');
+async function loadProfileGames(v) {
+  const { kind, source, account = '' } = v;
+  const key = profileGamesKey(v);
   if (profileGamesState.get(key)?.loading) return;
   profileGamesState.set(key, { loading: true, list: null, error: '' });
   try {
-    const list = api?.profileGames ? await call('profileGames', { kind, source }) : [];
+    const list = api?.profileGames ? await call('profileGames', { kind, source, account }) : [];
     profileGamesState.set(key, { loading: false, list: Array.isArray(list) ? list : [], error: '' });
   } catch (e) {
     profileGamesState.set(key, { loading: false, list: null, error: e.message });
@@ -744,9 +756,9 @@ function myProfileView(d) {
   const v = profileView;
   const back = 'data-sp-go=""';
   if (v.kind === 'badges') return badgesView(v.id, back);
-  const key = v.kind + ':' + v.source;
+  const key = profileGamesKey(v);
   const st = profileGamesState.get(key);
-  if (!st) loadProfileGames(v.kind, v.source);
+  if (!st) loadProfileGames(v);
   const where = { steam: ' · Steam', epic: ' · Epic Games' }[v.source] || '';
   const title =
     ({
@@ -1222,8 +1234,8 @@ document.addEventListener('click', event =>
     } else if (el.dataset.spGo !== undefined) {
       const kind = el.dataset.spGo;
       const source = ['steam', 'epic'].includes(el.dataset.spSource) ? el.dataset.spSource : 'all';
-      profileView = kind ? { kind, source } : null;
-      if (kind) profileGamesState.delete(kind + ':' + source);
+      profileView = kind ? { kind, source, account: el.dataset.spAccount || '' } : null;
+      if (kind) profileGamesState.delete(profileGamesKey(profileView));
       render();
       $('#main').scrollTop = 0;
     } else if (el.dataset.spBadges) {
