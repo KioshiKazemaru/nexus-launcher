@@ -646,11 +646,13 @@ function scheduleBackground() {
       }),
       8000
     ).unref();
-  if (ctx.settings.autoUpdate)
-    setTimeout(
-      whenOnline('update', () => ctx.updater.check()),
-      15000
-    ).unref();
+  // New versions of Nexus: the updater knows when the next check is due.
+  const checkUpdate = whenOnline(
+    'update',
+    () => ctx.settings.autoUpdate && ctx.updater.due() && ctx.updater.check()
+  );
+  setTimeout(checkUpdate, 15000).unref();
+  setInterval(checkUpdate, 5 * 60000).unref();
   setInterval(
     whenOnline('watch', () => ctx.store.watcher.check()),
     3600000
@@ -683,10 +685,6 @@ function scheduleBackground() {
   ).unref();
   setInterval(
     whenOnline('free', () => ctx.store.freeGames(true)),
-    6 * 3600000
-  ).unref();
-  setInterval(
-    whenOnline('update', () => ctx.settings.autoUpdate && ctx.updater.check()),
     6 * 3600000
   ).unref();
 }

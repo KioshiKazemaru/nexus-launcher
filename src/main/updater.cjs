@@ -44,6 +44,10 @@ function releaseHeadlines(body) {
 const VERSION = /^\d+\.\d+\.\d+(-[0-9A-Za-z]+(\.[0-9A-Za-z]+)*)?$/;
 // A file of a release: a plain name, no folders.
 const FILE_NAME = /^Nexus[\w.-]*\.(exe|dmg)$/;
+// Automatic checks: every 6 hours, sooner after a failed one (no network, or a release
+// whose files are not on GitHub yet).
+const CHECK_MS = 6 * 3600000;
+const RETRY_MS = 20 * 60000;
 const SHA512 = /^[A-Za-z0-9+/]{86}==$/;
 
 class Updater {
@@ -53,6 +57,7 @@ class Updater {
     this.manual = platform === 'darwin' || platform === 'win32';
     this.state = { status: 'idle', version: null, error: '', manual: this.manual, progress: null };
     this.updater = null;
+    this.checkedAt = null;
     this.files = [];
     this.fetch = (...a) => globalThis.fetch(...a);
     this.tempDir = () => os.tmpdir();
@@ -131,7 +136,15 @@ class Updater {
     this.state = { ...this.state, ...patch };
     this.ctx.hub.publish();
   }
+  // Whether the next automatic check is due; never in the middle of a download.
+  due(now = Date.now()) {
+    const { status, progress } = this.state;
+    if (status === 'downloading' || progress !== null) return false;
+    if (this.checkedAt === null) return true;
+    return now - this.checkedAt >= (status === 'error' ? RETRY_MS : CHECK_MS);
+  }
   async check() {
+    this.checkedAt = Date.now();
     const u = this.load();
     if (!u) {
       this.set({ status: 'unsupported' });

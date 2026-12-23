@@ -459,6 +459,28 @@ test('installing an update saves sign-in sessions before quitting', async () => 
   assert.deepEqual(order, ['sessions', 'quit', 'install']);
 });
 
+test('a failed update check is repeated in 20 minutes, a good one in 6 hours', async () => {
+  const { Updater } = require('../src/main/updater.cjs');
+  const u = new Updater({ hub: { publish() {} }, log: { warn() {} } }, 'win32');
+  const min = 60000;
+  assert.equal(u.due(), true); // not checked yet, e.g. started offline
+  u.updater = {
+    checkForUpdates: async () => {
+      throw Error('HTTP 404');
+    },
+  };
+  await u.check();
+  assert.equal(u.state.status, 'error');
+  assert.equal(u.due(u.checkedAt + 19 * min), false);
+  assert.equal(u.due(u.checkedAt + 20 * min), true);
+  u.updater = { checkForUpdates: async () => u.set({ status: 'current' }) };
+  await u.check();
+  assert.equal(u.due(u.checkedAt + 359 * min), false);
+  assert.equal(u.due(u.checkedAt + 360 * min), true);
+  u.set({ status: 'manual', progress: 40 });
+  assert.equal(u.due(u.checkedAt + 360 * min), false);
+});
+
 test('macOS and Windows find an update and offer its release page instead of installing it', async () => {
   const { Updater } = require('../src/main/updater.cjs');
   const ctx = { hub: { publish() {} }, log: { warn() {} } };
