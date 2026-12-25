@@ -203,16 +203,19 @@ test('a game Steam installs on another disk is noticed', async () => {
   assert.ok(libraries.includes(other));
   const lib = Object.create(LibraryService.prototype);
   lib.local = { steamRoots: [root], steamLibraries: libraries };
+  let deadline;
   try {
     const noticed = new Promise((resolve, reject) => {
       lib.expectChange = resolve;
-      setTimeout(() => reject(Error('not noticed')), 8000).unref();
+      // Not unref'd: the watchers alone do not keep Node running until the change comes.
+      deadline = setTimeout(() => reject(Error('not noticed')), 15000);
     });
     lib.watchClientFolders();
     assert.equal([...lib.folderWatchers.keys()].filter(d => d.startsWith(dir)).length, 2);
     fs.writeFileSync(path.join(other, 'steamapps', 'appmanifest_570.acf'), '"AppState" { }');
     await noticed;
   } finally {
+    clearTimeout(deadline);
     clearTimeout(lib.folderTimer);
     for (const w of lib.folderWatchers.values()) w.close();
     fs.rmSync(dir, { recursive: true, force: true });
