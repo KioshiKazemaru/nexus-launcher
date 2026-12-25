@@ -13,7 +13,14 @@ const MAX_BYTES = 32 * 1024 * 1024;
 
 function createBackup(settings, ownedCache, version) {
   const copy = JSON.parse(JSON.stringify(settings));
-  for (const k of ['steamSlots', 'epicPartitions', 'remember', 'purchaseAccount', 'knownAccounts'])
+  for (const k of [
+    'steamSlots',
+    'epicPartitions',
+    'remember',
+    'purchaseAccount',
+    'knownAccounts',
+    'steamFavorites',
+  ])
     delete copy[k];
   return {
     format: FORMAT,

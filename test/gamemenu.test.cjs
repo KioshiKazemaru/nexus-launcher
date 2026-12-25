@@ -35,14 +35,15 @@ test('game menu: every item has an action, the reused handlers exist', () => {
     assert.ok(events.includes(`CLICK_BY_ID['${id}']`) || events.includes(`'${id}'`), id);
 });
 
-test('community: no Steam header and no toolbar of our own', () => {
+test('community: no Steam header; the address line is only for other web pages', () => {
   const html = ui('index.html');
   const section = html.slice(
     html.indexOf('<section id="community"'),
     html.indexOf('</section>', html.indexOf('<section id="community"'))
   );
-  assert.doesNotMatch(section, /<button/, 'no buttons over the page');
+  assert.match(section, /<div id="web-bar" class="web-bar" hidden>/, 'no buttons over СООБЩЕСТВО');
   const src = ui('app-community.js');
   assert.match(src, /#global_header/, 'Steam header hidden');
-  assert.match(ui('app-events.js'), /communityStep\(step\)/, 'Nexus ← → step through Steam pages');
+  assert.match(src, /bar: !section/, 'the address line: not for Обсуждения, Мастерская, Торговая площадка');
+  assert.match(ui('app-library.js'), /communityStep\(step\)/, 'Nexus ← → step through Steam pages');
 });

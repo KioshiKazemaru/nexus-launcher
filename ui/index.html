@@ -53,7 +53,7 @@
           <button data-page="recent">Недавние</button>
           <button data-page="favorites">Избранное</button>
           <hr>
-          <button data-open-link="https://store.steampowered.com/account/registerkey">Активировать в Steam…</button>
+          <button data-menu-action="activate-steam">Активировать в Steam…</button>
           <button data-open-link="https://store.steampowered.com/account/redeemwalletcode">Использовать код кошелька Steam…</button>
           <button data-open-link="https://store.steampowered.com/account/managegiftsandguestpasses">Управление подарками и гостевыми пропусками…</button>
           <button data-menu-action="add-game">Добавить стороннюю игру в мою библиотеку…</button>
@@ -148,6 +148,11 @@
   </div>
   <div id="content"></div>
   <section id="community" class="community" hidden>
+    <div id="web-bar" class="web-bar" hidden>
+      <button id="web-reload" class="web-bar-btn" title="Обновить страницу" aria-label="Обновить страницу">↻</button>
+      <span id="web-address" class="web-address"><strong id="web-host"></strong><span id="web-path"></span></span>
+      <button id="web-separate" class="web-bar-btn">Открыть в отдельном окне</button>
+    </div>
     <span id="community-status" class="community-status" aria-live="polite"></span>
   </section>
 <button id="to-top" class="to-top" title="Наверх (Home)" aria-label="Наверх" hidden>↑</button></main></div>
@@ -169,4 +174,4 @@
   </div>
 </footer>
 <div id="store-hover" class="store-hover" role="status"></div><div id="library-hover" class="library-hover" role="status"></div><div id="bigpicture" class="bigpicture" hidden></div><div id="toast" role="status" aria-live="polite"></div><div id="update-popup" class="update-popup" role="dialog" aria-labelledby="update-popup-title" hidden></div><div id="offline-banner" class="offline-banner" hidden>Нет подключения к интернету · показаны сохранённые данные</div>
-<script src="locales/en.js"></script><script src="i18n.js"></script><script src="demo.js"></script><script src="theme.js"></script><script src="app-base.js"></script><script src="app-store.js"></script><script src="app-deals.js"></script><script src="app-library.js"></script><script src="app-social.js"></script><script src="app-review.js"></script><script src="app-community.js"></script><script src="app-checkout.js"></script><script src="app-events.js"></script><script src="app-appearance.js"></script><script src="app-gamemenu.js"></script><script src="app-props.js"></script><script src="app-boot.js"></script><script src="bigpicture.js"></script></body></html>
+<script src="locales/en.js"></script><script src="i18n.js"></script><script src="demo.js"></script><script src="theme.js"></script><script src="app-base.js"></script><script src="app-store.js"></script><script src="app-deals.js"></script><script src="app-library.js"></script><script src="app-social.js"></script><script src="app-review.js"></script><script src="app-community.js"></script><script src="app-checkout.js"></script><script src="app-activate.js"></script><script src="app-events.js"></script><script src="app-appearance.js"></script><script src="app-gamemenu.js"></script><script src="app-props.js"></script><script src="app-boot.js"></script><script src="bigpicture.js"></script></body></html>

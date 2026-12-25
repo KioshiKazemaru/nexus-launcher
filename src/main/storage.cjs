@@ -24,6 +24,7 @@ const defaults = () => ({
   steamSlots: [0],
   preferred: {},
   favorites: [],
+  steamFavorites: {}, // Steam account id → its Steam favourites already in favorites (steam-favorites.cjs)
   wishlist: [],
   // Where each wishlist entry came from and what was removed in Nexus (main/store.cjs).
   wishlistFrom: {},

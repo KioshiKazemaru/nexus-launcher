@@ -187,9 +187,10 @@ function registerLibraryIpc(register, ctx) {
         throw Error(t('Папка недоступна'));
       return shell.openPath(folder);
     }
-    if (/^\d{1,20}$/.test(id))
-      return ctx.openUrl(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`);
-    if (/^\d{1,10}$/.test(appId)) return ctx.openUrl(`https://steamcommunity.com/app/${appId}/workshop/`);
+    // The wheel click asks for a window of its own.
+    const open = p?.window === true ? ctx.openWindow : ctx.openUrl;
+    if (/^\d{1,20}$/.test(id)) return open(`https://steamcommunity.com/sharedfiles/filedetails/?id=${id}`);
+    if (/^\d{1,10}$/.test(appId)) return open(`https://steamcommunity.com/app/${appId}/workshop/`);
     throw Error(t('Некорректный предмет Мастерской'));
   });
 }

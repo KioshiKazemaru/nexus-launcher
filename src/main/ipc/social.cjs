@@ -76,7 +76,7 @@ function registerSocialIpc(register, ctx) {
   );
   // A Steam screenshot page in a message → the picture itself (for the preview).
   register('chatImage', id => ctx.chat.sharedImage(String(id || '')), { ...socialOnly, quiet: true });
-  // A link from a conversation: only web pages, in the Nexus browser.
+  // A link from a conversation: only web pages, in the main window.
   register(
     'chatOpenLink',
     url => {

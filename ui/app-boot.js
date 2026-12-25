@@ -205,12 +205,12 @@ setInterval(() => {
   if (page === 'store' && !query.trim() && api && !demo) requestHome(true);
 }, 300000);
 document.addEventListener('mouseup', e => {
-  if (e.button === 3 || e.button === 4) goHistory(e.button === 3 ? -1 : 1);
+  if (e.button === 3 || e.button === 4) historyStep(e.button === 3 ? -1 : 1);
 });
 document.addEventListener('keydown', e => {
   if (e.altKey && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) {
     e.preventDefault();
-    goHistory(e.key === 'ArrowLeft' ? -1 : 1);
+    historyStep(e.key === 'ArrowLeft' ? -1 : 1);
     return;
   }
   const mod = e.ctrlKey || e.metaKey;
@@ -218,6 +218,8 @@ document.addEventListener('keydown', e => {
   if (mod && (key === 'k' || key === 'f' || e.code === 'KeyK' || e.code === 'KeyF')) {
     e.preventDefault();
     if ($('#search').disabled) $('#settings-search')?.focus();
+    // Over a web page the search is hidden: it is on the store page.
+    else if (page === 'community') run(() => setPage('store')).then(() => $('#search').focus());
     else $('#search').focus();
     return;
   }
@@ -255,8 +257,9 @@ document.addEventListener('keydown', e => {
     showHotkeys();
   }
 });
-// F5: the store front again, or a new scan of the games on this computer.
+// F5: the web page or the store front again, or a new scan of the games on this computer.
 async function refreshPage() {
+  if (page === 'community') return reloadWebPage();
   if (page === 'store' && !query.trim()) return requestHome(true);
   if (['library', 'favorites', 'recent', 'downloads', 'storage'].includes(page) && api && !demo) {
     state = await call('scan');
@@ -568,6 +571,8 @@ api?.onShowGame?.(id => {
 });
 // "Профиль" in the friends or chat window: the friend's profile page here.
 api?.onShowFriend?.(id => showFriend(id));
+// A web page to show in this window: a link clicked here, in the chat or a notification.
+api?.onWebPage?.(p => openWebPage(p));
 api?.onToast?.(message => toast(message));
 // Library grid grows while scrolling instead of rendering thousands of cards at once.
 const libraryObserver = new IntersectionObserver(
@@ -601,6 +606,7 @@ new MutationObserver(() => {
   render();
   renderUpdatePopup();
   renderBell();
+  webPagesReady();
 })().catch(e => {
   $('#content').innerHTML =
     `<div class="notice warning">${t('Не удалось загрузить приложение: {0}', [esc(e.message)])}</div>`;

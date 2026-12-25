@@ -4799,6 +4799,39 @@ body.bp-on {
   width: 100%;
   height: 120px;
 }
+.speed-plot {
+  position: relative;
+}
+.speed-mark {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1px;
+  background: var(--st-bright);
+  opacity: 0.6;
+  pointer-events: none;
+}
+.speed-tip {
+  position: absolute;
+  top: 6px;
+  display: grid;
+  gap: 2px;
+  padding: 7px 10px;
+  border: 1px solid #2b394c;
+  border-radius: 3px;
+  color: var(--st-text);
+  background: #18222f;
+  font-size: 12px;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.speed-tip b {
+  color: var(--st-bright);
+}
+.speed-mark[hidden],
+.speed-tip[hidden] {
+  display: none;
+}
 .speed-graph .net-area {
   fill: rgba(26, 159, 255, 0.18);
 }
@@ -7315,12 +7348,14 @@ body[data-page='review'] #main {
   color: #acb2b8;
 }
 
-/* ---- СООБЩЕСТВО inside Nexus: Steam Community in a webview ---------------- */
+/* ---- web pages inside Nexus: Steam Community and links in a webview -------- */
 body[data-page='community'] #main {
   display: flex;
   flex-direction: column;
   overflow: hidden;
 }
+/* A web page has its own address line and search: no breadcrumb strip above it. */
+body[data-page='community'] .toolbar,
 body[data-page='community'] #content {
   display: none;
 }
@@ -7356,6 +7391,56 @@ body[data-page='community'] #content {
   min-height: 0;
   width: 100%;
   background: #1b2838;
+}
+.community-view[hidden],
+.web-bar[hidden] {
+  display: none;
+}
+/* Most sites count on a white page behind them. */
+.community-view.web {
+  background: #fff;
+}
+/* The site's address, so it is clear whose page this is. */
+.web-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 34px;
+  padding: 0 12px;
+  background: #1b2028;
+  border-bottom: 1px solid #0006;
+}
+.web-bar-btn {
+  height: 26px;
+  padding: 0 8px;
+  color: var(--st-text);
+  background: transparent;
+  border: 0;
+  border-radius: 3px;
+  font-size: 12px;
+  white-space: nowrap;
+}
+.web-bar-btn:hover {
+  color: var(--st-bright);
+  background: #ffffff14;
+}
+.web-address {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--st-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  user-select: text;
+}
+.web-address strong {
+  color: var(--st-bright);
+  font-weight: 600;
+}
+/* With the bar the loading note goes below it. */
+.web-bar:not([hidden]) ~ .community-status {
+  top: 42px;
 }
 
 /* The top strip opens on a click (app-events.js), not on hover. */
@@ -7700,6 +7785,37 @@ body[data-page='community'] #content {
   justify-content: flex-end;
   gap: 8px;
   margin-top: 16px;
+}
+.activate-dialog {
+  width: 520px;
+}
+.activate-examples {
+  display: grid;
+  gap: 2px;
+  margin-bottom: 18px;
+  color: #8b9eb6;
+  font-size: 12px;
+  letter-spacing: 0.06em;
+}
+.activate-examples b {
+  color: var(--st-bright);
+  font-weight: 500;
+}
+.activate-dialog #activate-key {
+  width: 100%;
+  margin: 10px 0 14px;
+  padding: 11px 12px;
+}
+.nx-dialog .activate-error {
+  margin: 12px 0 0;
+  color: #ff8f8f;
+}
+.activate-error:empty {
+  display: none;
+}
+.activate-names {
+  margin: 0;
+  color: var(--st-bright);
 }
 .nx-dialog button.danger {
   padding: 8px 16px;
@@ -8410,6 +8526,47 @@ body.reduce-motion *::after {
   grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
   gap: 12px 20px;
   margin: 12px 0;
+}
+.game-picker {
+  position: relative;
+}
+.game-picker input {
+  width: 100%;
+}
+.game-picker-list {
+  position: absolute;
+  z-index: 20;
+  top: 100%;
+  left: 0;
+  right: 0;
+  max-height: 300px;
+  overflow-y: auto;
+  border: 1px solid #2b394c;
+  border-radius: 3px;
+  background: #18222f;
+  box-shadow: 0 12px 30px #000a;
+}
+.game-picker-list button {
+  display: block;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  color: var(--st-text);
+  background: none;
+  text-align: left;
+  cursor: pointer;
+}
+.game-picker-list button[aria-selected='true'] {
+  color: var(--st-bright);
+}
+.game-picker-list button:hover,
+.game-picker-list button.picked {
+  color: #fff;
+  background: #2b394c;
+}
+.game-picker-list p {
+  margin: 0;
+  padding: 10px;
 }
 .appearance-range output {
   float: right;

@@ -322,14 +322,49 @@ function backgroundPad(a) {
   setTimeout(placeBackground, 0);
   return `<div class="bg-place"><div class="bg-pad" id="bg-pad" style="background-image:url(&quot;${esc(url.replace(/["\\]/g, ''))}&quot;)" title="${t('Перетащите рамку: то, что внутри, видно в окне')}"><span id="bg-frame" hidden></span></div><div><p class="hint">${t('Перетащите рамку: то, что внутри, видно в окне. «Увеличение» делает рамку меньше — её можно двигать по всей картинке.')}</p><p class="hint bg-fits">${t('Картинка целиком помещается в окно — увеличьте её, чтобы выбрать часть.')}</p><button class="ghost" id="bg-center" ${demo ? 'disabled' : ''}>${t('По центру')}</button></div></div>`;
 }
+// The game of the background: a field that searches the library as you type.
+function pickerGames() {
+  return (state.games || [])
+    .filter(g => g.steam || safeImage(g.hero) || artwork(g))
+    .sort((x, y) => x.name.localeCompare(y.name));
+}
+function gamePicker(id) {
+  const name = pickerGames().find(g => g.id === id)?.name || '';
+  return `<div class="field game-picker"><label for="bg-game">${t('Игра')}</label><input id="bg-game" type="text" role="combobox" aria-expanded="false" aria-controls="bg-game-list" autocomplete="off" spellcheck="false" placeholder="${t('Найти игру…')}" value="${esc(name)}" data-name="${esc(name)}" ${demo ? 'disabled' : ''}><div id="bg-game-list" class="game-picker-list" role="listbox" hidden></div></div>`;
+}
+function fillGamePicker(text) {
+  const words = text.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  const found = pickerGames().filter(g => words.every(w => g.name.toLowerCase().includes(w)));
+  const chosen = appearanceNow().background.game;
+  const list = $('#bg-game-list');
+  list.innerHTML = found.length
+    ? found
+        .map(
+          g =>
+            `<button type="button" role="option" tabindex="-1" data-bg-game="${esc(g.id)}" aria-selected="${g.id === chosen}">${esc(g.name)}</button>`
+        )
+        .join('')
+    : `<p>${t('Ничего не найдено')}</p>`;
+  list.hidden = false;
+  $('#bg-game').setAttribute('aria-expanded', 'true');
+  // Typing: Enter takes the first game found. Just opened: the list starts at the chosen one.
+  markPicked(words.length ? list.querySelector('button') : list.querySelector('[aria-selected=true]'));
+}
+function markPicked(el) {
+  $('#bg-game-list .picked')?.classList.remove('picked');
+  el?.classList.add('picked');
+  el?.scrollIntoView({ block: 'nearest' });
+}
+function closeGamePicker() {
+  const field = $('#bg-game');
+  if (!field) return;
+  $('#bg-game-list').hidden = true;
+  field.setAttribute('aria-expanded', 'false');
+  field.value = field.dataset.name;
+}
 function appearanceBackgroundCard(a) {
   const b = a.background;
-  const games = (state.games || [])
-    .filter(g => g.steam || safeImage(g.hero) || artwork(g))
-    .sort((x, y) => x.name.localeCompare(y.name))
-    .map(g => [g.id, g.name]);
-  const game =
-    b.kind === 'game' ? selectField('game', t('Игра'), b.game, [['', t('— выберите игру —')], ...games]) : '';
+  const game = b.kind === 'game' ? gamePicker(b.game) : '';
   const picture =
     b.kind === 'image'
       ? `<div class="account-actions"><button class="secondary" id="appearance-image">${b.image ? t('Другая картинка…') : t('Выбрать картинку…')}</button></div>`
@@ -526,7 +561,6 @@ document.addEventListener('change', e =>
       }
       return saveAppearance({ background: { kind: el.value } });
     }
-    if (key === 'game') return saveAppearance({ background: { game: el.value } });
     if (key === 'customBase')
       return saveAppearance({ custom: { ...appearanceNow().custom, base: el.value } });
     if (['scale', 'cover', 'fontScale', 'dayStart', 'nightStart'].includes(key))
@@ -534,10 +568,42 @@ document.addEventListener('change', e =>
     return saveAppearance({ [key]: el.value });
   })
 );
+document.addEventListener('focusin', e => {
+  if (e.target.id !== 'bg-game') return;
+  e.target.select();
+  fillGamePicker('');
+});
+document.addEventListener('focusout', e => e.target.id === 'bg-game' && closeGamePicker());
+document.addEventListener('input', e => e.target.id === 'bg-game' && fillGamePicker(e.target.value));
+// The field keeps the focus while the list is clicked or scrolled.
+document.addEventListener('mousedown', e => {
+  if (e.target.closest?.('#bg-game-list')) e.preventDefault();
+  // Chosen or closed with Esc, the focus still there: a click opens the list again.
+  else if (e.target.id === 'bg-game' && $('#bg-game-list').hidden) fillGamePicker('');
+});
+document.addEventListener('keydown', e => {
+  if (e.target.id !== 'bg-game') return;
+  const list = $('#bg-game-list');
+  const picked = list.querySelector('.picked');
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    if (list.hidden) return fillGamePicker('');
+    const next = e.key === 'ArrowDown' ? picked?.nextElementSibling : picked?.previousElementSibling;
+    markPicked(next || picked || list.querySelector('button'));
+  } else if (e.key === 'Enter') {
+    e.preventDefault();
+    if (!list.hidden) picked?.click();
+  } else if (e.key === 'Escape' && !list.hidden) {
+    e.preventDefault();
+    e.stopPropagation();
+    closeGamePicker();
+  }
+});
 document.addEventListener('click', e =>
   run(async () => {
     const el = e.target.closest('button');
     if (!el || el.disabled) return;
+    if (el.dataset.bgGame) return saveAppearance({ background: { game: el.dataset.bgGame } });
     if (el.dataset.themePick) {
       const id = el.dataset.themePick;
       // With «Смена темы» on, a card sets the light or the dark theme of it.

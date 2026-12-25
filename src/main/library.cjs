@@ -32,6 +32,7 @@ const { steamCookieId, parseSteamAccount, STEAM_WINDOW_PROBE } = require('../acc
 const { pairKey, suggestions } = require('../matching.cjs');
 const { remapGameIds } = require('../game-ids.cjs');
 const collections = require('../collections.cjs');
+const { SteamFavorites } = require('./steam-favorites.cjs');
 const achievements = require('../achievements.cjs');
 const platforms = require('../platforms/index.cjs');
 const family = require('../family.cjs');
@@ -76,6 +77,7 @@ class LibraryService {
     this.version = 0;
     this.suggestionsCache = null;
     this.artCache = new Map();
+    this.steamFavorites = new SteamFavorites(ctx, this);
     this.localMeta = {}; // steam appId → { lastPlayed, playtime } from localconfig.vdf
     const raw = ctx.storage.loadOwned();
     // v1 cache was keyed by provider; v2 by provider:accountId.
@@ -140,8 +142,8 @@ class LibraryService {
     } catch {}
     return [...new Set(roots.filter(Boolean))];
   }
-  async readLocal() {
-    const steamRoots = await this.discoverSteam();
+  async readLocal(steamRoots) {
+    steamRoots ||= await this.discoverSteam();
     const results = await Promise.all(
       platforms.list().map(p =>
         p
@@ -265,32 +267,104 @@ class LibraryService {
   }
   // previous: the last map (with speed). Speed = written bytes per second
   // between two scans (smoothed); eta = seconds left at that speed.
-  static progressMap(local, previous = {}, now = Date.now()) {
+  // live: what the running Steam client says (steam-cef.cjs, downloadOverview); it wins
+  // over the manifests, which Steam hardly rewrites during a download.
+  static progressMap(local, previous = {}, now = Date.now(), live = null) {
     const out = {};
+    const liveKey = live?.appId ? `steam:${live.appId}` : '';
+    const waiting = new Map((live?.queue || []).map(x => [`steam:${x.appId}`, x]));
     for (const o of local.offers) {
-      if (!o.progress) continue;
       const key = `${o.provider}:${o.appId}`;
+      if (key === liveKey && o.progress?.state !== 'uninstalling') {
+        out[key] = LibraryService.liveProgress(live, previous[key], now, o);
+        continue;
+      }
+      if (!o.progress) continue;
       const p = { ...o.progress, provider: o.provider, at: now };
+      const fresh = !o.installed || previous[key]?.fresh;
+      if (fresh) p.fresh = true;
       // The name for the «Загрузки» row, also for a game not in the library yet.
       if (!p.title && o.name) p.title = o.name;
-      const old = previous[key];
-      if (
-        old &&
-        old.state === p.state &&
-        Number.isFinite(p.done) &&
-        Number.isFinite(old.done) &&
-        now > old.at
-      ) {
-        const instant = Math.max(0, (p.done - old.done) / ((now - old.at) / 1000));
-        p.speed = Number.isFinite(old.speed)
-          ? Math.round(old.speed * 0.5 + instant * 0.5)
-          : Math.round(instant);
+      const wait = waiting.get(key);
+      if (wait && p.state !== 'uninstalling') {
+        p.state = wait.paused ? 'paused' : 'queued';
+        out[key] = p;
+        continue;
       }
-      if (p.speed > 0 && Number.isFinite(p.total))
-        p.eta = Math.max(0, Math.round((p.total - p.done) / p.speed));
+      const old = previous[key];
+      if (o.provider === 'steam' && LibraryService.staleManifest(p, old)) {
+        // Unknown, not «0%»: the window shows a bar without a number. The time of the
+        // last change is kept, so the speed is right once Steam writes the manifest.
+        delete p.percent;
+        if (old?.state === p.state && old.done === p.done) p.at = old.at;
+        out[key] = p;
+        continue;
+      }
+      LibraryService.measureSpeed(p, old);
       out[key] = p;
     }
+    // Steam has not written the manifest yet.
+    if (liveKey && !out[liveKey] && !local.offers.some(o => `${o.provider}:${o.appId}` === liveKey))
+      out[liveKey] = LibraryService.liveProgress(live, previous[liveKey], now);
     return out;
+  }
+  static measureSpeed(p, old) {
+    if (
+      old &&
+      !old.live &&
+      old.state === p.state &&
+      Number.isFinite(p.done) &&
+      Number.isFinite(old.done) &&
+      p.at > old.at
+    ) {
+      const instant = Math.max(0, (p.done - old.done) / ((p.at - old.at) / 1000));
+      p.speed = Number.isFinite(old.speed)
+        ? Math.round(old.speed * 0.5 + instant * 0.5)
+        : Math.round(instant);
+    }
+    if (p.speed > 0 && Number.isFinite(p.total))
+      p.eta = Math.max(0, Math.round((p.total - p.done) / p.speed));
+  }
+  // fresh: a new installation, not an update (see pollProgress).
+  static liveProgress({ appId: _app, queue: _queue, ...p }, old, now, offer) {
+    return {
+      ...p,
+      provider: 'steam',
+      at: now,
+      live: true,
+      ...(!offer?.installed || old?.fresh ? { fresh: true } : {}),
+      ...(offer?.name ? { title: offer.name } : {}),
+    };
+  }
+  // A manifest that says «downloading» but does not follow the download.
+  static staleManifest(p, old) {
+    if (!['downloading', 'updating', 'installing'].includes(p.state) || !Number.isFinite(p.done))
+      return false;
+    return !p.done || !!old?.live || (old?.state === p.state && old.done === p.done);
+  }
+  // Never throws; null: nothing is downloading or the client's port is closed.
+  async readSteamLive() {
+    let live = null;
+    // Tests do not talk to the Steam of this PC.
+    if (this.steamCef || process.env.NEXUS_TEST !== '1')
+      try {
+        live = await (this.steamCef || require('./steam-cef.cjs')).downloadOverview();
+      } catch (e) {
+        this.ctx.log?.debug?.('scan', `steam downloads: ${e.message}`);
+      }
+    // Its numbers change all the time only while something runs.
+    this.steamLive = !!live?.appId && live.state !== 'paused';
+    return live;
+  }
+  // A Steam started without the DevTools port: from its next start the numbers are there.
+  prepareSteamPort(live) {
+    if (live || this.steamPortAsked || !this.ctx.chat?.prepareSteamClient) return;
+    const blind = Object.entries(this.progress).some(
+      ([key, p]) => key.startsWith('steam:') && Number.isFinite(p.done) && !Number.isFinite(p.percent)
+    );
+    if (!blind) return;
+    this.steamPortAsked = true;
+    this.ctx.chat.prepareSteamClient();
   }
   // Steam and Epic write their install folders while they download: watching
   // them shows installs, removals and downloads started in the clients. Games on other
@@ -326,9 +400,13 @@ class LibraryService {
   }
   async scanLocal() {
     const local = await this.readLocal();
+    // The client is asked only when something downloads.
+    const busy = this.busy() || local.offers.some(o => o.provider === 'steam' && o.progress);
+    const live = busy ? await this.readSteamLive() : null;
     this.local = local;
     this.localSignature = LibraryService.signature(local);
-    this.progress = LibraryService.progressMap(local, this.progress);
+    this.progress = LibraryService.progressMap(local, this.progress, Date.now(), live);
+    this.prepareSteamPort(live);
     await this.readSteamLocalMeta();
     this.rebuild();
     this.watchProgress();
@@ -350,30 +428,42 @@ class LibraryService {
   }
   // Re-reads the manifests; rebuilds only if something besides progress changed.
   async pollProgress() {
-    const local = await this.readLocal();
+    // Steam first: once it is idle, the manifests read after that are final.
+    const live = await this.readSteamLive();
+    // Every 2 seconds: the known folders, without asking the registry again.
+    const roots = this.steamLive && this.local.steamRoots?.length ? this.local.steamRoots : null;
+    const local = await this.readLocal(roots);
+    const before = this.progress || {};
+    const next = LibraryService.progressMap(local, before, Date.now(), live);
     // A Steam library added while Nexus runs.
     this.local.steamLibraries = local.steamLibraries;
     this.watchClientFolders();
     if (LibraryService.signature(local) !== this.localSignature) {
-      const before = this.progress || {};
       this.local = local;
       this.localSignature = LibraryService.signature(local);
-      this.progress = LibraryService.progressMap(local, this.progress);
+      this.progress = next;
       this.notifyFinished(before, this.progress, local);
       await this.readSteamLocalMeta();
       this.rebuild();
       // An app installed while Nexus runs may be a tool or software.
       this.classify(local);
     } else {
-      const next = LibraryService.progressMap(local, this.progress);
       const visible = m =>
         JSON.stringify(Object.entries(m).map(([k, p]) => [k, p.state, p.percent, p.done, p.speed]));
-      if (visible(next) !== visible(this.progress)) {
+      if (visible(next) !== visible(before)) {
         this.progress = next;
         this.local.offers = local.offers;
+        // The manifest may say «installed» while the client still finishes: then the end
+        // of a new installation is seen here, without a change of the library.
+        this.notifyFinished(
+          Object.fromEntries(Object.entries(before).filter(([, p]) => p.fresh)),
+          next,
+          local
+        );
         this.ctx.hub.publish();
       }
     }
+    this.prepareSteamPort(live);
     this.watchProgress();
   }
   // A download of the clients that was running and is now an installed game.
@@ -405,18 +495,24 @@ class LibraryService {
     return out;
   }
   // While Steam downloads something (or right after an install/uninstall
-  // request) the manifests are re-read every 5 seconds to show progress.
+  // request) the manifests are re-read every 5 seconds to show progress, every
+  // 2 seconds while the Steam client gives its live numbers.
   expectChange(ms = 10 * 60 * 1000) {
     this.progressUntil = Date.now() + ms;
     this.watchProgress();
   }
+  busy() {
+    return Object.keys(this.progress || {}).length > 0 || Date.now() < (this.progressUntil || 0);
+  }
   watchProgress() {
-    const busy = Object.keys(this.progress || {}).length > 0 || Date.now() < (this.progressUntil || 0);
-    if (!busy || this.progressTimer) return;
-    this.progressTimer = setTimeout(() => {
-      this.progressTimer = null;
-      this.pollProgress().catch(e => this.ctx.log.warn('scan', e.message));
-    }, 5000);
+    if (!this.busy() || this.progressTimer) return;
+    this.progressTimer = setTimeout(
+      () => {
+        this.progressTimer = null;
+        this.pollProgress().catch(e => this.ctx.log.warn('scan', e.message));
+      },
+      this.steamLive ? 2000 : 5000
+    );
     this.progressTimer.unref?.();
   }
   // Last played / playtime of the signed-in Steam accounts from localconfig.vdf.
@@ -538,7 +634,10 @@ class LibraryService {
     this.offerToGame = new Map(games.flatMap(g => g.offers.map(o => [`${o.provider}:${o.appId}`, g.id])));
     this.version++;
     this.suggestionsCache = null;
-    if (remapGameIds(settings, games)) this.ctx.storage.saveSettings();
+    const remapped = remapGameIds(settings, games);
+    const favorites = this.steamFavorites.apply(settings, appId => this.offerToGame.get(`steam:${appId}`));
+    if (remapped || favorites) this.ctx.storage.saveSettings();
+    this.steamFavorites.refresh();
     this.ctx.hub.publish();
     this.ctx.shortcuts?.libraryChanged?.(games);
     this.hydrateArt().catch(e => this.ctx.log?.warn('art', e.message));

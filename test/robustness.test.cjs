@@ -165,6 +165,7 @@ test('an app installed while Nexus runs is classified (tools leave the library)'
     rebuild() {},
     watchProgress() {},
     watchClientFolders() {},
+    steamCef: { downloadOverview: async () => null },
   });
   lib.localSignature = LibraryService.signature(lib.local);
   lib.classifyLocalSteam = async l => {
@@ -179,10 +180,10 @@ test('an app installed while Nexus runs is classified (tools leave the library)'
 test('an installed playtest or mod stays installed; tools, DLC and soundtracks do not', () => {
   const { LibraryService } = require('../src/main/library.cjs');
   const lib = Object.create(LibraryService.prototype);
-  // 0 game, 1 demo, 2 mod, 4 DLC, 6 software, 11 music, 12 playtest, 13 tool
-  lib.steamTypes = new Map([0, 1, 2, 4, 6, 11, 12, 13].map(type => [String(900 + type), type]));
+  // 0 game, 1 demo, 2 mod, 4 DLC, 6 software, 11 music, 12 playtest, 13 tool, 14 separate edition
+  lib.steamTypes = new Map([0, 1, 2, 4, 6, 11, 12, 13, 14].map(type => [String(900 + type), type]));
   const kept = [...lib.steamTypes.keys()].filter(appId => lib.isGameOffer({ provider: 'steam', appId }));
-  assert.deepEqual(kept, ['900', '901', '902', '906', '912']);
+  assert.deepEqual(kept, ['900', '901', '902', '906', '912', '914']);
 });
 
 test('a game Steam installs on another disk is noticed', async () => {

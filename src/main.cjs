@@ -93,7 +93,7 @@ const { IntegrationsService } = require('./main/integrations.cjs');
 const { ActionsService } = require('./main/actions.cjs');
 const { Updater } = require('./main/updater.cjs');
 const { Notices } = require('./main/notices.cjs');
-const { guardCommunityViews } = require('./main/community-view.cjs');
+const { guardCommunityViews, pageOpener } = require('./main/community-view.cjs');
 const { CheckoutViews } = require('./main/checkout-view.cjs');
 const { RunningGames } = require('./main/running.cjs');
 const { SteamDownloadRules } = require('./main/download-rules.cjs');
@@ -348,6 +348,7 @@ function snapshot(full) {
       noticeKeys: undefined,
       playLog: undefined, // «Итоги Nexus» are computed on request (yearReview)
       knownAccounts: undefined,
+      steamFavorites: undefined,
       // History is long; the window shows the latest 30 entries.
       priceWatches: settings.priceWatches.map(w => ({
         ...w,
@@ -540,9 +541,17 @@ function createServices() {
   ctx.disk = new DiskInfo(ctx);
   ctx.friends = new FriendsService(ctx);
   ctx.social = new SocialWindows(ctx, { icon });
-  // Web links open here, in a Nexus window with tabs, not in the system browser.
+  // Web links open on a page of the main window (ui/app-community.js); the Nexus browser,
+  // a window with tabs, is for the wheel click, «Открыть в отдельном окне», and for the
+  // time the main window cannot show a page (loading, or the sign-in window is up).
   ctx.browser = new NexusBrowser(ctx, { icon });
-  ctx.openUrl = url => ctx.browser.open(url);
+  ctx.openWindow = url => ctx.browser.open(url);
+  ctx.openUrl = pageOpener({
+    getMain: () => (ctx.welcome?.isOpen() ? null : ctx.mainWindow()),
+    describe: url => ctx.webViews.describe(url),
+    focus: () => ctx.focusMain(),
+    fallback: ctx.openWindow,
+  });
   ctx.chat = new ChatService(ctx);
   ctx.presence = new PresenceService(ctx);
   ctx.news = new NewsService(ctx);
@@ -584,14 +593,16 @@ function createMainWindow() {
       contextIsolation: true,
       nodeIntegration: false,
       sandbox: true,
-      // СООБЩЕСТВО: Steam pages on the page itself, on the terms of community-view.cjs.
+      // Web pages on the page itself, on the terms of community-view.cjs.
       webviewTag: true,
     },
   });
   main.removeMenu();
   ctx.checkoutViews = new CheckoutViews({ getMain: () => ctx.mainWindow(), log: ctx.log });
-  guardCommunityViews(main.webContents, {
-    openUrl: url => ctx.openUrl(url),
+  ctx.webViews = guardCommunityViews(main.webContents, {
+    prepareWeb: () => ctx.browser.webSession(),
+    openWindow: url => ctx.openWindow(url),
+    openApp: url => ctx.browser.openApp(url),
     partition: () => ctx.accounts.partitionName(ctx.accounts.checkoutTarget('steam').key),
     log: ctx.log,
     checkout: ctx.checkoutViews,

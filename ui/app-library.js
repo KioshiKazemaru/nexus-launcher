@@ -1247,7 +1247,7 @@ const PAGE_CONTENT = {
   activity: () => activityPage(),
   profile: () => profilePage(),
   review: () => reviewPage(),
-  // СООБЩЕСТВО is a webview drawn by renderCommunity.
+  // Web pages are a webview drawn by renderCommunity.
   community: () => '',
   friend: () => friendPage(),
   accounts: () => accounts() + epicImportPanel(),
@@ -1257,6 +1257,18 @@ const PAGE_CONTENT = {
 function pageContent() {
   if (page === 'library' && librarySelection) return libraryGamePage();
   return (PAGE_CONTENT[page] || library)();
+}
+// Top menu items with a drop-down light up for every page of their menu; a web page
+// belongs to the menu it was opened from (app-community.js).
+function highlightNav() {
+  const place = page === 'community' ? communityNav() : page;
+  document
+    .querySelectorAll('[data-nav-pages]')
+    .forEach(el => el.classList.toggle('active', el.dataset.navPages.split(' ').includes(place)));
+  document.querySelectorAll('.topbar nav .nav').forEach(el => {
+    if (el.classList.contains('active')) el.setAttribute('aria-current', 'page');
+    else el.removeAttribute('aria-current');
+  });
 }
 // Window frame, version, counters and the active menu item.
 function renderChrome() {
@@ -1280,14 +1292,7 @@ function renderChrome() {
   document
     .querySelectorAll('[data-page]')
     .forEach(el => el.classList.toggle('active', el.dataset.page === page));
-  // Top menu items with a drop-down light up for every page of their menu.
-  document
-    .querySelectorAll('[data-nav-pages]')
-    .forEach(el => el.classList.toggle('active', el.dataset.navPages.split(' ').includes(page)));
-  document.querySelectorAll('.topbar nav .nav').forEach(el => {
-    if (el.classList.contains('active')) el.setAttribute('aria-current', 'page');
-    else el.removeAttribute('aria-current');
-  });
+  highlightNav();
   $('#breadcrumb').innerHTML = breadcrumb();
   renderStoreTools();
   $('#search').disabled = page === 'accounts' || page === 'settings';
@@ -1709,8 +1714,9 @@ const viewHistory = [];
 let viewIndex = -1,
   restoringView = false;
 // The part of a page that is a step of its own: a section of my profile
-// («Загрузки», «Библиотека», значки…) or of a friend's profile.
+// («Загрузки», «Библиотека», значки…) or of a friend's profile, the address of a web page.
 function viewSub() {
+  if (page === 'community') return webPageSub();
   if (page === 'profile') return JSON.stringify([profileTab, profileView || null]);
   if (page === 'friend') return JSON.stringify([friendState.id, friendState.view || '']);
   return '';
@@ -1735,6 +1741,10 @@ function rememberView() {
   $('#nav-back').disabled = viewIndex <= 0;
   $('#nav-forward').disabled = viewIndex >= viewHistory.length - 1;
 }
+// «←» «→», Alt+←/→, the side buttons: a web page steps through its own history first.
+function historyStep(step) {
+  if (!communityStep(step)) return goHistory(step);
+}
 function goHistory(step) {
   const view = viewHistory[viewIndex + step];
   if (!view) return;
@@ -1755,6 +1765,7 @@ function goHistory(step) {
 }
 function restoreViewSub(view) {
   if (!view.sub) return;
+  if (view.page === 'community') return restoreWebPage(view.sub);
   try {
     const [a, b] = JSON.parse(view.sub);
     if (view.page === 'profile') {
@@ -1795,6 +1806,7 @@ function renderDownloads() {
     const graph = tmp.querySelector('.speed-graph');
     if (graph && $('.speed-graph')) $('.speed-graph').replaceWith(graph);
     else if (graph) $('.download-list').before(graph);
+    showSpeedAt();
   }
 }
 // The main tab the window opens with next time: the one used last.

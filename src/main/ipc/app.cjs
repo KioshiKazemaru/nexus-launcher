@@ -57,8 +57,10 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     ctx.mainWindow()?.setFullScreen(on === true);
     return true;
   });
-  // Links of the window (menus, store and game pages): in the Nexus browser.
+  // Links of the window (menus, store and game pages): on a page of the window itself.
   register('openLink', url => ctx.openUrl(url));
+  // The same link in a window of its own: the wheel click, «Открыть в отдельном окне».
+  register('openLinkWindow', url => ctx.openWindow(url));
   register('askAnswer', p => ctx.answerAsk?.(Number(p?.id), Number(p?.response)) ?? false);
   // «Внешний вид» (main/appearance.cjs, ui/theme.js): changes, the background picture,
   // theme files. Each reply is the new window state.

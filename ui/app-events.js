@@ -766,9 +766,7 @@ CLICK_BY_ID['check-game-updates'] = async el => {
 };
 for (const id of ['nav-back', 'nav-forward'])
   CLICK_BY_ID[id] = async el => {
-    const step = el.id === 'nav-back' ? -1 : 1;
-    if (communityStep(step)) return;
-    return goHistory(step);
+    return historyStep(el.id === 'nav-back' ? -1 : 1);
   };
 for (const id of ['scan', 'empty-scan'])
   CLICK_BY_ID[id] = async el => {
@@ -1078,7 +1076,7 @@ $('#search').addEventListener('input', e => {
 
 // ---- the top menus, like the Steam client ------------------------------------------
 // «Nexus», «Вид», «Друзья», «Игры», «Справка» and the drop-downs of МАГАЗИН, БИБЛИОТЕКА,
-// СООБЩЕСТВО and the account name. Links (data-open-link) open in the browser.
+// СООБЩЕСТВО and the account name. Links (data-open-link) open in this window.
 const MENU_STATUS_TEXT = {
   online: t('В сети'),
   away: t('Нет на месте'),
@@ -1122,10 +1120,11 @@ const MENU_ACTIONS = {
     setPage('profile');
     $('#main').scrollTop = 0;
   },
-  // Обсуждения, Мастерская, Торговая площадка: a Nexus window signed in to Steam.
+  // Обсуждения, Мастерская, Торговая площадка: in this window, signed in to Steam.
   community: el => openCommunity(el.dataset.section),
   'big-picture': () => globalThis.bigPicture?.enter(),
   'add-game': () => addGameMenu(),
+  'activate-steam': () => openActivateKey(),
   'hidden-games': async () => {
     // Hidden games are among «Имеющиеся» (owned), not only the installed ones.
     showHidden = true;

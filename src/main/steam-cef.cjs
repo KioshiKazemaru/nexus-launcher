@@ -221,6 +221,95 @@ async function setDownloads({ limit, ifLimit, pause, again = false } = {}, deps 
   if (!r || r.error) throw Error(t('клиент Steam не ответил'));
   return r.value;
 }
+
+// ---- what the client downloads now ----
+// Steam hardly rewrites appmanifest_*.acf during a download; its own downloads page
+// reads these numbers. Only a look: nothing is changed in the client.
+const DOWNLOADS = `(() => {
+  const s = window.downloadsStore;
+  const o = s?.LocalDownloadOverview;
+  if (!o) return null;
+  return {
+    overview: {
+      appid: o.update_appid, state: o.update_state, paused: o.paused, install: o.update_is_install,
+      other: !!(o.update_is_workshop || o.update_is_shader || o.update_is_upload),
+      speed: o.update_network_bytes_per_second,
+      percent: o.overall_percent_complete, eta: o.overall_estimated_time_remaining_sec,
+      progress: Array.from(o.progress || []).map(p => ({ done: p?.bytes_in_progress, total: p?.bytes_total })),
+    },
+    queue: Array.from(s.QueuedTransfers || []).slice(0, 200).map(x => ({
+      appid: x?.appid, paused: x?.paused, completed: x?.completed,
+      // The kinds of data: 0 the game itself, 1 workshop, 2 shaders.
+      game: x?.update_type_info?.[0]?.has_update !== false,
+    })),
+  };
+})()`;
+// EAppUpdateProgress, the index in progress[].
+const STAGE = { verify: 0, download: 2, staging: 3, verifyStaged: 4, copy: 5, commit: 6 };
+// update_state → the state Nexus shows and its stage; other states count as the download.
+const UPDATE_STATES = {
+  Downloading: ['', STAGE.download],
+  Staging: ['installing', STAGE.staging],
+  Copying: ['installing', STAGE.copy],
+  Committing: ['installing', STAGE.commit],
+  Verifying: ['verifying', STAGE.verify],
+  Validating: ['verifying', STAGE.verify],
+};
+const isNumber = v => typeof v === 'number' && Number.isFinite(v) && v >= 0;
+const steamAppId = v => (Number.isInteger(v) && v > 0 && v <= 0xffffffff ? String(v) : '');
+// The client's answer → { appId, state, percent, done, total, speed, eta, queue: [{ appId,
+// paused }] }, without the numbers it does not know. appId is '' when nothing runs but
+// games wait in the queue; null when there is nothing at all.
+function parseDownloads(raw) {
+  if (!raw || typeof raw !== 'object') return null;
+  const o = raw.overview || {};
+  const known = Object.hasOwn(UPDATE_STATES, o.state) ? UPDATE_STATES[o.state] : null;
+  // An idle client also says «paused»: only the app id tells that something is there.
+  const active =
+    typeof o.state === 'string' && !o.other && (o.paused === true || o.state !== 'None')
+      ? steamAppId(o.appid)
+      : '';
+  const queue = (Array.isArray(raw.queue) ? raw.queue : [])
+    .filter(x => x?.game !== false && !x?.completed && steamAppId(x?.appid) && steamAppId(x.appid) !== active)
+    .map(x => ({ appId: steamAppId(x.appid), paused: x.paused === true }));
+  if (!active) return queue.length ? { appId: '', state: 'queued', queue } : null;
+  const paused = o.paused === true;
+  const out = {
+    appId: active,
+    state: paused ? 'paused' : known?.[0] || (o.install === false ? 'updating' : 'downloading'),
+    speed: !paused && isNumber(o.speed) ? Math.round(o.speed) : 0,
+    queue,
+  };
+  const stage = i => {
+    const p = Array.isArray(o.progress) ? o.progress[i] : null;
+    return isNumber(p?.done) && isNumber(p?.total) && p.total > 0
+      ? { done: Math.min(p.done, p.total), total: p.total }
+      : null;
+  };
+  const index = known?.[1] ?? (paused ? STAGE.download : -1);
+  const bytes = stage(index);
+  if (bytes && (index === STAGE.download || index === STAGE.staging)) Object.assign(out, bytes);
+  // 0 may also mean «not counted»: then the bytes of the stage.
+  const percent =
+    isNumber(o.percent) && o.percent > 0 && o.percent <= 100
+      ? o.percent
+      : bytes
+        ? (bytes.done / bytes.total) * 100
+        : null;
+  if (percent !== null) out.percent = Math.min(99, Math.floor(percent));
+  // The client itself takes 0 and -1 for «unknown».
+  if (!paused && isNumber(o.eta) && o.eta > 0) out.eta = Math.round(o.eta);
+  return out;
+}
+// → see parseDownloads; null also when the port is closed or the client does not answer.
+async function downloadOverview(deps = {}) {
+  try {
+    const url = await target(deps.fetch);
+    return url ? parseDownloads(await evaluate(url, DOWNLOADS, { timeout: 2000, ...deps })) : null;
+  } catch {
+    return null;
+  }
+}
 // The user's collections as the client sees them, dynamic ones with their games worked out.
 function myCollections(steamId64, deps = {}) {
   const accountId = Number(BigInt(String(steamId64)) - STEAM_ID_BASE);
@@ -392,6 +481,8 @@ module.exports = {
   setPersonaState,
   myAchievements,
   setDownloads,
+  parseDownloads,
+  downloadOverview,
   myCollections,
   CLIENT_PERSONA,
   parseEvent,

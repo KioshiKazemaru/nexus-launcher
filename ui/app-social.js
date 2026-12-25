@@ -32,8 +32,43 @@ function speedGraph() {
   const area = `${x(speedHistory[0].t)},${h} ${line('net')} ${x(speedHistory[speedHistory.length - 1].t)},${h}`;
   const peak = Math.max(...speedHistory.map(s => s.net));
   const cur = speedHistory[speedHistory.length - 1];
-  return `<section class="speed-graph" aria-label="${t('График скорости загрузки')}"><div class="speed-legend"><span><i class="net"></i>${t('Сеть')} <b>${t('{0}/с', [bytesText(cur.net)])}</b></span><span><i class="disk"></i>${t('Диск')} <b>${t('{0}/с', [bytesText(cur.disk)])}</b></span><span>${t('Пик')} <b>${t('{0}/с', [bytesText(peak)])}</b></span><span class="speed-span">${t('последние 5 мин.')}</span></div><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${t('Скорость сети и записи на диск')}"><polygon class="net-area" points="${area}"/><polyline class="net" points="${line('net')}"/><polyline class="disk" points="${line('disk')}"/></svg></section>`;
+  return `<section class="speed-graph" aria-label="${t('График скорости загрузки')}"><div class="speed-legend"><span><i class="net"></i>${t('Сеть')} <b>${t('{0}/с', [bytesText(cur.net)])}</b></span><span><i class="disk"></i>${t('Диск')} <b>${t('{0}/с', [bytesText(cur.disk)])}</b></span><span>${t('Пик')} <b>${t('{0}/с', [bytesText(peak)])}</b></span><span class="speed-span">${t('последние 5 мин.')}</span></div><div class="speed-plot" data-now="${now}"><svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none" role="img" aria-label="${t('Скорость сети и записи на диск')}"><polygon class="net-area" points="${area}"/><polyline class="net" points="${line('net')}"/><polyline class="disk" points="${line('disk')}"/></svg><span class="speed-mark" hidden></span><div class="speed-tip" hidden></div></div></section>`;
 }
+// The speed at the moment under the mouse. The graph is drawn anew with every update of
+// the progress: the place of the mouse is remembered and shown again (showSpeedAt).
+let speedMouseX = null;
+function showSpeedAt() {
+  const plot = $('.speed-plot');
+  if (!plot) return;
+  const mark = plot.querySelector('.speed-mark');
+  const tip = plot.querySelector('.speed-tip');
+  const box = plot.getBoundingClientRect();
+  const at = Number(plot.dataset.now) - SPEED_WINDOW * (1 - (speedMouseX - box.left) / box.width);
+  const near =
+    speedMouseX === null
+      ? null
+      : speedHistory.reduce((a, b) => (Math.abs(b.t - at) < Math.abs(a.t - at) ? b : a), speedHistory[0]);
+  // Nothing was downloaded at that time.
+  const found = !!near && Math.abs(near.t - at) < 15000;
+  mark.hidden = tip.hidden = !found;
+  if (!found) return;
+  const x = Math.min(box.width, box.width * (1 - (Number(plot.dataset.now) - near.t) / SPEED_WINDOW));
+  mark.style.left = x + 'px';
+  const time = new Date(near.t).toLocaleTimeString(I18N.locale());
+  tip.innerHTML = `<small>${esc(time)}</small><span>${t('Сеть')} <b>${t('{0}/с', [bytesText(near.net)])}</b></span><span>${t('Диск')} <b>${t('{0}/с', [bytesText(near.disk)])}</b></span>`;
+  // On the side of the line where there is room.
+  tip.style.left = (x > tip.offsetWidth + 10 ? x - tip.offsetWidth - 10 : x + 10) + 'px';
+}
+document.addEventListener('mousemove', e => {
+  const over = !!e.target.closest?.('.speed-plot');
+  if (!over && speedMouseX === null) return;
+  speedMouseX = over ? e.clientX : null;
+  showSpeedAt();
+});
+document.documentElement.addEventListener('mouseleave', () => {
+  speedMouseX = null;
+  showSpeedAt();
+});
 
 // ---- game page: launch options, news, Workshop ------------------------------------------
 function launchOptionsBox(g) {

@@ -29,6 +29,7 @@ const channels = [
   'browser',
   'forget',
   'buy',
+  'activateSteamKey',
   'checkout',
   'checkoutClosed',
   'wallets',
@@ -125,6 +126,7 @@ const channels = [
   'gameNews',
   'newsFeed',
   'openLink',
+  'openLinkWindow',
   'workshop',
   'openWorkshop',
   'profile',
@@ -151,6 +153,7 @@ contextBridge.exposeInMainWorld('nexus', {
   onSocialEvent: listen('social-event'),
   onShowGame: listen('show-game'),
   onShowFriend: listen('show-friend'),
+  onWebPage: listen('web-page'),
   onAsk: listen('nexus-ask'),
   // «Масштаб интерфейса» (ui/theme.js): the zoom of this window, 0.7…1.5.
   setZoom: factor => {

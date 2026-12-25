@@ -613,3 +613,35 @@ test('demo mode without the native API', { skip: !chromium && 'playwright is not
     await browser.close();
   }
 });
+
+test(
+  'background: the game is found by typing',
+  { skip: !chromium && 'playwright is not installed' },
+  async () => {
+    const browser = await chromium.launch();
+    try {
+      const p = await browser.newPage();
+      await p.addInitScript(mockApi);
+      await p.goto(page);
+      await p.waitForTimeout(400);
+      await p.evaluate(() => {
+        state.settings.appearance = { background: { kind: 'game', game: 'steam:1010' } };
+        openSettings('appearance');
+      });
+      const field = p.locator('#bg-game');
+      assert.equal(await field.inputValue(), 'Game 010');
+      await field.click();
+      assert.ok((await p.locator('#bg-game-list button').count()) > 200, 'opened: every game');
+      await field.fill('2077 cyber');
+      assert.deepEqual(await p.locator('#bg-game-list button').allInnerTexts(), ['Cyberpunk 2077']);
+      await field.press('Escape');
+      assert.equal(await field.inputValue(), 'Game 010', 'Esc keeps the chosen game');
+      await field.fill('cyber');
+      await field.press('Enter');
+      const saved = await p.evaluate(() => window.__calls.filter(c => c[0] === 'appearance').map(c => c[1]));
+      assert.deepEqual(saved, [{ background: { game: 'cyber' } }]);
+    } finally {
+      await browser.close();
+    }
+  }
+);

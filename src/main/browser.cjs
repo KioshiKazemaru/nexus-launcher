@@ -1,7 +1,8 @@
 'use strict';
 const { t } = require('../../ui/i18n.js');
-// The Nexus browser: web links open in a Nexus window with tabs instead of the system
-// browser. The window's own page (ui/browser.html, browser-preload.cjs) is the tab strip,
+// The Nexus browser: a Nexus window with tabs instead of the system browser. Links open
+// on a page of the main window first (./community-view.cjs, the same profile); this
+// window is for the wheel click and «Открыть в отдельном окне». The window's own page (ui/browser.html, browser-preload.cjs) is the tab strip,
 // address bar and downloads; each tab is a WebContentsView below it.
 //   - Pages run sandboxed, without Nexus code, in their own profile (persist:nexus-browser).
 //     Steam Community pages use the Steam account's session, so they open signed in.
@@ -118,7 +119,11 @@ class NexusBrowser {
         s = this.ctx.accounts.checkoutTarget('steam').session || null;
       } catch {}
     }
-    s ||= session.fromPartition(PARTITION);
+    return s || this.webSession();
+  }
+  // The profile of ordinary sites, with its rules set; the main window's web pages use it too.
+  webSession() {
+    const s = session.fromPartition(PARTITION);
     this.hookSession(s);
     return s;
   }
@@ -297,6 +302,9 @@ class NexusBrowser {
       item,
     };
     this.downloads = [d, ...this.downloads].slice(0, 5);
+    // From a page of the main window: the list above is in the other window, so a toast tells.
+    const say = tab ? () => {} : text => this.ctx.toast?.(text);
+    say(t('Скачиваем «{0}» в папку «Загрузки»…', [d.name]));
     item.on('updated', (_e, state) => {
       d.received = item.getReceivedBytes();
       d.total = item.getTotalBytes() || d.total;
@@ -308,6 +316,8 @@ class NexusBrowser {
       d.received = item.getReceivedBytes();
       d.item = null;
       this.ctx.log?.info('browser', `download ${state}`);
+      if (state === 'completed') say(t('«{0}» сохранён в папку «Загрузки»', [d.name]));
+      else if (state === 'interrupted') say(t('«{0}» не скачался', [d.name]));
       this.push();
     });
     this.push();
@@ -431,4 +441,4 @@ class NexusBrowser {
   }
 }
 
-module.exports = { NexusBrowser, freePath };
+module.exports = { NexusBrowser, PARTITION, freePath };

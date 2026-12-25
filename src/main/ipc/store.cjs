@@ -2,6 +2,7 @@
 const { t } = require('../../../ui/i18n.js');
 // The store: catalogue, prices and their watches, region, wishlist, purchase windows.
 const { bool, optionalAccount, wrappers } = require('./helpers.cjs');
+const { activateKey } = require('../../steam-key.cjs');
 
 function registerStoreIpc(register, ctx) {
   const { store, accounts, settings } = ctx;
@@ -61,6 +62,14 @@ function registerStoreIpc(register, ctx) {
     return { opened: true, account: target.account?.name || null };
   });
   registerCheckoutIpc(register, ctx);
+  // «Активировать в Steam…»: the user's product key, on the account they chose.
+  register('activateSteamKey', async ({ key, account } = {}) => {
+    const target = accounts.checkoutTarget('steam', optionalAccount(account), true);
+    if (!target.account || !target.session) throw Error(t('Сначала войдите в аккаунт Steam'));
+    const result = await activateKey(target.session, key);
+    ctx.library.syncOwned(target.key, true).catch(e => ctx.log.warn('activate', e.message));
+    return result;
+  });
   register('syncWishlists', async () => ({
     report: await store.syncWishlists(),
     state: ctx.hub.reply(),
