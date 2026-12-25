@@ -6,25 +6,9 @@ const {
   parseSteamStoreLibrary,
   parseEpicLibraryPage,
   epicOwned,
-  filterLibrary,
 } = require('../src/owned.cjs');
 const { mergeGames, launchUri } = require('../src/core.cjs');
 const id = '76561198012345678';
-test('installed list is installs only; owned list adds uninstalled account games to installs', () => {
-  const games = [
-    { id: 'a', offers: [{ installed: true, owned: false }] },
-    { id: 'b', offers: [{ installed: false, owned: true }] },
-    { id: 'c', offers: [{ installed: true, owned: true }] },
-  ];
-  assert.deepEqual(
-    filterLibrary(games, 'installed').map(g => g.id),
-    ['a', 'c']
-  );
-  assert.deepEqual(
-    filterLibrary(games, 'owned').map(g => g.id),
-    ['a', 'b', 'c']
-  );
-});
 test('Steam account list does not assume installation; empty list is explicit', () => {
   assert.equal(steamOwned([123], id)[0].owned, true);
   assert.equal(steamOwned([123], id)[0].installed, false);

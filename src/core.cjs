@@ -101,7 +101,7 @@ function mergeGames(offers, options = {}) {
     const main = steam || list.find(o => o.provider === 'epic') || list[0];
     const id = known?.id || `${main.provider}:${main.appId}`;
     return {
-      ...(known || { name: main.name, color: '#77a5d6', tags: ['Моя библиотека'], art: 'architecture' }),
+      ...(known || { name: main.name, color: '#77a5d6', tags: ['Моя библиотека'] }),
       id,
       aliases: [...new Set(list.map(o => `${o.provider}:${o.appId}`))].filter(x => x !== id),
       mergedBy: group.reason,

@@ -107,13 +107,6 @@ function parseSteamStoreLibrary(data, accountId) {
   if (!Array.isArray(apps)) throw Error(t('Steam Store не вернул список игр аккаунта'));
   return steamOwned(apps, accountId);
 }
-function filterLibrary(games, mode) {
-  // "Owned" also lists installed games Steam may let the account play (Steam
-  // Families, unconfirmed), but not those found while no Steam account is
-  // connected ('local'): they are only "installed" (same rule as ui/app-store.js).
-  const inLibrary = o => o.owned === true || (o.installed === true && o.librarySource !== 'local');
-  return games.filter(g => g.offers?.some(o => (mode === 'owned' ? inLibrary(o) : o.installed === true)));
-}
 module.exports = {
   steamOwned,
   parseSteamGames,
@@ -121,7 +114,6 @@ module.exports = {
   parseEpicLibraryPage,
   epicOwned,
   STEAM_OWNED_PROBE,
-  filterLibrary,
 };
 async function epicMetadata(fetcher, token, offer, country) {
   if (!offer.itemId || !offer.namespace) return offer;

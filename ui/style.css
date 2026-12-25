@@ -144,22 +144,6 @@ button:hover {
   color: #dcdedf;
   border-radius: 2px;
 }
-.accounts-link {
-  margin-left: auto;
-  display: flex;
-  align-items: center;
-  gap: 12px;
-  background: none;
-  font-size: 12px;
-  color: #aab8c9;
-  white-space: nowrap;
-}
-.online-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: #7e91a8;
-}
 .avatar {
   border: 1px solid #3c5370;
   border-radius: 6px;
@@ -183,63 +167,6 @@ aside {
   background: var(--st-lib-side);
   border-right: 1px solid #000;
 }
-.eyebrow {
-  font-size: 9px;
-  color: #61738a;
-  letter-spacing: 1.8px;
-  display: block;
-  margin: 0 11px 13px;
-  font-weight: 600;
-}
-.aside-top {
-  margin-bottom: 28px;
-}
-.side-link {
-  width: 100%;
-  display: flex;
-  align-items: center;
-  gap: 11px;
-  padding: 10px 12px;
-  background: none;
-  color: #9dadc2;
-  text-align: left;
-  border-radius: 5px;
-  font-size: 12px;
-  margin: 2px 0;
-}
-.side-link > span:first-child {
-  width: 21px;
-  text-align: center;
-  font-size: 17px;
-}
-.side-link b {
-  font-size: 10px;
-  font-weight: 500;
-  margin-left: auto;
-  color: #8395ac;
-}
-.side-link:hover,
-.side-link.active {
-  background: #20324a;
-  color: #e2f1ff;
-}
-.side-link.active {
-  box-shadow: inset 2px 0 #68bafa;
-}
-.platform-logo {
-  font-size: 10px !important;
-  font-weight: 800;
-  background: #324154;
-  border-radius: 50%;
-  height: 20px;
-  line-height: 20px;
-  color: #d5e4f4;
-}
-.epic-logo {
-  border-radius: 3px;
-  background: #cbd1da;
-  color: #111820;
-}
 .small-dot {
   display: inline-block;
   width: 5px;
@@ -248,45 +175,8 @@ aside {
   border-radius: 100%;
   margin: 0 7px;
 }
-.side-link .small-dot {
-  margin-left: auto;
-}
 .small-dot.steam {
   background: #6abcf5;
-}
-.side-bottom {
-  margin-top: auto;
-}
-.priority-box {
-  margin: 16px 10px 25px;
-  border: 1px solid #2a394d;
-  background: linear-gradient(145deg, #1e2d42, #182330);
-  padding: 13px;
-  border-radius: 6px;
-}
-.priority-box > span {
-  font-size: 8px;
-  letter-spacing: 1px;
-  color: #8ea9c8;
-}
-.priority-box strong {
-  display: block;
-  font-size: 15px;
-  margin-top: 7px;
-}
-.priority-box strong span {
-  float: right;
-  color: #72befe;
-}
-.priority-box p {
-  font-size: 10px;
-  color: #7e93ae;
-  margin: 5px 0 0;
-}
-.windows-note {
-  font-size: 9px;
-  color: #5f7086;
-  margin: 20px 13px 0;
 }
 main {
   min-width: 0;
@@ -369,12 +259,6 @@ h3 {
   background: #182c38;
   isolation: isolate;
 }
-.hero-art {
-  position: absolute;
-  inset: 0;
-  background: #1b3042;
-  z-index: -2;
-}
 .hero:after {
   content: '';
   position: absolute;
@@ -383,26 +267,6 @@ h3 {
     linear-gradient(90deg, #0b1929fa 0%, #101e2ad9 30%, #101e2a0a 78%),
     linear-gradient(0deg, #101c2bcc, transparent 55%);
   z-index: -1;
-}
-.hero-copy {
-  width: 52%;
-  padding: 31px 34px;
-}
-.hero-overline {
-  color: #a8c5d6;
-  font-size: 10px;
-  letter-spacing: 2px;
-  display: flex;
-  align-items: center;
-  gap: 9px;
-}
-.hero-overline b {
-  background: #68bdff;
-  color: #10263b;
-  font-size: 9px;
-  padding: 2px 6px;
-  border-radius: 2px;
-  letter-spacing: 0.5px;
 }
 .hero h1 {
   font-size: 46px;
@@ -432,12 +296,6 @@ h3 {
   padding: 3px 8px;
   color: #aebdcd;
 }
-.hero-actions {
-  display: flex;
-  gap: 9px;
-  align-items: center;
-  margin-top: 23px;
-}
 .primary,
 .secondary,
 .ghost {
@@ -459,14 +317,6 @@ h3 {
   background: none;
   color: #8bbff3;
 }
-.hero-stores {
-  position: absolute;
-  bottom: 21px;
-  right: 25px;
-  display: flex;
-  gap: 6px;
-  align-items: center;
-}
 .pill {
   font-size: 9px;
   padding: 4px 9px;
@@ -480,20 +330,6 @@ h3 {
   color: #84c8fd;
   background: #24425f75;
 }
-.hero-caption {
-  position: absolute;
-  right: 24px;
-  top: 17px;
-  font-size: 8px;
-  letter-spacing: 1px;
-  color: #adc3c088;
-}
-.feature-strip {
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 20px;
-  margin: 18px 0 29px;
-}
 .feature {
   padding: 12px 0;
   display: flex;
@@ -503,16 +339,6 @@ h3 {
 .feature + .feature {
   border-left: 1px solid #ffffff09;
   padding-left: 20px;
-}
-.feature-icon {
-  width: 35px;
-  height: 35px;
-  display: grid;
-  place-items: center;
-  border-radius: 6px;
-  background: #1d2e40;
-  color: #79bdee;
-  font-size: 19px;
 }
 .feature strong {
   font-size: 11px;
@@ -589,20 +415,6 @@ h3 {
   inset: 0;
   background: linear-gradient(0deg, #111b2bf0, transparent 85%);
 }
-.cover-name {
-  position: absolute;
-  left: 16px;
-  bottom: 14px;
-  z-index: 1;
-  font-size: 21px;
-  font-weight: 750;
-  line-height: 1.06;
-  text-transform: uppercase;
-  letter-spacing: -0.7px;
-  max-width: 85%;
-  text-shadow: 0 3px 15px #0007;
-  color: var(--accent);
-}
 .card-info {
   padding: 13px 14px 12px;
 }
@@ -618,24 +430,6 @@ h3 {
   font-size: 10px;
   color: #6f849d;
   margin-top: 4px;
-}
-.card-bottom {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  margin-top: 14px;
-}
-.card-bottom .pill {
-  font-size: 8px;
-  padding: 2px 5px;
-  background: #263445;
-  border-color: transparent;
-}
-.card-price {
-  margin-left: auto;
-  font-size: 9px;
-  color: #9ab0c4;
-  white-space: nowrap;
 }
 .heart {
   position: absolute;
@@ -688,21 +482,12 @@ h3 {
   border-radius: 8px;
   background: radial-gradient(ellipse at top, #1b2d4166, transparent);
 }
-.empty .empty-icon {
-  font-size: 45px;
-  color: #4d759b;
-  margin-bottom: 15px;
-}
 .empty p {
   max-width: 510px;
   color: #8da1b9;
   font-size: 13px;
   line-height: 1.8;
   margin: 12px 24px 22px;
-}
-.empty-actions {
-  display: flex;
-  gap: 10px;
 }
 .notice {
   padding: 12px 16px;
@@ -905,14 +690,6 @@ dialog::backdrop {
   text-shadow: 0 4px 20px #000;
   z-index: 1;
 }
-.detail-body {
-  padding: 25px 28px;
-}
-.detail-body > p {
-  color: #9cabc0;
-  font-size: 13px;
-  margin: 0 0 20px;
-}
 .offer {
   display: flex;
   gap: 15px;
@@ -939,15 +716,6 @@ dialog::backdrop {
 }
 .offer input {
   accent-color: #71c8ff;
-}
-.offer-label {
-  flex: 1;
-}
-.detail-buttons {
-  display: flex;
-  gap: 9px;
-  flex-wrap: wrap;
-  margin-top: 20px;
 }
 .offer select {
   background: #152232;
@@ -1044,9 +812,6 @@ a {
   .hero {
     height: 390px;
   }
-  .hero-copy {
-    padding: 45px;
-  }
   .hero h1 {
     font-size: 56px;
   }
@@ -1074,18 +839,8 @@ a {
   .hero h1 {
     font-size: 38px;
   }
-  .hero-copy {
-    width: 60%;
-    padding: 27px;
-  }
   .card-art {
     height: 137px;
-  }
-  .cover-name {
-    font-size: 18px;
-  }
-  .feature-strip {
-    gap: 7px;
   }
   .feature + .feature {
     padding-left: 12px;
@@ -1104,12 +859,6 @@ a {
 .layout {
   height: calc(100vh - 122px);
   min-height: 0;
-}
-.side-bottom {
-  padding-bottom: 0;
-}
-.hero-actions {
-  margin-top: 18px;
 }
 /* 0.2: verified profiles, real art, in-app search */
 .account-status {
@@ -1217,23 +966,11 @@ a {
   font-size: 11px;
   color: #6a839c;
 }
-.real-hero {
-  background-position: right center;
-  background-size: cover;
-}
 .hero:after {
   background: linear-gradient(90deg, #0b1929fa 0%, #101e2ae6 30%, #101e2a15 100%);
 }
 .card-info strong {
   font-size: 12px;
-}
-.card-bottom {
-  flex-wrap: wrap;
-  gap: 4px;
-}
-.card-price {
-  font-size: 11px;
-  color: #bfdab7;
 }
 .detail-art img {
   object-position: center;
@@ -1281,14 +1018,6 @@ a {
 .load-more {
   text-align: center;
   padding: 25px;
-}
-.spinner {
-  width: 13px;
-  height: 13px;
-  border: 2px solid #345773;
-  border-top-color: #9dd9ff;
-  border-radius: 50%;
-  animation: spin 0.8s linear infinite;
 }
 @keyframes spin {
   to {
@@ -1423,9 +1152,7 @@ a {
   font-weight: 700;
   color: #b8df80;
 }
-.card-prices del,
-.offer-price del,
-.detail-price-value del {
+.card-prices del {
   color: #8d9aab;
   font-size: 11px;
 }
@@ -1439,42 +1166,6 @@ a {
 .price-pending {
   font-size: 11px;
   color: #93a0b1;
-}
-.ownership-status {
-  margin-top: 10px;
-  font-size: 11px;
-  color: #79b5d5;
-}
-.detail-price-header {
-  display: flex;
-  justify-content: space-between;
-  gap: 15px;
-  align-items: center;
-  margin-bottom: 22px;
-  padding-bottom: 20px;
-  border-bottom: 1px solid #304154;
-}
-.detail-price-header small {
-  color: #9fb1c8;
-  font-size: 12px;
-}
-.detail-price-value {
-  display: flex;
-  gap: 10px;
-  align-items: center;
-  margin-top: 8px;
-}
-.detail-price-value .price-value {
-  font-size: 30px;
-}
-.offer-price {
-  display: flex;
-  gap: 8px;
-  align-items: center;
-  margin-top: 6px;
-}
-.account-check-message:empty {
-  display: none;
 }
 /* 0.5 — desktop library shelves and full-width storefront */
 .topbar {
@@ -1576,33 +1267,6 @@ aside {
   margin-left: auto;
   color: #98a2b3;
   font-size: 11px;
-}
-.sidebar-filters {
-  display: flex;
-  gap: 5px;
-  padding: 10px 0;
-}
-.sidebar-filters .chip {
-  padding: 5px 13px;
-  font-size: 11px;
-  border: 0;
-  background: #313740;
-  border-radius: 2px;
-}
-.sidebar-filters .active {
-  background: #405b72;
-}
-.side-bottom {
-  padding-top: 8px;
-  border-top: 1px solid #ffffff0a;
-}
-.side-link {
-  padding: 6px 8px;
-  border-radius: 0;
-  color: #a9b3c0;
-}
-.side-link.active {
-  background: #3b444e;
 }
 .tree-game {
   display: flex;
@@ -1995,59 +1659,6 @@ body[data-page='community'] aside {
   font-size: 16px;
   padding: 4px 7px;
 }
-.discovery {
-  padding: 18px 16px 22px;
-  margin: 25px -16px 35px;
-  background: linear-gradient(145deg, #203d4c66, #3b1e4960);
-}
-.discovery .section-head {
-  margin-top: 0;
-}
-.discovery-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 9px;
-}
-.discovery-cell {
-  padding: 0 10px 13px;
-  background: linear-gradient(145deg, #36476f, #64234d);
-  text-align: left;
-  min-width: 0;
-}
-.discovery-cell img {
-  width: 100%;
-  aspect-ratio: 1.75;
-  object-fit: cover;
-}
-.discovery-cell strong {
-  display: block;
-  font-size: 12px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  padding: 8px 0;
-}
-.discovery-label {
-  padding: 10px 0;
-  text-align: center;
-  text-transform: uppercase;
-  font-size: 10px;
-  color: #dfcae3;
-  letter-spacing: 0.5px;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.discovery-price {
-  display: flex;
-  gap: 5px;
-  align-items: center;
-  flex-wrap: wrap;
-  margin-top: 9px;
-}
-.discovery-price del {
-  font-size: 9px;
-  color: #afb3c3;
-}
 .price-controls {
   padding: 11px 13px;
   background: #1b3044;
@@ -2246,9 +1857,6 @@ body[data-page='community'] aside {
 .notice {
   border-radius: 2px;
 }
-.detail-price-header {
-  border-color: #3b4b5d;
-}
 #details {
   background: var(--st-store);
   border: 0;
@@ -2307,12 +1915,6 @@ body[data-page='community'] aside {
   }
   .library-heading > .ghost {
     margin-left: 0;
-  }
-  .discovery-label {
-    font-size: 9px;
-  }
-  .discovery-cell {
-    padding: 0 7px 10px;
   }
   .store-subnav {
     gap: 6px;
@@ -2771,19 +2373,6 @@ body[data-page='library']:has(.library-game-page) #main {
 .dlc-rail .card-tags {
   display: none;
 }
-.store-live-status,
-.provider-status {
-  font-size: 12px;
-  color: #a9bdcc;
-  margin: 8px 0 15px;
-}
-.store-live-status .ghost {
-  margin-left: 12px;
-}
-.provider-status span {
-  display: inline-block;
-  margin-right: 8px;
-}
 .owned-badge {
   display: inline-block;
   color: #c9e6aa;
@@ -3115,33 +2704,12 @@ body[data-page='library']:has(.library-game-page) #main {
   content-visibility: auto;
   contain-intrinsic-size: auto 280px;
 }
-.collection-list {
-  margin: 10px 0 4px;
-}
 .collection-title {
   font-size: 11px;
   letter-spacing: 0.06em;
   text-transform: uppercase;
   color: var(--muted);
   margin: 0 8px 4px;
-}
-.collection-link {
-  font-size: 13px;
-  display: flex;
-  justify-content: space-between;
-  width: 100%;
-  text-align: left;
-  background: none;
-  padding: 4px 8px;
-  color: #c9d6e4;
-  border-radius: 3px;
-}
-.collection-link span {
-  color: var(--muted);
-}
-.collection-link.active,
-.collection-link:hover {
-  background: #22344a;
 }
 .library-tools {
   display: flex;
@@ -3360,11 +2928,6 @@ body[data-page='library']:has(.library-game-page) #main {
 }
 .review-summary.negative {
   color: #a34c25;
-}
-.preview-review {
-  font-size: 12px;
-  color: #8f98a0;
-  margin-top: 4px;
 }
 .carousel-dots {
   margin: 12px 0 26px;
@@ -3854,8 +3417,6 @@ del {
   background: #96a3ae;
   color: #e3eaef;
 }
-.store-list-preview .preview-review,
-.store-hover .preview-review,
 .store-list-preview .review-summary,
 .store-hover .review-summary {
   color: #4c6b85;
@@ -3878,11 +3439,6 @@ del {
 /* ---- detail dialog: Steam store page ---- */
 #details::backdrop {
   background: #000000b3;
-}
-.detail-buttons {
-  background: linear-gradient(-60deg, rgba(226, 244, 255, 0.18) 5%, rgba(84, 107, 115, 0.25) 95%);
-  padding: 12px;
-  border-radius: 4px;
 }
 /* ---- library: Steam client library ---- */
 body[data-page='library'],
@@ -3945,22 +3501,6 @@ body:is(
   text-transform: uppercase;
   letter-spacing: 0.06em;
   font-size: 11px;
-}
-.collection-link {
-  color: #b8bcbf;
-}
-.collection-link:hover,
-.collection-link.active,
-.side-link:hover,
-.side-link.active {
-  background: var(--st-lib-row);
-  color: var(--st-bright);
-}
-.side-bottom {
-  border-top: 1px solid #000;
-}
-.side-link {
-  color: #b8bcbf;
 }
 .library-heading h1 {
   font-weight: 400;
@@ -4397,7 +3937,6 @@ footer #scan:hover {
   height: 100%;
   object-fit: cover;
 }
-/* Description: four whole lines with an ellipsis, never cut through a line. */
 /* ---- store lists: one list for both stores or each store on its own ---- */
 .store-list-tabs {
   display: flex;
@@ -5849,12 +5388,6 @@ body.bp-on {
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.sp-game-meta {
-  text-align: right;
-  color: #8f98a0;
-  font-size: 12px;
-  line-height: 1.5;
-}
 .sp-right {
   min-width: 0;
 }
@@ -5936,10 +5469,6 @@ body.bp-on {
   .sp-game .friend-game-art {
     width: 120px;
     height: 45px;
-  }
-  .sp-game-meta {
-    grid-column: 2;
-    text-align: left;
   }
 }
 /* =========================================================================
@@ -6156,30 +5685,6 @@ body.bp-on {
 .tree-game.active .tree-icon,
 .tree-game:hover .tree-icon {
   opacity: 1;
-}
-.side-add {
-  flex: 0 0 auto;
-  display: flex;
-  align-items: center;
-  gap: 10px;
-  width: 100%;
-  height: 40px;
-  padding: 0 14px;
-  font-size: 13px;
-  text-align: left;
-  color: #b8bcbf;
-  background: #1a1d22;
-  border: 0;
-  border-top: 1px solid #000;
-  border-radius: 0;
-}
-.side-add b {
-  font-size: 16px;
-  font-weight: 400;
-}
-.side-add:hover {
-  color: var(--st-bright);
-  background: var(--st-lib-row);
 }
 /* A profile page takes the whole width, as in Steam. */
 body[data-page='profile'] .layout > aside,

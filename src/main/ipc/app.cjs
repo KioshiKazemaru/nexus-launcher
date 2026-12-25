@@ -116,8 +116,7 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     withState(() => ctx.updater.check())
   );
   register('installUpdate', () => ctx.updater.install());
-  // Windows, macOS: the new version's release page, or its installer downloaded and started.
-  register('openUpdatePage', () => ctx.updater.openRelease());
+  // Windows, macOS: the installer of the new version downloaded and started.
   register('downloadUpdate', () => ctx.updater.download());
   // «Nexus» → «Выход» in the top menu, like «Выйти из Nexus» in the tray.
   register('quitApp', () => app.quit());

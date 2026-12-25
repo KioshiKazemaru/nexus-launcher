@@ -179,6 +179,8 @@ class LibraryService {
       offers: [...results.flatMap(r => r.offers), ...custom].filter(o => this.isGameOffer(o)),
       errors: results.flatMap(r => r.errors),
       steamRoots,
+      // Every Steam library, on other disks too (libraryfolders.vdf).
+      steamLibraries: results.flatMap(r => r.libraries || []),
       steamAll: results
         .flatMap(r => r.offers)
         .filter(o => o.provider === 'steam')
@@ -187,14 +189,14 @@ class LibraryService {
   }
   // Installed Steam apps include tools (redistributables, Proton, SteamVR),
   // DLC, soundtracks and videos. Known tools are dropped at once; others once
-  // the store says so. Games, demos and software (OBS, Wallpaper Engine…) stay:
+  // the store says so. Games, demos, playtests and software (OBS, Wallpaper Engine…) stay:
   // Steam's own library lists them, and an owned program must not look
   // "not installed" next to its installed copy.
   isGameOffer(o) {
     if (o.provider !== 'steam') return true;
     if (steamLib.STEAM_TOOL_IDS.has(String(o.appId))) return false;
     const type = this.steamTypes.get(String(o.appId));
-    return type === undefined || type === null || steamLib.LIBRARY_APP_TYPES.has(type);
+    return type === undefined || type === null || steamLib.INSTALLED_APP_TYPES.has(type);
   }
   rememberAssets(items) {
     for (const [id, info] of items) {
@@ -291,11 +293,16 @@ class LibraryService {
     return out;
   }
   // Steam and Epic write their install folders while they download: watching
-  // them starts the progress display also for downloads started in the clients.
+  // them shows installs, removals and downloads started in the clients. Games on other
+  // disks have their manifests there: every Steam library is watched.
   watchClientFolders() {
     const epicDir = platforms.get('epic').manifestDir();
     const dirs = [
-      ...(this.local.steamRoots || []).map(r => path.join(r, 'steamapps')),
+      ...new Set(
+        [...(this.local.steamRoots || []), ...(this.local.steamLibraries || [])].map(r =>
+          path.join(r, 'steamapps')
+        )
+      ),
       ...(epicDir ? [path.join(epicDir, 'Pending'), epicDir] : []),
     ];
     this.folderWatchers ||= new Map();
@@ -303,12 +310,16 @@ class LibraryService {
       if (this.folderWatchers.has(dir)) continue;
       try {
         const w = fs.watch(dir, { persistent: false }, (_e, name) => {
-          if (name && !/\.(acf|item)$/i.test(name)) return;
+          if (name && !/\.(acf|item)$|^libraryfolders\.vdf$/i.test(name)) return;
           clearTimeout(this.folderTimer);
           this.folderTimer = setTimeout(() => this.expectChange(2 * 60 * 1000), 1500);
           this.folderTimer.unref?.();
         });
-        w.on('error', () => {});
+        // A disk that went away: watched again once a scan finds it back.
+        w.on('error', () => {
+          w.close();
+          this.folderWatchers.delete(dir);
+        });
         this.folderWatchers.set(dir, w);
       } catch {}
     }
@@ -340,6 +351,9 @@ class LibraryService {
   // Re-reads the manifests; rebuilds only if something besides progress changed.
   async pollProgress() {
     const local = await this.readLocal();
+    // A Steam library added while Nexus runs.
+    this.local.steamLibraries = local.steamLibraries;
+    this.watchClientFolders();
     if (LibraryService.signature(local) !== this.localSignature) {
       const before = this.progress || {};
       this.local = local;

@@ -18,10 +18,6 @@ function registerStoreIpc(register, ctx) {
   register('gameStorePage', p => store.storePage(p), { quiet: true });
   register('watchHistory', key => settings.priceWatches.find(w => w.key === key)?.history || []);
   register(
-    'refreshCatalogPrices',
-    withState(() => store.initialPrices())
-  );
-  register(
     'watchPrice',
     withState(p => store.watch(p))
   );
@@ -65,7 +61,6 @@ function registerStoreIpc(register, ctx) {
     return { opened: true, account: target.account?.name || null };
   });
   registerCheckoutIpc(register, ctx);
-  register('freeGames', () => store.freeGames(true));
   register('syncWishlists', async () => ({
     report: await store.syncWishlists(),
     state: ctx.hub.reply(),
@@ -85,10 +80,6 @@ function registerStoreIpc(register, ctx) {
     });
     return { opened: true };
   });
-  register('importWishlists', async () => ({
-    report: await store.importWishlists(),
-    state: ctx.hub.reply(),
-  }));
   register(
     'notifyWishSales',
     save(enabled => (settings.notifyWishSales = bool(enabled)))

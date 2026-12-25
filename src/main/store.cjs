@@ -1175,9 +1175,6 @@ class StoreService {
       }) || []
     );
   }
-  importWishlists() {
-    return this.syncWishlists();
-  }
   // After a sign-in or a library refresh: one sync for several accounts, at most
   // every 10 minutes (the button and the 3-hour timer sync at once).
   // origin: the account that just signed in ('steam:<SteamID>'); an account whose list

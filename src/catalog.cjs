@@ -10,7 +10,6 @@ const catalog = [
     epic: 'cyberpunk-2077',
     tags: [mark('Ролевая'), mark('Открытый мир')],
     color: '#dbdd47',
-    art: 'city',
     desc: mark('Найт-Сити ждёт. Найди своё место в мире корпораций, имплантов и опасных контрактов.'),
   },
   {
@@ -20,7 +19,6 @@ const catalog = [
     epic: 'hades',
     tags: [mark('Экшен'), mark('Рогалик')],
     color: '#ec7456',
-    art: 'ember',
     desc: mark('Выберись из подземного царства в компании богов Олимпа. Каждая попытка — новая история.'),
   },
   {
@@ -30,7 +28,6 @@ const catalog = [
     epic: 'control',
     tags: [mark('Экшен'), mark('Мистика')],
     color: '#dc574f',
-    art: 'architecture',
     desc: mark('Исследуй меняющиеся коридоры Старейшего дома и раскрой тайны Федерального бюро контроля.'),
     noAutoMerge: true,
   },
@@ -41,7 +38,6 @@ const catalog = [
     epic: 'red-dead-redemption-2',
     tags: [mark('Приключения'), mark('Открытый мир')],
     color: '#dd8d64',
-    art: 'mountains',
     desc: mark('Большое путешествие по американскому фронтиру на закате эпохи Дикого Запада.'),
   },
   {
@@ -51,7 +47,6 @@ const catalog = [
     epic: 'hogwarts-legacy',
     tags: [mark('Ролевая'), mark('Магия')],
     color: '#74bfb4',
-    art: 'castle',
     desc: mark('Открой собственную историю в мире магии, исследуй замок и земли за его пределами.'),
   },
   {
@@ -61,7 +56,6 @@ const catalog = [
     epic: 'the-witcher-3-wild-hunt',
     tags: [mark('Ролевая'), mark('Приключения')],
     color: '#b5c7d7',
-    art: 'mountains',
     desc: mark('Контракты на чудовищ, непростые решения и путешествие по Северным королевствам.'),
   },
   {
@@ -71,7 +65,6 @@ const catalog = [
     epic: 'metro-exodus',
     tags: [mark('Шутер'), mark('Выживание')],
     color: '#c9ab81',
-    art: 'city',
     desc: mark('Покинь московское метро и отправься через постапокалиптическую Россию на «Авроре».'),
   },
   {
@@ -81,7 +74,6 @@ const catalog = [
     epic: 'death-stranding',
     tags: [mark('Приключения'), mark('Исследование')],
     color: '#86b7cd',
-    art: 'mountains',
     desc: mark('Соедини разрозненные поселения в мире, изменённом загадочной катастрофой.'),
     noAutoMerge: true,
   },

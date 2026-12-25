@@ -164,6 +164,7 @@ test('an app installed while Nexus runs is classified (tools leave the library)'
     readSteamLocalMeta: async () => {},
     rebuild() {},
     watchProgress() {},
+    watchClientFolders() {},
   });
   lib.localSignature = LibraryService.signature(lib.local);
   lib.classifyLocalSteam = async l => {
@@ -173,6 +174,49 @@ test('an app installed while Nexus runs is classified (tools leave the library)'
   await lib.pollProgress();
   await lib.classifying;
   assert.deepEqual(lib.local.offers, []);
+});
+
+test('an installed playtest or mod stays installed; tools, DLC and soundtracks do not', () => {
+  const { LibraryService } = require('../src/main/library.cjs');
+  const lib = Object.create(LibraryService.prototype);
+  // 0 game, 1 demo, 2 mod, 4 DLC, 6 software, 11 music, 12 playtest, 13 tool
+  lib.steamTypes = new Map([0, 1, 2, 4, 6, 11, 12, 13].map(type => [String(900 + type), type]));
+  const kept = [...lib.steamTypes.keys()].filter(appId => lib.isGameOffer({ provider: 'steam', appId }));
+  assert.deepEqual(kept, ['900', '901', '902', '906', '912']);
+});
+
+test('a game Steam installs on another disk is noticed', async () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { LibraryService } = require('../src/main/library.cjs');
+  const { scanSteam } = require('../src/core.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-watch-'));
+  const root = path.join(dir, 'Steam');
+  const other = path.join(dir, 'SteamLibrary');
+  for (const d of [root, other]) fs.mkdirSync(path.join(d, 'steamapps'), { recursive: true });
+  fs.writeFileSync(
+    path.join(root, 'steamapps', 'libraryfolders.vdf'),
+    `"libraryfolders" { "0" { "path" "${other.replace(/\\/g, '\\\\')}" } }`
+  );
+  const { libraries } = await scanSteam([root]);
+  assert.ok(libraries.includes(other));
+  const lib = Object.create(LibraryService.prototype);
+  lib.local = { steamRoots: [root], steamLibraries: libraries };
+  try {
+    const noticed = new Promise((resolve, reject) => {
+      lib.expectChange = resolve;
+      setTimeout(() => reject(Error('not noticed')), 8000).unref();
+    });
+    lib.watchClientFolders();
+    assert.equal([...lib.folderWatchers.keys()].filter(d => d.startsWith(dir)).length, 2);
+    fs.writeFileSync(path.join(other, 'steamapps', 'appmanifest_570.acf'), '"AppState" { }');
+    await noticed;
+  } finally {
+    clearTimeout(lib.folderTimer);
+    for (const w of lib.folderWatchers.values()) w.close();
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });
 
 test('programs from a backup are added only after the user agrees', async () => {
@@ -250,7 +294,9 @@ test('recommendations: Steam limiting every search is an error, not "nothing to 
     saveRecCache() {},
     mapEpicToSteam: async () => {},
   });
-  const owned = [{ id: 'steam:10', provider: 'steam', name: 'A', steamIds: ['10'], minutes: 6000, installed: true }];
+  const owned = [
+    { id: 'steam:10', provider: 'steam', name: 'A', steamIds: ['10'], minutes: 6000, installed: true },
+  ];
   await assert.rejects(() => store.computeRecommendations(owned, 'US'), /ограничил запросы/);
 });
 

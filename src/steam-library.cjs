@@ -202,6 +202,8 @@ async function fetchOwnedWithToken(fetcher, accountId, session = null) {
 const LIBRARY_APP_TYPES = new Set([0, 1, 6]);
 // IStoreBrowseService type of a mod (Enderal, Lambda Wars): Steam's library lists them.
 const STORE_TYPE_MOD = 2;
+// What counts as installed: also mods and betas (playtests), which Steam starts like games.
+const INSTALLED_APP_TYPES = new Set([...LIBRARY_APP_TYPES, STORE_TYPE_MOD, 12]);
 function parseStoreItems(json) {
   const items = json?.response?.store_items;
   if (!Array.isArray(items)) throw Error(t('Steam не вернул сведения о приложениях'));
@@ -681,6 +683,7 @@ module.exports = {
   STEAM_TOOL_IDS,
   LIBRARY_APP_TYPES,
   STORE_TYPE_MOD,
+  INSTALLED_APP_TYPES,
   storeAssets,
   decodeEntities,
   parseCommunityGamesList,

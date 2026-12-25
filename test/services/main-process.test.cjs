@@ -523,9 +523,9 @@ test('Epic covers: found cover reaches the window; a miss is not searched again 
   assert.equal(graphqlTitles.filter(t => /Obscure/i.test(t)).length, before);
 });
 
-test('wishlist import does not change the account used for purchases', async () => {
+test('wishlist sync does not change the account used for purchases', async () => {
   const before = (await call('state')).accounts.epic.purchaseAccount;
-  await call('importWishlists');
+  await call('syncWishlists');
   assert.equal((await call('state')).accounts.epic.purchaseAccount, before);
 });
 
@@ -553,6 +553,8 @@ test('download progress updates without rebuilding the library', async () => {
     assert.equal(s.progress[g.id]?.percent, 10);
     return g;
   });
+  // The new game also starts background work (covers, lookups) that rebuilds the library.
+  await idle();
   mainWindow.webContents.sent.length = 0;
   manifest(600);
   // Second poll: only progress changed.

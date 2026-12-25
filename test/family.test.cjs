@@ -226,20 +226,3 @@ test('gameSource ranks own > family > unconfirmed > local', () => {
   assert.equal(family.gameSource(g(['family', 'own'])), 'own');
   assert.equal(family.gameSource(g([])), 'own');
 });
-
-test('filterLibrary: games found without an account are only "installed"', () => {
-  const { filterLibrary } = require('../src/owned.cjs');
-  const list = [
-    { id: 'local', offers: [{ provider: 'steam', installed: true, librarySource: 'local' }] },
-    { id: 'family', offers: [{ provider: 'steam', installed: true, librarySource: 'family' }] },
-    { id: 'own', offers: [{ provider: 'steam', owned: true, librarySource: 'own' }] },
-  ];
-  assert.deepEqual(
-    filterLibrary(list, 'owned').map(g => g.id),
-    ['family', 'own']
-  );
-  assert.deepEqual(
-    filterLibrary(list, 'installed').map(g => g.id),
-    ['local', 'family']
-  );
-});

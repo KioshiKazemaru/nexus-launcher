@@ -43,7 +43,6 @@ function registerSocialIpc(register, ctx) {
   // "Друзья и чат" as their own windows; chat with Steam and Epic friends.
   register('openFriendsWindow', () => ctx.social.openFriends());
   register('openChat', conv => ctx.social.openChat(String(conv || '')), { social: true });
-  register('socialInfo', () => ctx.friends.me(), { social: true, quiet: true });
   register('chatTabs', () => ctx.social.takePending().map(k => ctx.social.friendInfo(k)), socialOnly);
   register('friendInfo', conv => ctx.social.friendInfo(String(conv || '')), { ...socialOnly, quiet: true });
   register('chatMessages', conv => ctx.chat.messages(String(conv || '')), { ...socialOnly, quiet: true });

@@ -10,7 +10,6 @@ const channels = [
   'friends',
   'openProfile',
   'openChat',
-  'socialInfo',
   'chatTabs',
   'friendInfo',
   'chatMessages',
