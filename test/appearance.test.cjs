@@ -33,7 +33,7 @@ test('settings: anything → a complete, valid appearance', () => {
   assert.equal(a.theme, 'steam');
   assert.equal(a.accent, '');
   assert.equal(a.scale, 150);
-  assert.equal(a.cover, 140);
+  assert.equal(a.cover, 180);
   assert.deepEqual(a.hiddenNav, ['store']);
   assert.equal(a.startPage, 'last');
   assert.equal(a.background.blur, 0);
@@ -284,7 +284,7 @@ test('«Смена темы»: the light theme by day or as the system has it, t
 
 test('«Своя»: colours within the limits of the built-in themes, a light base turns text dark', () => {
   const a = T.normalize({ theme: 'custom', custom: { base: 'light', hue: 400, sat: 999, surface: 5 } });
-  assert.deepEqual(a.custom, { base: 'light', hue: 359, sat: 160, surface: 30 });
+  assert.deepEqual(a.custom, { base: 'light', hue: 359, sat: 160, surface: 30, accent: '' });
   assert.equal(T.themeOf(a).base, 'light');
   assert.equal(T.themeOf(T.normalize({ theme: 'forest' })).hue, 140);
   const dark = T.preview('custom', '', { base: 'dark', hue: 150, sat: 130, surface: 140 });
@@ -306,4 +306,54 @@ test('background: the part of the picture that shows and its zoom are kept and t
   assert.deepEqual([d.x, d.y, d.zoom], [50, 100, 100]);
   const back = T.importData(T.exportData(a)).look.background;
   assert.deepEqual([back.x, back.y, back.zoom], [20, 85, 180]);
+});
+
+test('«Своя» is kept when another theme or a community look is chosen, with its accent', async () => {
+  const { AppearanceService } = require('../src/main/appearance.cjs');
+  const service = Object.create(AppearanceService.prototype);
+  service.ctx = { settings: { appearance: T.normalize() }, storage: { saveSettings() {} } };
+  const now = () => service.settings.appearance;
+  const mine = { base: 'dark', hue: 279, sat: 160, surface: 85 };
+  service.update({ theme: 'custom', accent: '', custom: mine });
+  service.update({ accent: '#ff5fa2' });
+  // What a click on a theme's tile sends.
+  service.update({ theme: 'nord', accent: '' });
+  assert.equal(now().accent, '');
+  service.update({ theme: 'custom', accent: '' });
+  assert.deepEqual(now().custom, { ...mine, accent: '#ff5fa2' });
+  assert.equal(now().accent, '#ff5fa2');
+  // «Как в теме» chosen for «Своя» is remembered too.
+  service.update({ accent: '' });
+  service.update({ theme: 'forest', accent: '' });
+  service.update({ theme: 'custom', accent: '' });
+  assert.equal(now().accent, '');
+  service.update({ accent: '#ff5fa2' });
+  // A community look is a file without the colours of «Своя».
+  const look = { theme: 'synthwave', accent: '#00e5ff' };
+  await service.applyThemeFile(JSON.stringify({ format: T.FORMAT, version: 1, appearance: look }));
+  assert.deepEqual([now().theme, now().accent], ['synthwave', '#00e5ff']);
+  service.update({ theme: 'custom', accent: '' });
+  assert.deepEqual(now().custom, { ...mine, accent: '#ff5fa2' });
+  assert.equal(now().accent, '#ff5fa2');
+});
+
+test('the old default size of the covers grows once; a chosen size stays', () => {
+  const fs = require('node:fs');
+  const os = require('node:os');
+  const path = require('node:path');
+  const { Storage } = require('../src/main/storage.cjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'nexus-covers-'));
+  const load = saved => {
+    fs.writeFileSync(path.join(dir, 'settings.json'), JSON.stringify(saved));
+    return new Storage(dir, { isEncryptionAvailable: () => false }).loadSettings();
+  };
+  try {
+    const grown = load({ appearance: { cover: 140 } });
+    assert.equal(grown.appearance.cover, 180);
+    assert.equal(load({ appearance: { cover: 120 } }).appearance.cover, 120);
+    // 140 chosen after the update.
+    assert.equal(load({ ...grown, appearance: { cover: 140 } }).appearance.cover, 140);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
 });

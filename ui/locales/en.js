@@ -586,7 +586,7 @@
     "Игры объединены": "Games merged",
     "Игры со скидкой и дата, до которой она действует. Цены — в регионе магазина.": "Games on sale and the date the sale ends. Prices are for the store region.",
     "Игры этого профиля скрыты настройками приватности Steam.": "This profile's games are hidden by Steam privacy settings.",
-    "Игры Epic Nexus скачивает сам — их можно поставить на паузу и продолжить даже после перезапуска. Загрузки Steam выполняет Steam в фоне; их пауза и отмена — в клиенте.": "Nexus downloads Epic games itself — you can pause them and resume even after a restart. Steam downloads are run by Steam in the background; pause and cancel them in the client.",
+    "Игры Epic Nexus скачивает сам — их можно поставить на паузу и продолжить даже после перезапуска. Загрузки Steam выполняет Steam в фоне: пауза — здесь, отмена — в клиенте.": "Nexus downloads Epic games itself — you can pause them and resume even after a restart. Steam downloads its games in the background: pause them here, cancel in the client.",
     "Игры Epic Nexus скачивает сам с серверов Epic (как Legendary): с паузой, докачкой, обновлениями и проверкой файлов. Игры Steam скачивает Steam в фоне, без своего окна.": "Nexus downloads Epic games itself from Epic servers (like Legendary): with pause, resume, updates and file verification. Steam downloads Steam games in the background, without its window.",
     "Игры Steam устанавливает сам Steam.": "Steam games are installed by Steam itself.",
     "Игры, добавленные вручную": "Games added manually",
@@ -2017,4 +2017,7 @@
     "Продукт Steam": "Steam product",
     "Подтвердить": "Confirm",
     "Готово": "Done",
+    "Эта загрузка уже закончилась": "This download has already finished",
+    "Отмена и очередь — в клиенте Steam": "Cancelling and the queue are in the Steam client",
+    "Отменить в Steam": "Cancel in Steam",
 });

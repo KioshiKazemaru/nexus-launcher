@@ -109,6 +109,8 @@ const defaults = () => ({
   overlaySteam: false,
   // «Внешний вид»: theme, accent, scale, background, font… (ui/theme.js).
   appearance: theme.normalize(),
+  // The covers of the library grew from 140 to 180 px (see loadSettings).
+  coversEnlarged: true,
 });
 
 class JsonFile {
@@ -201,6 +203,11 @@ class Storage {
     for (const [k, v] of Object.entries(defaults())) if (kind(settings[k]) !== kind(v)) settings[k] = v;
     if (!Array.isArray(settings.steamSlots) || !settings.steamSlots.includes(0)) settings.steamSlots = [0];
     settings.appearance = theme.normalize(settings.appearance);
+    // Once: the old default size of the covers becomes the new one; a size of the user stays.
+    if (saved && typeof saved === 'object' && saved.coversEnlarged !== true) {
+      if (settings.appearance.cover === 140) settings.appearance.cover = theme.DEFAULTS.cover;
+      settings.coversEnlarged = true;
+    }
     // A fresh install remembers sign-ins (the vault is encrypted by the system),
     // except where the system has no protected storage for it.
     if (!saved) {

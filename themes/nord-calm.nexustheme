@@ -5,7 +5,7 @@
     "theme": "nord",
     "accent": "",
     "density": "normal",
-    "cover": 140,
+    "cover": 180,
     "reduceMotion": false,
     "background": {
       "kind": "none",

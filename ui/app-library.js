@@ -52,6 +52,14 @@ function progressLine(g) {
 function gameByOffer(key) {
   return activeGames().find(g => g.offers?.some(o => `${o.provider}:${o.appId}` === key)) || null;
 }
+// Steam downloads while the client answers Nexus (its DevTools port): paused right here.
+function steamDownloadButtons(id, p) {
+  const stopped = p.state === 'paused' || p.state === 'queued';
+  const text = stopped
+    ? `▶ ${p.state === 'queued' ? t('Загрузить сейчас') : t('Продолжить')}`
+    : `❚❚ ${t('Пауза')}`;
+  return `<button class="secondary" data-steam-download="${stopped ? 'resume' : 'pause'}" data-download-id="${esc(id)}">${text}</button><button class="secondary" data-client-downloads="steam" title="${t('Отмена и очередь — в клиенте Steam')}">${t('Отменить в Steam')}</button>`;
+}
 function downloadsPage() {
   const list = Object.entries(state.progress || {});
   const rows = list
@@ -82,11 +90,13 @@ function downloadsPage() {
             ? `<button class="secondary" data-uninstall="${esc(p.provider)}" data-game-id="${esc(id)}">${t('Удалить снова')}</button>`
             : p.state === 'uninstalling'
               ? ''
-              : `<button class="secondary" data-client-downloads="${esc(p.provider)}" title="${t('Пауза, отмена и очередь — в клиенте {0}', [esc(names[p.provider] || '')])}">❚❚ ${t('Пауза / отмена в {0}', [esc(p.provider === 'epic' ? 'Epic' : 'Steam')])}</button>`
+              : p.control
+                ? steamDownloadButtons(id, p)
+                : `<button class="secondary" data-client-downloads="${esc(p.provider)}" title="${t('Пауза, отмена и очередь — в клиенте {0}', [esc(names[p.provider] || '')])}">❚❚ ${t('Пауза / отмена в {0}', [esc(p.provider === 'epic' ? 'Epic' : 'Steam')])}</button>`
       }</div>${p.error ? `<p class="download-error">${esc(p.error)}</p>` : ''}</article>`;
     })
     .join('');
-  return `${notice()}<div class="section-head"><h1>${t('Загрузки')}</h1><span>${list.length ? `${list.length} ${plural(list.length, 'активная', 'активные', 'активных')}` : ''}</span></div><p class="subheading">${t('Игры Epic Nexus скачивает сам — их можно поставить на паузу и продолжить даже после перезапуска. Загрузки Steam выполняет Steam в фоне; их пауза и отмена — в клиенте.')}</p>${speedGraph()}${
+  return `${notice()}<div class="section-head"><h1>${t('Загрузки')}</h1><span>${list.length ? `${list.length} ${plural(list.length, 'активная', 'активные', 'активных')}` : ''}</span></div><p class="subheading">${t('Игры Epic Nexus скачивает сам — их можно поставить на паузу и продолжить даже после перезапуска. Загрузки Steam выполняет Steam в фоне: пауза — здесь, отмена — в клиенте.')}</p>${speedGraph()}${
     rows
       ? `<div class="download-list">${rows}</div>`
       : `<div class="empty"><h2>${t('Нет активных загрузок')}</h2><p>${t('Когда Steam или Epic Games начнут устанавливать или обновлять игру, она появится здесь.')}</p></div>`

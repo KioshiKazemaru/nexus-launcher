@@ -28,7 +28,14 @@ function registerGamesIpc(register, ctx) {
       settings[name] = bool(value);
     })
   );
-  // Pause / cancel live in the clients: opens their downloads view.
+  register('steamDownload', async p => {
+    const { id, action } = p || {};
+    if (typeof id !== 'string' || id.length > 300) throw Error(t('Некорректная игра'));
+    if (!['pause', 'resume'].includes(action)) throw Error(t('Неизвестное действие'));
+    await library.steamDownload(id, action);
+    return { state: ctx.hub.reply() };
+  });
+  // The rest of the clients' downloads (cancel, order): opens their downloads view.
   register('openClientDownloads', provider => {
     if (!isProvider(provider)) throw Error(t('Неизвестный магазин'));
     const uri = provider === 'steam' ? 'steam://open/downloads' : 'com.epicgames.launcher://library';

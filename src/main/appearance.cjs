@@ -57,7 +57,7 @@ class AppearanceService {
     // The picture is set only by choosing a file (setImage), never by the window.
     next.background.image = old.background.image;
     if (next.background.kind === 'image' && !old.background.image) next.background.kind = 'none';
-    this.settings.appearance = theme.normalize(next);
+    this.settings.appearance = theme.normalize(theme.keepCustom(old, next));
     this.ctx.storage.saveSettings();
     return this.settings.appearance;
   }
@@ -138,11 +138,11 @@ class AppearanceService {
     }
     const { look, image } = parsed;
     const a = this.settings.appearance;
-    this.settings.appearance = theme.normalize({
-      ...a,
-      ...look,
-      background: { ...look.background, image: a.background.image },
-    });
+    const next = { ...a, ...look, background: { ...look.background, image: a.background.image } };
+    // A look of a built-in theme does not touch the user's own «Своя».
+    this.settings.appearance = theme.normalize(
+      look.theme === 'custom' ? next : theme.keepCustom(a, { ...next, custom: a.custom })
+    );
     if (image) await this.setImage(Buffer.from(image.base64, 'base64'), image.ext);
     else this.ctx.storage.saveSettings();
     return this.settings.appearance;

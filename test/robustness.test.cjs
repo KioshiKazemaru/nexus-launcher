@@ -204,18 +204,24 @@ test('a game Steam installs on another disk is noticed', async () => {
   assert.ok(libraries.includes(other));
   const lib = Object.create(LibraryService.prototype);
   lib.local = { steamRoots: [root], steamLibraries: libraries };
-  let deadline;
+  let deadline, writing;
   try {
     const noticed = new Promise((resolve, reject) => {
       lib.expectChange = resolve;
       // Not unref'd: the watchers alone do not keep Node running until the change comes.
-      deadline = setTimeout(() => reject(Error('not noticed')), 15000);
+      deadline = setTimeout(() => reject(Error('not noticed')), 30000);
     });
     lib.watchClientFolders();
     assert.equal([...lib.folderWatchers.keys()].filter(d => d.startsWith(dir)).length, 2);
-    fs.writeFileSync(path.join(other, 'steamapps', 'appmanifest_570.acf'), '"AppState" { }');
+    // macOS starts watching a moment later and loses a change made before that, so the
+    // manifest is written again, as Steam does (rarer than the 1.5 s Nexus waits for more).
+    const write = () =>
+      fs.writeFileSync(path.join(other, 'steamapps', 'appmanifest_570.acf'), '"AppState" { }');
+    write();
+    writing = setInterval(write, 3000);
     await noticed;
   } finally {
+    clearInterval(writing);
     clearTimeout(deadline);
     clearTimeout(lib.folderTimer);
     for (const w of lib.folderWatchers.values()) w.close();

@@ -213,6 +213,21 @@ const CLICK_BY_DATA = [
     },
   ],
   [
+    el => el.dataset.steamDownload,
+    async el => {
+      el.disabled = true;
+      try {
+        const r = await call('steamDownload', {
+          id: el.dataset.downloadId,
+          action: el.dataset.steamDownload,
+        });
+        state = r.state;
+      } finally {
+        render();
+      }
+    },
+  ],
+  [
     el => el.dataset.clientDownloads,
     async el => {
       await call('openClientDownloads', el.dataset.clientDownloads);

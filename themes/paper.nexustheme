@@ -5,7 +5,7 @@
     "theme": "sand",
     "accent": "#8b5e34",
     "density": "normal",
-    "cover": 140,
+    "cover": 180,
     "reduceMotion": false,
     "background": {
       "kind": "none",

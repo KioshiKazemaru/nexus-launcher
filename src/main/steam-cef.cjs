@@ -238,7 +238,8 @@ const DOWNLOADS = `(() => {
       progress: Array.from(o.progress || []).map(p => ({ done: p?.bytes_in_progress, total: p?.bytes_total })),
     },
     queue: Array.from(s.QueuedTransfers || []).slice(0, 200).map(x => ({
-      appid: x?.appid, paused: x?.paused, completed: x?.completed,
+      appid: x?.appid, paused: x?.paused, completed: x?.completed, index: x?.queue_index,
+      percent: x?.overall_percent_complete,
       // The kinds of data: 0 the game itself, 1 workshop, 2 shaders.
       game: x?.update_type_info?.[0]?.has_update !== false,
     })),
@@ -271,7 +272,15 @@ function parseDownloads(raw) {
       : '';
   const queue = (Array.isArray(raw.queue) ? raw.queue : [])
     .filter(x => x?.game !== false && !x?.completed && steamAppId(x?.appid) && steamAppId(x.appid) !== active)
-    .map(x => ({ appId: steamAppId(x.appid), paused: x.paused === true }));
+    .map(x => ({
+      appId: steamAppId(x.appid),
+      // «Pause» of the running download: Steam forgets it in the overview, and it waits
+      // first in the queue without a mark of its own.
+      paused: x.paused === true || (!active && o.paused === true && x.index === 0),
+      ...(isNumber(x.percent) && x.percent > 0 && x.percent <= 100
+        ? { percent: Math.min(99, Math.floor(x.percent)) }
+        : {}),
+    }));
   if (!active) return queue.length ? { appId: '', state: 'queued', queue } : null;
   const paused = o.paused === true;
   const out = {
@@ -309,6 +318,30 @@ async function downloadOverview(deps = {}) {
   } catch {
     return null;
   }
+}
+// Pause / resume, by the calls of Steam's own buttons: the running download stops with
+// «all downloads», a waiting one by itself. Without the client id Steam ignores them.
+async function controlDownload(appId, action, deps = {}) {
+  if (!/^\d{1,10}$/.test(String(appId)) || !['pause', 'resume'].includes(action))
+    throw Error(t('Неизвестное действие'));
+  const url = await target(deps.fetch);
+  if (!url) throw Object.assign(Error(t('порт клиента Steam закрыт')), { code: 'NO_PORT' });
+  const id = Number(appId);
+  const ok = await evaluate(
+    url,
+    `(() => {
+  const d = window.SteamClient?.Downloads;
+  if (!d) return false;
+  const s = window.downloadsStore;
+  const client = s?.CurrentViewingRemoteClientID ?? '0';
+  if (${action === 'resume'}) d.ResumeAppUpdate(${id}, client);
+  else if (s?.LocalDownloadOverview?.update_appid === ${id}) d.EnableAllDownloads(false, client);
+  else d.PauseAppUpdate(${id}, client);
+  return true;
+})()`,
+    deps
+  );
+  if (ok !== true) throw Error(t('клиент Steam не ответил'));
 }
 // The user's collections as the client sees them, dynamic ones with their games worked out.
 function myCollections(steamId64, deps = {}) {
@@ -483,6 +516,7 @@ module.exports = {
   setDownloads,
   parseDownloads,
   downloadOverview,
+  controlDownload,
   myCollections,
   CLIENT_PERSONA,
   parseEvent,

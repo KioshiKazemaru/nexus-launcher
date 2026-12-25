@@ -5,7 +5,7 @@
     "theme": "synthwave",
     "accent": "#00e5ff",
     "density": "normal",
-    "cover": 140,
+    "cover": 180,
     "reduceMotion": false,
     "background": {
       "kind": "none",

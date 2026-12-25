@@ -87,6 +87,18 @@ test('an idle client, workshop, shaders and broken answers give nothing', () => 
     state: 'queued',
     queue: [{ appId: '620', paused: true }],
   });
+  // Paused in Steam or by Nexus: the client names no game, it waits first in the queue.
+  const stopped = [
+    { appid: 570, paused: false, index: 0, percent: 71.4, game: true },
+    { appid: 620, paused: false, index: 1, game: true },
+  ];
+  const live = cef.parseDownloads(overview(idle, stopped));
+  assert.deepEqual(live.queue, [
+    { appId: '570', paused: true, percent: 71 },
+    { appId: '620', paused: false },
+  ]);
+  const map = LibraryService.progressMap(localOf([offer(100)]), {}, 0, live)['steam:570'];
+  assert.deepEqual([map.state, map.percent, map.control], ['paused', 71, true]);
 });
 
 test('downloadOverview: reads the open port; a closed port or an error is null', async () => {
@@ -314,4 +326,67 @@ test('Steam is asked only when something downloads, and never in tests', async (
     if (saved.env === undefined) delete process.env.NEXUS_TEST;
     else process.env.NEXUS_TEST = saved.env;
   }
+});
+
+test('«Пауза» and «Продолжить» go to the running Steam client', async () => {
+  const lib = library([offer(100)], liveNow());
+  const asked = [];
+  lib.steamCef.controlDownload = async (...a) => asked.push(a);
+  lib.offerToGame = new Map([['steam:570', 'dota']]);
+  await lib.scanLocal();
+  assert.equal(lib.progress['steam:570'].control, true);
+  await lib.steamDownload('dota', 'pause');
+  await lib.steamDownload('steam:570', 'resume');
+  assert.deepEqual(asked, [
+    ['570', 'pause'],
+    ['570', 'resume'],
+  ]);
+  await assert.rejects(lib.steamDownload('steam:1', 'pause'), /закончилась/);
+  stop(lib);
+  // Without the port there is nothing to press here: the button leads to Steam.
+  assert.equal(LibraryService.progressMap(localOf([offer(100)]), {}, 0)['steam:570'].control, undefined);
+  await assert.rejects(cef.controlDownload('570;alert(1)', 'pause'), /действие/);
+  await assert.rejects(cef.controlDownload('570', 'delete'), /действие/);
+});
+
+test('pause and resume name the client: Steam ignores them without its id', async () => {
+  const calls = [];
+  const note =
+    name =>
+    (...a) =>
+      calls.push([name, ...a]);
+  const window = {
+    SteamClient: {
+      Downloads: {
+        EnableAllDownloads: note('all'),
+        PauseAppUpdate: note('pause'),
+        ResumeAppUpdate: note('resume'),
+      },
+    },
+    downloadsStore: { CurrentViewingRemoteClientID: '0', LocalDownloadOverview: { update_appid: 570 } },
+  };
+  class Socket {
+    constructor() {
+      setImmediate(() => this.onopen());
+    }
+    send(text) {
+      const value = new Function('window', `return ${JSON.parse(text).params.expression}`)(window);
+      this.onmessage({ data: JSON.stringify({ id: 1, result: { result: { value } } }) });
+    }
+    close() {}
+  }
+  const page = {
+    title: 'SharedJSContext',
+    url: 'https://steamloopback.host/index.html',
+    webSocketDebuggerUrl: 'ws://127.0.0.1:8080/devtools/page/AB',
+  };
+  const deps = { fetch: async () => ({ ok: true, json: async () => [page] }), WebSocketImpl: Socket };
+  await cef.controlDownload('570', 'pause', deps);
+  await cef.controlDownload('620', 'pause', deps);
+  await cef.controlDownload('570', 'resume', deps);
+  assert.deepEqual(calls, [
+    ['all', false, '0'],
+    ['pause', 620, '0'],
+    ['resume', 570, '0'],
+  ]);
 });

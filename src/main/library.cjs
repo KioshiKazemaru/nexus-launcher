@@ -288,6 +288,8 @@ class LibraryService {
       const wait = waiting.get(key);
       if (wait && p.state !== 'uninstalling') {
         p.state = wait.paused ? 'paused' : 'queued';
+        if (Number.isFinite(wait.percent)) p.percent = wait.percent;
+        p.control = true;
         out[key] = p;
         continue;
       }
@@ -332,6 +334,7 @@ class LibraryService {
       provider: 'steam',
       at: now,
       live: true,
+      control: true, // «Пауза» works from Nexus (steamDownload)
       ...(!offer?.installed || old?.fresh ? { fresh: true } : {}),
       ...(offer?.name ? { title: offer.name } : {}),
     };
@@ -341,6 +344,18 @@ class LibraryService {
     if (!['downloading', 'updating', 'installing'].includes(p.state) || !Number.isFinite(p.done))
       return false;
     return !p.done || !!old?.live || (old?.state === p.state && old.done === p.done);
+  }
+  // «Пауза» / «Продолжить» of a Steam download, done by the running client.
+  async steamDownload(id, action) {
+    const key = Object.keys(this.progress || {}).find(
+      k => k.startsWith('steam:') && (k === id || this.offerToGame.get(k) === id)
+    );
+    if (!key) throw Error(t('Эта загрузка уже закончилась'));
+    await (this.steamCef || require('./steam-cef.cjs')).controlDownload(key.slice(6), action);
+    // Steam needs a moment to report the new state.
+    await new Promise(resolve => setTimeout(resolve, 700));
+    this.expectChange(60 * 1000);
+    await this.pollProgress();
   }
   // Never throws; null: nothing is downloading or the client's port is closed.
   async readSteamLive() {

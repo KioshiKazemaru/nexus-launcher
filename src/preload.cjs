@@ -59,6 +59,7 @@ const channels = [
   'launchSetting',
   'epicSyncSaves',
   'openClientDownloads',
+  'steamDownload',
   'closeGame',
   'uninstallGame',
   'downloadControl',

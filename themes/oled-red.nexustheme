@@ -5,7 +5,7 @@
     "theme": "midnight",
     "accent": "#ff4d5e",
     "density": "compact",
-    "cover": 140,
+    "cover": 180,
     "reduceMotion": false,
     "background": {
       "kind": "none",

@@ -91,7 +91,7 @@
     accent: '',
     scale: 100,
     density: 'normal',
-    cover: 140,
+    cover: 180,
     startPage: 'last',
     hiddenNav: [],
     hideWallet: false,
@@ -110,7 +110,8 @@
     dayStart: 7,
     nightStart: 20,
     // The colours of «Своя»: sat and surface in %.
-    custom: { base: 'dark', hue: 210, sat: 100, surface: 100 },
+    // accent: the accent «Своя» had when another theme was chosen; it comes back with it.
+    custom: { base: 'dark', hue: 210, sat: 100, surface: 100, accent: '' },
   };
   // What a theme file carries: the look, not the personal choices (start page, menu).
   const EXPORTED = [
@@ -183,7 +184,17 @@
       hue: int(c.hue, 0, 359, d.hue),
       sat: int(c.sat, 0, 160, d.sat),
       surface: int(c.surface, 30, 170, d.surface),
+      accent: hex(c.accent),
     };
+  }
+  // «Своя» is kept while another theme is on: old → next, both appearances. Leaving it
+  // remembers its accent, coming back to it brings the accent back.
+  function keepCustom(old, next) {
+    if (old.theme === 'custom' && next.theme !== 'custom')
+      return { ...next, custom: { ...next.custom, accent: old.accent } };
+    if (old.theme !== 'custom' && next.theme === 'custom')
+      return { ...next, accent: next.accent || next.custom?.accent };
+    return next;
   }
   // A theme's rule: the built-in one, or «Своя» made from appearance.custom.
   function themeOf(a) {
@@ -483,6 +494,7 @@
     DEFAULTS,
     FORMAT,
     normalize,
+    keepCustom,
     activeTheme,
     isLight,
     themeOf,

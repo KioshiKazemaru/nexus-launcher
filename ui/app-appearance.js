@@ -232,7 +232,7 @@ function themeSwatch(id, accent, custom = null) {
 }
 function themeTile(id, a) {
   const th = T.THEMES[id];
-  return `<button class="theme-tile ${a.theme === id ? 'active' : ''}" data-theme-pick="${id}" aria-pressed="${a.theme === id}" title="${esc(t(th.name))}">${themeSwatch(id, a.theme === id ? a.accent : '', a.custom)}<span class="theme-name">${esc(t(th.name))}</span></button>`;
+  return `<button class="theme-tile ${a.theme === id ? 'active' : ''}" data-theme-pick="${id}" aria-pressed="${a.theme === id}" title="${esc(t(th.name))}">${themeSwatch(id, a.theme === id ? a.accent : id === 'custom' ? a.custom.accent : '', a.custom)}<span class="theme-name">${esc(t(th.name))}</span></button>`;
 }
 function rangeField(id, label, value, min, max, step, unit) {
   return `<label class="field appearance-range">${label} <output data-range-out="${id}">${value}${unit}</output><input type="range" data-appearance-range="${id}" data-unit="${unit}" min="${min}" max="${max}" step="${step}" value="${value}" ${demo ? 'disabled' : ''}></label>`;
