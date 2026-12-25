@@ -74,7 +74,9 @@ function registerAppIpc(register, ctx, { onlineAgain }) {
     c => {
       const hex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
       if (!hex(c?.color) || !hex(c?.symbolColor)) throw Error(t('Некорректный цвет'));
-      ctx.mainWindow()?.setTitleBarOverlay?.({ color: c.color, symbolColor: c.symbolColor });
+      // Windows can draw them on the page itself: the header and its background go on under them.
+      const color = process.platform === 'win32' ? '#00000000' : c.color;
+      ctx.mainWindow()?.setTitleBarOverlay?.({ color, symbolColor: c.symbolColor });
       return true;
     },
     { quiet: true }

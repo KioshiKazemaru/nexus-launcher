@@ -22,9 +22,12 @@ const channels = [
   'focusMain',
   'setStatus',
   'activity',
+  'look',
 ];
 
 contextBridge.exposeInMainWorld('nexus', {
+  // The look of the main window, on each change of it (ui/social-look.js).
+  onLook: callback => ipcRenderer.on('social-look', (_e, value) => callback(value)),
   onSocialEvent: callback => ipcRenderer.on('social-event', (_e, value) => callback(value)),
   ...Object.fromEntries(
     channels.map(channel => [

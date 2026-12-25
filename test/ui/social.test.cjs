@@ -233,3 +233,54 @@ test(
     }
   }
 );
+
+test(
+  'friends and chat windows wear the look of the main window and follow its changes',
+  { skip: !chromium && 'playwright is not installed' },
+  async () => {
+    const browser = await chromium.launch({ args: ['--allow-file-access-from-files'] });
+    try {
+      for (const name of ['friends.html', 'chat.html']) {
+        const p = await browser.newPage({ viewport: { width: 400, height: 600 } });
+        const errors = [];
+        p.on('pageerror', e => errors.push(e.message));
+        await p.addInitScript(mockSocial);
+        await p.addInitScript(() => {
+          window.nexus.look = async () => ({ appearance: { theme: 'light' }, background: '' });
+          window.nexus.onLook = cb => (window.__look = cb);
+        });
+        await p.goto(url(name));
+        await p.waitForSelector('#nexus-theme', { state: 'attached' });
+        const seen = () =>
+          p.evaluate(() => {
+            const css = getComputedStyle(document.body);
+            const light = c =>
+              c
+                .match(/\d+/g)
+                .slice(0, 3)
+                .reduce((a, b) => a + +b, 0) / 3;
+            return {
+              text: light(css.color),
+              bar: light(getComputedStyle(document.querySelector('.titlebar')).backgroundColor),
+              picture: getComputedStyle(document.querySelector('#app-background')).backgroundImage,
+            };
+          });
+        const lightLook = await seen();
+        assert.ok(lightLook.text < 110 && lightLook.bar > 170, JSON.stringify(lightLook));
+        await p.evaluate(() =>
+          window.__look({
+            appearance: { theme: 'nord', background: { kind: 'image', image: 1 } },
+            background: 'assets/nexus.png',
+          })
+        );
+        const dark = await seen();
+        assert.ok(dark.text > 170 && dark.bar < 110, JSON.stringify(dark));
+        assert.match(dark.picture, /nexus\.png/);
+        assert.deepEqual(errors, []);
+        await p.close();
+      }
+    } finally {
+      await browser.close();
+    }
+  }
+);

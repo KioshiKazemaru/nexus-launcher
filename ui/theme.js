@@ -97,7 +97,19 @@
     hideWallet: false,
     reduceMotion: false,
     // x, y: which part of the picture shows (%, 50 — the middle); zoom: % of «fill the window».
-    background: { kind: 'none', game: '', image: 0, blur: 6, shade: 35, panels: 20, x: 50, y: 50, zoom: 100 },
+    // friends: another part of it for the friends window, { x, y, zoom }; null: the same one.
+    background: {
+      kind: 'none',
+      game: '',
+      image: 0,
+      blur: 6,
+      shade: 35,
+      panels: 20,
+      x: 50,
+      y: 50,
+      zoom: 100,
+      friends: null,
+    },
     font: 'default',
     fontScale: 100,
     // How much the theme's colour covers a game's art on its store page, %.
@@ -135,6 +147,12 @@
 
   const int = (v, min, max, d) => (Number.isFinite(v) ? Math.min(max, Math.max(min, Math.round(v))) : d);
   const hex = v => (typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v) ? v.toLowerCase() : '');
+  // The part of the background picture that shows.
+  const placeOf = b => ({
+    x: int(b.x, 0, 100, DEFAULTS.background.x),
+    y: int(b.y, 0, 100, DEFAULTS.background.y),
+    zoom: int(b.zoom, 100, 300, DEFAULTS.background.zoom),
+  });
   // Any value (settings file, theme file, window) → a complete, valid appearance.
   function normalize(a) {
     const x = a && typeof a === 'object' ? a : {};
@@ -157,9 +175,8 @@
         blur: int(b.blur, 0, 30, d.blur),
         shade: int(b.shade, 0, 90, d.shade),
         panels: int(b.panels, 0, 80, d.panels),
-        x: int(b.x, 0, 100, d.x),
-        y: int(b.y, 0, 100, d.y),
-        zoom: int(b.zoom, 100, 300, d.zoom),
+        ...placeOf(b),
+        friends: b.friends && typeof b.friends === 'object' ? placeOf(b.friends) : null,
       },
       font: Object.hasOwn(FONTS, x.font) ? x.font : DEFAULTS.font,
       fontScale: int(x.fontScale, 85, 130, DEFAULTS.fontScale),
@@ -427,7 +444,7 @@
           const o = own ? { ...look, panels: 1 } : look;
           const important = p => (st.getPropertyPriority(p) ? ' !important' : '');
           // The room of the window's own buttons keeps its size in the compact density.
-          const keepSize = /native-window|mac-window/.test(rule.selectorText);
+          const keepSize = /native-window|mac-window|\.titlebar/.test(rule.selectorText);
           // The store's hover preview is light grey-blue already: a light theme leaves it.
           const keepColors = o.theme.base === 'light' && LIGHT_PANELS.test(rule.selectorText);
           // Text with a shadow lies on a picture: white stays white in a light theme…

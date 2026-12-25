@@ -3146,8 +3146,12 @@ body[data-page='library']:has(.library-game-page) #main {
 .app-strip .profile-chip {
   height: 32px;
   max-width: 230px;
-  padding: 2px 10px 2px 2px;
+  padding: 2px 12px 2px 2px;
   gap: 8px;
+  border-radius: 9px;
+}
+.app-strip .profile-chip .profile-avatar {
+  border-radius: 7px;
 }
 .app-strip .profile-text small {
   font-size: 10px;
@@ -4468,8 +4472,8 @@ button.link:hover {
   height: 26px;
   padding: 0;
   border: 0;
-  border-radius: 2px;
-  background: #10151d;
+  border-radius: 8px;
+  background: #23394a;
   color: #8f98a0;
   cursor: pointer;
 }
@@ -4610,8 +4614,9 @@ button.link:hover {
   flex: 0 0 29px;
   height: 26px;
   padding: 0;
-  background: #10151d;
+  background: #23394a;
   border: 0;
+  border-radius: 8px;
   font-size: 15px;
   cursor: pointer;
   -webkit-app-region: no-drag;
@@ -9134,6 +9139,15 @@ input[data-appearance-range='customHue'] {
   font-size: 13px;
 }
 /* «Фон»: the whole picture, the frame of the window over it (dragged). */
+.bg-which {
+  display: flex;
+  gap: 6px;
+  margin-top: 14px;
+}
+.bg-which button[aria-pressed='true'] {
+  background: #3d4450;
+  color: #fff;
+}
 .bg-place {
   display: grid;
   grid-template-columns: minmax(0, 360px) 1fr;

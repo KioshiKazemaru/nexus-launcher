@@ -106,7 +106,14 @@ module.exports = [
     rules: { 'no-unused-vars': 'error' },
   },
   {
-    files: ['ui/friends.js', 'ui/chat.js', 'ui/social-common.js', 'ui/overlay.js', 'ui/hud.js'],
+    files: [
+      'ui/friends.js',
+      'ui/chat.js',
+      'ui/social-common.js',
+      'ui/social-look.js',
+      'ui/overlay.js',
+      'ui/hud.js',
+    ],
     languageOptions: { ecmaVersion: 2024, sourceType: 'script', globals: browser },
     rules: {
       'no-unused-vars': ['error', { args: 'none', caughtErrors: 'none' }],

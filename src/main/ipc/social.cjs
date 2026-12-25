@@ -41,6 +41,9 @@ function registerSocialIpc(register, ctx) {
     overlay: true,
   });
   // "Друзья и чат" as their own windows; chat with Steam and Epic friends.
+  // The look of the main window for these windows: it sends it, they ask for it.
+  register('socialLook', look => ctx.social.setLook(look), { quiet: true });
+  register('look', () => ctx.social.look, { ...socialOnly, quiet: true });
   register('openFriendsWindow', () => ctx.social.openFriends());
   register('openChat', conv => ctx.social.openChat(String(conv || '')), { social: true });
   register('chatTabs', () => ctx.social.takePending().map(k => ctx.social.friendInfo(k)), socialOnly);

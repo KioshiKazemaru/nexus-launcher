@@ -9,8 +9,10 @@ const path = require('node:path');
 const { pathToFileURL } = require('node:url');
 const { BrowserWindow, screen } = require('electron');
 const { parseConvKey } = require('../chat.cjs');
+const theme = require('../../ui/theme.js');
 
 const UI = path.join(__dirname, '../../ui');
+const FRIENDS_SIZE = { width: 330, height: 780 };
 const PAGES = { friends: 'friends.html', chat: 'chat.html' };
 const pageUrl = kind => pathToFileURL(path.join(UI, PAGES[kind])).href;
 
@@ -19,11 +21,36 @@ class SocialWindows {
     this.ctx = ctx;
     this.icon = icon;
     this.windows = { friends: null, chat: null };
+    this.look = null; // the look of the main window: { appearance, background }
     this.pending = []; // conversations to open as tabs when the chat window asks
   }
   win(kind) {
     const w = this.windows[kind];
     return w && !w.isDestroyed() ? w : null;
+  }
+  // The colours of these windows' own buttons and of the window before its page is drawn.
+  colors() {
+    const a = theme.normalize(this.look?.appearance);
+    const { bg, text } = theme.preview(a.theme, '', a.custom);
+    // On Windows the header shows through the buttons, as in the main window.
+    const color = process.platform === 'win32' ? '#00000000' : bg;
+    return { bg, bar: { color, symbolColor: text, height: 30 } };
+  }
+  // The main window's look: its settings and the address of its background picture.
+  setLook(look) {
+    const url = String(look?.background || '');
+    const picture = url.length < 4096 && /^(?:https:\/\/|nexus-art:\/\/|assets\/)/.test(url);
+    this.look = { appearance: theme.normalize(look?.appearance), background: picture ? url : '' };
+    const { bg, bar } = this.colors();
+    for (const w of Object.keys(PAGES).map(kind => this.win(kind))) {
+      if (!w) continue;
+      w.setBackgroundColor?.(bg);
+      w.setTitleBarOverlay?.(bar);
+      w.webContents.send('social-look', this.look);
+    }
+    // The size of the friends window, for the frame of its part of the picture in the settings.
+    const size = this.win('friends')?.getContentBounds?.() || FRIENDS_SIZE;
+    return { width: size.width, height: size.height };
   }
   // Which social window sent an IPC call ('' when none).
   senderKind(event) {
@@ -47,11 +74,12 @@ class SocialWindows {
       existing.focus();
       return existing;
     }
+    const { bg, bar } = this.colors();
     const w = new BrowserWindow({
-      backgroundColor: '#1b2838',
+      backgroundColor: bg,
       autoHideMenuBar: true,
       titleBarStyle: 'hidden',
-      titleBarOverlay: { color: '#171d25', symbolColor: '#aeb6c0', height: 30 },
+      titleBarOverlay: bar,
       icon: this.icon,
       show: false,
       ...options,
@@ -79,8 +107,8 @@ class SocialWindows {
     const main = this.ctx.mainWindow?.();
     const b = main?.getBounds?.();
     const area = screen?.getDisplayMatching?.(b || { x: 0, y: 0, width: 1, height: 1 })?.workArea;
-    const width = 330,
-      height = Math.min(780, area?.height || 780);
+    const { width } = FRIENDS_SIZE;
+    const height = Math.min(FRIENDS_SIZE.height, area?.height || FRIENDS_SIZE.height);
     const x = b && area ? Math.min(b.x + b.width + 8, area.x + area.width - width) : undefined;
     const y = b && area ? Math.max(area.y, Math.min(b.y, area.y + area.height - height)) : undefined;
     this.create('friends', {

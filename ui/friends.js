@@ -143,7 +143,9 @@ function render() {
     error && data ? `<p class="warning">${esc(error)}</p>` : '',
     epic.length && !live ? `<p>${t('Статусы друзей Epic появятся, когда подключится чат Epic.')}</p>` : '',
   ].join('');
-  $('#refresh').classList.toggle('spin', loading);
+  // Only the arrow turns, not the button around it.
+  $('#refresh svg').classList.toggle('spin', loading);
+  $('#refresh').setAttribute('aria-busy', loading);
 }
 
 document.addEventListener('click', async e => {

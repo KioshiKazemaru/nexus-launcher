@@ -327,6 +327,11 @@ test('background: the part of the picture that shows and its zoom are kept and t
   assert.deepEqual([d.x, d.y, d.zoom], [50, 100, 100]);
   const back = T.importData(T.exportData(a)).look.background;
   assert.deepEqual([back.x, back.y, back.zoom], [20, 85, 180]);
+  // The friends window: the same part unless it has its own.
+  assert.equal(a.background.friends, null);
+  const own = T.normalize({ background: { x: 20, friends: { x: 900, zoom: 150 } } });
+  assert.deepEqual(own.background.friends, { x: 100, y: 50, zoom: 150 });
+  assert.deepEqual(T.importData(T.exportData(own)).look.background.friends, own.background.friends);
 });
 
 test('«Своя» is kept when another theme or a community look is chosen, with its accent', async () => {

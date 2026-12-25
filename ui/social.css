@@ -89,6 +89,62 @@ button {
   }
 }
 
+/* The look of the main window (ui/social-look.js): its background picture under the page,
+   with the page's own colour over it as thick as the panels are there. */
+#app-background {
+  position: fixed;
+  inset: calc(-2 * var(--bg-blur, 0px));
+  z-index: -2;
+  background: center / cover no-repeat;
+  filter: blur(var(--bg-blur, 0px));
+  pointer-events: none;
+}
+#app-background[hidden] {
+  display: none;
+}
+#app-background::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background: #000;
+  opacity: var(--bg-shade, 0.35);
+}
+body.has-background {
+  background: #000;
+}
+body.has-background::after {
+  content: '';
+  position: fixed;
+  inset: 0;
+  z-index: -1;
+  background: var(--bg);
+  pointer-events: none;
+}
+/* The status colours of Steam are for dark windows. */
+body[data-theme-base='light'] {
+  --online: #0b6390;
+  --ingame: #3f6b00;
+  --ingame-text: #4a7300;
+  --offline: #5f666e;
+}
+body.reduce-motion *,
+body.reduce-motion *::before,
+body.reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+/* The system draws the list of a drop-down on its own, with nothing under it. */
+select option {
+  background: var(--theme-bg, #23262e);
+  color: var(--text);
+}
+.friends-list,
+.messages {
+  scrollbar-width: thin;
+  scrollbar-color: #4a515d transparent;
+}
+
 /* avatars with the status frame */
 .avatar {
   flex: none;
@@ -579,8 +635,21 @@ button.link:hover {
 .friends-tabs button {
   flex: 1;
   padding: 7px 0;
+  background: none;
   color: var(--muted);
+  border: 0;
   border-bottom: 2px solid transparent;
+}
+.friends-tabs button:hover {
+  color: var(--text);
+}
+#refresh {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  padding: 0;
 }
 .friends-tabs button.active {
   color: var(--text);

@@ -54,6 +54,7 @@ const channels = [
   'themeGallery',
   'themeGalleryApply',
   'windowColors',
+  'socialLook',
   'autoUpdate',
   'betaUpdates',
   'launchSetting',

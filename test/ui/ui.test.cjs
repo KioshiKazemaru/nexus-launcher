@@ -645,3 +645,57 @@ test(
     }
   }
 );
+
+test(
+  'background: the friends list may show its own part of the picture',
+  { skip: !chromium && 'playwright is not installed' },
+  async () => {
+    const browser = await chromium.launch();
+    try {
+      const p = await browser.newPage({ viewport: { width: 1440, height: 900 } });
+      await p.addInitScript(mockApi);
+      await p.goto(page);
+      await p.waitForTimeout(400);
+      await p.evaluate(() => {
+        // The main process keeps what is saved.
+        api.appearance = async patch => {
+          window.__calls.push(['appearance', patch]);
+          const old = NexusTheme.normalize(state.settings.appearance);
+          state.settings.appearance = {
+            ...old,
+            ...patch,
+            background: { ...old.background, ...patch.background },
+          };
+          return state;
+        };
+        state.settings.appearance = { background: { kind: 'game', game: 'steam:1010', x: 100, zoom: 120 } };
+        openSettings('appearance');
+        applyAppearance();
+        bgNatural = { ...bgNatural, w: 1920, h: 620 };
+      });
+      await p.click('[data-bg-place="friends"]');
+      await p.waitForSelector('#bg-frame:not([hidden])');
+      assert.equal(await p.locator('#bg-same').isDisabled(), true);
+      const pad = await p.locator('#bg-pad').boundingBox();
+      await p.mouse.move(pad.x + pad.width * 0.5, pad.y + pad.height * 0.5);
+      await p.mouse.down();
+      await p.mouse.move(pad.x + pad.width * 0.2, pad.y + pad.height * 0.5, { steps: 4 });
+      await p.mouse.up();
+      await p.waitForFunction(() => window.__calls.some(c => c[0] === 'appearance'));
+      const background = () => p.evaluate(() => state.settings.appearance.background);
+      let b = await background();
+      assert.equal(b.x, 100, 'the main window keeps its part');
+      assert.ok(b.friends.x > 5 && b.friends.x < 25, JSON.stringify(b.friends));
+      assert.equal(b.friends.zoom, 120);
+      const frame = await p.locator('#bg-frame').boundingBox();
+      const middle = (frame.x + frame.width / 2 - pad.x) / pad.width;
+      assert.ok(Math.abs(middle - 0.2) < 0.02, 'the frame is under the pointer: ' + middle);
+      await p.click('#bg-same');
+      await p.waitForFunction(() => state.settings.appearance.background.friends === null);
+      b = await background();
+      assert.deepEqual([b.x, b.zoom], [100, 120]);
+    } finally {
+      await browser.close();
+    }
+  }
+);

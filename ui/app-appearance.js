@@ -110,6 +110,8 @@ function applyAppearance() {
     appearanceBar = colors;
     api.windowColors(JSON.parse(colors)).catch(() => {});
   }
+  // The friends and chat windows wear the same look (ui/social-look.js).
+  sendLook(a, bg);
   // Menu items the user does not need.
   for (const nav of T.HIDEABLE_NAV) {
     const button = document.querySelector(`.topbar nav button.nav[data-page="${nav}"]`);
@@ -117,11 +119,33 @@ function applyAppearance() {
     if (item) item.hidden = a.hiddenNav.includes(nav);
   }
 }
+async function sendLook(a = appearanceNow(), bg = backgroundUrl(a)) {
+  if (demo || !api?.socialLook) return;
+  try {
+    const size = await call('socialLook', { appearance: a, background: bg });
+    if (!size?.width || (size.width === friendsSize.width && size.height === friendsSize.height)) return;
+    friendsSize = size;
+    placeBackground();
+  } catch {}
+}
 // ---- where the background picture sits ------------------------------------------------
 // The picture fills the window («cover») times zoom; x, y choose the part that shows.
 // The settings show the whole picture with a frame of what the window shows; the frame
 // is dragged.
+// The friends window may show another part of it: bgPlace is the one being chosen.
+let bgPlace = 'main'; // main | friends
+let friendsSize = { width: 330, height: 780 };
 let bgNatural = { url: '', w: 0, h: 0 };
+const placeNow = b => {
+  const { x, y, zoom } = (bgPlace === 'friends' && b.friends) || b;
+  return { x, y, zoom };
+};
+const placePatch = patch => ({
+  background:
+    bgPlace === 'friends' ? { friends: { ...placeNow(appearanceNow().background), ...patch } } : patch,
+});
+// The friends window may have changed its size while it was in front.
+addEventListener('focus', () => bgPlace === 'friends' && $('#bg-pad') && sendLook());
 function loadBackgroundSize(url) {
   bgNatural = { url, w: 0, h: 0 };
   const img = new Image();
@@ -132,10 +156,14 @@ function loadBackgroundSize(url) {
   };
   img.src = url;
 }
-function backgroundGeometry(b) {
+function backgroundGeometry(b, friends = false) {
   const layer = $('#app-background');
   if (!layer || !bgNatural.w) return null;
-  const r = layer.getBoundingClientRect();
+  // The picture is larger than the window by the blur of its edges.
+  const edge = 4 * appearanceNow().background.blur;
+  const r = friends
+    ? { width: friendsSize.width + edge, height: friendsSize.height + edge }
+    : layer.getBoundingClientRect();
   const W = r.width || innerWidth,
     H = r.height || innerHeight;
   const s = Math.max(W / bgNatural.w, H / bgNatural.h) * (b.zoom / 100);
@@ -153,6 +181,13 @@ function placeBackground() {
   const g = backgroundGeometry(b);
   layer.style.backgroundSize = g ? `${g.w}px ${g.h}px` : '';
   layer.style.backgroundPosition = `${b.x}% ${b.y}%`;
+  placeFrame(b);
+}
+function placeFrame(b) {
+  const place = placeNow(b);
+  const g = backgroundGeometry(place, bgPlace === 'friends');
+  const same = $('#bg-same');
+  if (same) same.disabled = !b.friends;
   const pad = $('#bg-pad'),
     frame = $('#bg-frame');
   if (!pad || !frame) return;
@@ -161,8 +196,8 @@ function placeBackground() {
   frame.hidden = false;
   frame.style.width = g.fw * 100 + '%';
   frame.style.height = g.fh * 100 + '%';
-  frame.style.left = (1 - g.fw) * b.x + '%';
-  frame.style.top = (1 - g.fh) * b.y + '%';
+  frame.style.left = (1 - g.fw) * place.x + '%';
+  frame.style.top = (1 - g.fh) * place.y + '%';
   pad.classList.toggle('fits', g.fw > 0.99 && g.fh > 0.99);
 }
 let placeQueued = false;
@@ -177,7 +212,7 @@ addEventListener('resize', () => {
 // The frame's centre follows the pointer; the part of the picture under it shows.
 function padPosition(e) {
   const pad = $('#bg-pad');
-  const g = backgroundGeometry(appearanceNow().background);
+  const g = backgroundGeometry(placeNow(appearanceNow().background), bgPlace === 'friends');
   if (!pad || !g) return null;
   const r = pad.getBoundingClientRect();
   const axis = (p, size) =>
@@ -190,18 +225,18 @@ document.addEventListener('pointerdown', e => {
   if (!pad || demo) return;
   pad.setPointerCapture(e.pointerId);
   padDrag = padPosition(e);
-  if (padDrag) previewAppearance({ background: padDrag });
+  if (padDrag) previewAppearance(placePatch(padDrag));
 });
 document.addEventListener('pointermove', e => {
   if (!padDrag) return;
   padDrag = padPosition(e) || padDrag;
-  previewAppearance({ background: padDrag });
+  previewAppearance(placePatch(padDrag));
 });
 document.addEventListener('pointerup', () => {
   if (!padDrag) return;
   const p = padDrag;
   padDrag = null;
-  run(() => saveAppearance({ background: p }, { rerender: false }));
+  run(() => saveAppearance(placePatch(p), { rerender: false }));
 });
 // A page whose menu item is hidden is not opened at start: the library instead.
 const PAGE_MENU = {
@@ -320,7 +355,27 @@ function backgroundPad(a) {
   const url = backgroundUrl(a);
   if (!url) return '';
   setTimeout(placeBackground, 0);
-  return `<div class="bg-place"><div class="bg-pad" id="bg-pad" style="background-image:url(&quot;${esc(url.replace(/["\\]/g, ''))}&quot;)" title="${t('Перетащите рамку: то, что внутри, видно в окне')}"><span id="bg-frame" hidden></span></div><div><p class="hint">${t('Перетащите рамку: то, что внутри, видно в окне. «Увеличение» делает рамку меньше — её можно двигать по всей картинке.')}</p><p class="hint bg-fits">${t('Картинка целиком помещается в окно — увеличьте её, чтобы выбрать часть.')}</p><button class="ghost" id="bg-center" ${demo ? 'disabled' : ''}>${t('По центру')}</button></div></div>`;
+  const friends = bgPlace === 'friends';
+  const which = [
+    ['main', t('Окно Nexus')],
+    ['friends', t('Список друзей')],
+  ]
+    .map(
+      ([id, name]) =>
+        `<button type="button" class="ghost" data-bg-place="${id}" aria-pressed="${bgPlace === id}">${name}</button>`
+    )
+    .join('');
+  const hint = friends
+    ? t(
+        'Рамка показывает, какая часть картинки видна в списке друзей. Пока вы её не сдвинули, она такая же, как в окне Nexus.'
+      )
+    : t(
+        'Перетащите рамку: то, что внутри, видно в окне. «Увеличение» делает рамку меньше — её можно двигать по всей картинке.'
+      );
+  const extra = friends
+    ? ` <button class="ghost" id="bg-same" ${demo || !a.background.friends ? 'disabled' : ''}>${t('Как в окне Nexus')}</button> <button class="ghost" id="bg-friends" ${demo ? 'disabled' : ''}>${t('Открыть список друзей')}</button>`
+    : '';
+  return `<div class="bg-which" role="group" aria-label="${t('Где видна картинка')}">${which}</div><div class="bg-place"><div class="bg-pad" id="bg-pad" style="background-image:url(&quot;${esc(url.replace(/["\\]/g, ''))}&quot;)" title="${t('Перетащите рамку: то, что внутри, видно в окне')}"><span id="bg-frame" hidden></span></div><div><p class="hint">${hint}</p><p class="hint bg-fits">${t('Картинка целиком помещается в окно — увеличьте её, чтобы выбрать часть.')}</p><button class="ghost" id="bg-center" ${demo ? 'disabled' : ''}>${t('По центру')}</button>${extra}</div></div>`;
 }
 // The game of the background: a field that searches the library as you type.
 function pickerGames() {
@@ -372,7 +427,7 @@ function appearanceBackgroundCard(a) {
   const sliders =
     b.kind === 'none'
       ? ''
-      : `${backgroundPad(a)}<div class="appearance-fields">${rangeField('zoom', t('Увеличение'), b.zoom, 100, 300, 5, '%')}${rangeField('blur', t('Размытие'), b.blur, 0, 30, 1, ' px')}${rangeField('shade', t('Затемнение картинки'), b.shade, 0, 90, 5, '%')}${rangeField('panels', t('Прозрачность панелей'), b.panels, 0, 80, 5, '%')}</div>`;
+      : `${backgroundPad(a)}<div class="appearance-fields">${rangeField('zoom', t('Увеличение'), placeNow(b).zoom, 100, 300, 5, '%')}${rangeField('blur', t('Размытие'), b.blur, 0, 30, 1, ' px')}${rangeField('shade', t('Затемнение картинки'), b.shade, 0, 90, 5, '%')}${rangeField('panels', t('Прозрачность панелей'), b.panels, 0, 80, 5, '%')}</div>`;
   return `<section class="settings-card appearance-card"><h3>${t('Фон')}</h3><p>${t('Картинка за интерфейсом Nexus: своя или обложка игры из библиотеки.')}</p><div class="appearance-fields">${selectField(
     'bgKind',
     t('Фон'),
@@ -513,15 +568,17 @@ function previewAppearance(patch) {
   };
   applyAppearance();
 }
-const BG_KEYS = ['blur', 'shade', 'panels', 'zoom'];
+const BG_KEYS = ['blur', 'shade', 'panels'];
 const RESIZING = ['scale', 'fontScale'];
 const CUSTOM_KEYS = { customHue: 'hue', customSat: 'sat', customSurface: 'surface' };
 const rangePatch = (key, value) =>
-  BG_KEYS.includes(key)
-    ? { background: { [key]: value } }
-    : CUSTOM_KEYS[key]
-      ? { custom: { ...T.normalize(state.settings?.appearance).custom, [CUSTOM_KEYS[key]]: value } }
-      : { [key]: value };
+  key === 'zoom'
+    ? placePatch({ zoom: value })
+    : BG_KEYS.includes(key)
+      ? { background: { [key]: value } }
+      : CUSTOM_KEYS[key]
+        ? { custom: { ...T.normalize(state.settings?.appearance).custom, [CUSTOM_KEYS[key]]: value } }
+        : { [key]: value };
 
 document.addEventListener('input', e => {
   const el = e.target;
@@ -625,7 +682,17 @@ document.addEventListener('click', e =>
     if (el.id === 'gallery-refresh') return loadThemeGallery(true);
     if (el.id === 'gallery-share')
       return call('openLink', 'https://github.com/KioshiKazemaru/nexus-launcher/blob/beta/themes/README.md');
-    if (el.id === 'bg-center') return saveAppearance({ background: { x: 50, y: 50 } }, { rerender: false });
+    if (el.id === 'bg-center') return saveAppearance(placePatch({ x: 50, y: 50 }), { rerender: false });
+    if (el.dataset.bgPlace) {
+      bgPlace = el.dataset.bgPlace;
+      sendLook();
+      return render();
+    }
+    if (el.id === 'bg-same') return saveAppearance({ background: { friends: null } });
+    if (el.id === 'bg-friends') {
+      await call('openFriendsWindow');
+      return sendLook();
+    }
     if (el.id === 'appearance-image') {
       state = await call('appearanceImage');
       applyAppearance();
