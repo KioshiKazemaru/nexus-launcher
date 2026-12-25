@@ -94,7 +94,7 @@ async function requestNews(id) {
 function newsDate(t) {
   return new Date(t).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'long', year: 'numeric' });
 }
-// A post without its own picture (news from other sites) shows the game's Steam header.
+// A post without its own picture shows the game's Steam header.
 function newsImage(x) {
   return (
     safeImage(x.image) || (/^\d+$/.test(String(x.appId || '')) ? `nexus-art://steam/${x.appId}/header` : '')
@@ -102,7 +102,7 @@ function newsImage(x) {
 }
 function newsItem(x, withGame = false) {
   const img = newsImage(x);
-  return `<article class="news-item ${x.patch ? 'patch' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div><small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${withGame && x.game ? `<button class="link" data-detail="${esc(x.gameId)}">${esc(x.game)}</button> · ` : ''}${esc(newsDate(x.date))}${x.source ? ' · ' + esc(x.source) : ''}</small><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p>${x.url ? `<button class="link" data-open-link="${esc(x.url)}">${t('Читать полностью')} ↗</button>` : ''}</div></article>`;
+  return `<article class="news-item ${x.patch ? 'patch' : ''}">${img ? `<img src="${esc(img)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : ''}<div><small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${withGame && x.game ? `<button class="link" data-detail="${esc(x.gameId)}">${esc(x.game)}</button> · ` : ''}${esc(newsDate(x.date))}</small><h3>${esc(x.title)}</h3><p>${esc(x.text)}</p><button class="link" data-news-open="${esc(x.id)}" data-news-url="${esc(x.url)}">${t('Читать полностью')}</button></div></article>`;
 }
 function newsBox(g) {
   if (demo) return '';
@@ -263,10 +263,118 @@ function newsShelf() {
   return `<div class="shelf-title"><h2>${t('Что нового')}</h2><button class="link" data-page="news">${t('Все новости')} →</button></div><div class="news-shelf news-rail" data-rail-key="news">${list
     .map(
       x =>
-        `<button class="news-card" data-open-link="${esc(x.url)}">${newsImage(x) ? `<img src="${esc(newsImage(x))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="news-card-game">${esc(x.game)}</span>`}<small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${esc(x.game)} · ${esc(new Date(x.date).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }))}</small><strong>${esc(x.title)}</strong></button>`
+        `<button class="news-card" data-news-open="${esc(x.id)}" data-news-url="${esc(x.url)}">${newsImage(x) ? `<img src="${esc(newsImage(x))}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="news-card-game">${esc(x.game)}</span>`}<small>${x.patch ? `<b class="news-tag">${t('ОБНОВЛЕНИЕ')}</b> ` : ''}${esc(x.game)} · ${esc(new Date(x.date).toLocaleDateString(I18N.locale(), { day: 'numeric', month: 'short' }))}</small><strong>${esc(x.title)}</strong></button>`
     )
     .join('')}</div>`;
 }
+// ---- the news window over the page, like the one of Steam's library ----------------------
+const NEWS_KINDS = {
+  news: t('НОВОСТЬ'),
+  patch: t('НЕБОЛЬШОЕ ОБНОВЛЕНИЕ'),
+  update: t('ОБНОВЛЕНИЕ'),
+  major: t('КРУПНОЕ ОБНОВЛЕНИЕ'),
+  dlc: t('ДОПОЛНЕНИЕ'),
+  sale: t('СКИДКИ'),
+};
+let newsOpen = { list: [], index: 0 };
+// The posts the opened one stands among: the shelf and the news page, or the game's page.
+function newsAround(id) {
+  const lists = [newsState.get(librarySelection)?.items, newsFeedState.list].filter(Array.isArray);
+  if (page !== 'library' || !librarySelection) lists.reverse();
+  return lists.find(l => l.some(x => x.id === id)) || [];
+}
+const closeNews = () => $('#news-view')?.open && $('#news-view').close();
+// It covers the page only, as in Steam: the menu, the list of games and the footer stay in use.
+function placeNews() {
+  const dlg = $('#news-view');
+  if (!dlg?.open) return;
+  const r = $('#main').getBoundingClientRect();
+  for (const [name, v] of Object.entries({ left: r.left, top: r.top, width: r.width, height: r.height }))
+    dlg.style[name] = v + 'px';
+}
+function newsKey(e) {
+  if (!$('#news-view')?.open || document.querySelector('dialog:modal')) return;
+  const step = { ArrowLeft: -1, ArrowRight: 1 }[e.key];
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    e.stopPropagation();
+    closeNews();
+  } else if (step && !e.target.closest?.('input, textarea, select, video')) newsStep(step);
+}
+function newsDialog() {
+  let dlg = $('#news-view');
+  if (dlg) return dlg;
+  dlg = document.createElement('dialog');
+  dlg.id = 'news-view';
+  dlg.className = 'news-view';
+  dlg.addEventListener('click', newsClick);
+  // A closed post must not go on playing its video unseen.
+  dlg.addEventListener('close', () => (dlg.innerHTML = ''));
+  // A game without the art of its page: the post begins with its title.
+  dlg.addEventListener('error', e => e.target.matches?.('.news-post-header') && e.target.remove(), true);
+  document.addEventListener('keydown', newsKey, true);
+  document.addEventListener('pointerdown', e => dlg.contains(e.target) || closeNews(), true);
+  new ResizeObserver(placeNews).observe($('#main'));
+  document.body.append(dlg);
+  return dlg;
+}
+function openNews(id) {
+  const list = newsAround(id);
+  if (!list.length) return;
+  hideHover();
+  hideLibraryHover();
+  newsOpen = { list, index: list.findIndex(x => x.id === id) };
+  const dlg = newsDialog();
+  drawNews();
+  if (!dlg.open) dlg.show();
+  placeNews();
+  dlg.querySelector('.news-view-scroll').focus();
+}
+function newsPost(x) {
+  // Without a banner of its own, the wide art of the game: a card's picture would be cut.
+  const header = safeImage(x.header) || `nexus-art://steam/${Number(x.appId)}/hero`;
+  const year = new Date(x.date).getFullYear() !== new Date().getFullYear();
+  const date = new Date(x.date).toLocaleDateString(I18N.locale(), {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'long',
+    ...(year ? { year: 'numeric' } : {}),
+  });
+  return `<article class="news-post"><img class="news-post-back" src="${esc(header)}" alt="" referrerpolicy="no-referrer"><img class="news-post-header" src="${esc(header)}" alt="" referrerpolicy="no-referrer"><div class="news-post-head"><small><b>${NEWS_KINDS[x.kind] || NEWS_KINDS.news}</b> ${t('ОПУБЛИКОВАНО')} <span>${esc(date)}</span></small><h1>${esc(x.title)}</h1>${x.subtitle ? `<p>${esc(x.subtitle)}</p>` : ''}</div><div class="news-post-body">${SteamNews.toHtml(x.body, { video: t('Смотреть видео на YouTube') })}</div><div class="news-post-foot"><button type="button" class="link" data-news-link="${esc(x.url)}">${t('Открыть на сайте Steam')}</button></div></article>`;
+}
+function drawNews() {
+  const { list, index } = newsOpen;
+  const x = list[index];
+  const gameId = x.gameId || librarySelection || '';
+  const name = x.game || activeGames().find(g => g.id === gameId)?.name || '';
+  const side = (step, label, sign, off) =>
+    `<button type="button" data-news-step="${step}" ${off ? 'disabled' : ''} aria-label="${label}" title="${label}">${sign}</button>`;
+  $('#news-view').innerHTML =
+    `<div class="news-view-scroll" tabindex="-1"><div class="news-view-row">${newsPost(x)}<div class="news-view-side"><button type="button" class="news-view-close" data-news-close aria-label="${t('Закрыть')}" title="${t('Закрыть')}">✕</button>${side(-1, t('Предыдущая новость'), '▲', index === 0)}${side(1, t('Следующая новость'), '▼', index === list.length - 1)}${gameId ? `<button type="button" class="news-view-game" data-news-game="${esc(gameId)}" aria-label="${esc(name)}" title="${esc(name)}"><img src="nexus-art://steam/${Number(x.appId)}/header" alt=""></button>` : ''}</div></div></div>`;
+}
+function newsStep(step) {
+  const next = newsOpen.index + step;
+  if (!newsOpen.list[next]) return;
+  newsOpen.index = next;
+  drawNews();
+  $('#news-view .news-view-scroll').focus();
+}
+function newsClick(e) {
+  const dlg = $('#news-view');
+  const el = e.target.closest('button');
+  // Beside the post: closes, as in Steam.
+  if (!el) return e.target.closest('.news-post') ? undefined : dlg.close();
+  const { newsStep: step, newsLink, newsGame, newsClose } = el.dataset;
+  if (step) return newsStep(Number(step));
+  if (newsClose === undefined && !newsLink && !newsGame) return;
+  closeNews();
+  if (newsLink) run(() => call('openLink', newsLink));
+  else if (newsGame) showDetail(newsGame, true);
+}
+document.addEventListener('click', e => {
+  const el = e.target.closest?.('[data-news-open]');
+  if (el) openNews(el.dataset.newsOpen);
+});
 // The profile is loaded for a set of connected accounts (accounts): when the set changes
 // (a sign-in that finished after the profile was opened, a new account) it loads again.
 let profileState = { loading: false, data: null, error: '', accounts: '' };

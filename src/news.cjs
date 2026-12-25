@@ -1,42 +1,29 @@
 'use strict';
 const { t } = require('../ui/i18n.js');
-// News and patch notes of games (Steam's public news feed, no key needed):
-// the game page shows the game's news, the library "Что нового" — news of
-// the games played recently.
+const { imageUrl } = require('../ui/steam-news.js');
+// News and patch notes of games, as Steam's own library shows them: the posts of the
+// game's developers with their pictures and translations (no key needed). Press articles,
+// which Steam's public news feed mixes in, are not here.
 
-const CLAN_IMAGES = 'https://clan.akamai.steamstatic.com/images/';
+// Steam's numbers of languages: 0 English, 8 Russian.
+const LANGUAGES = { english: 0, russian: 8 };
 
-function newsUrl(appId, count = 10) {
-  const u = new URL('https://api.steampowered.com/ISteamNews/GetNewsForApp/v2/');
+function newsUrl(appId, count = 10, language = 'russian') {
+  const u = new URL('https://store.steampowered.com/events/ajaxgetadjacentpartnerevents/');
   u.search = new URLSearchParams({
     appid: String(appId),
-    count: String(count),
-    maxlength: '0',
-    format: 'json',
+    count_before: '0',
+    count_after: String(count),
+    lang_list: [...new Set([LANGUAGES[language] ?? 0, 0])].join('_'),
   });
   return u.href;
-}
-
-// The first picture of a post: {STEAM_CLAN_IMAGE}/… or [img]https://…[/img] or <img src="…">.
-function firstImage(text) {
-  const s = String(text || '');
-  const clan = /\{STEAM_CLAN_IMAGE\}\/([\w./-]+\.(?:png|jpe?g|gif|webp))/i.exec(s);
-  if (clan) return CLAN_IMAGES + clan[1];
-  const m = /\[img\]\s*(https:\/\/[^\s[\]"]+)\s*\[\/img\]|<img[^>]+src=["'](https:\/\/[^"']+)["']/i.exec(s);
-  const url = m?.[1] || m?.[2] || '';
-  try {
-    const u = new URL(url);
-    return u.protocol === 'https:' && /(^|\.)steamstatic\.com$/.test(u.hostname) ? u.href : '';
-  } catch {
-    return '';
-  }
 }
 
 // BBCode / HTML of a post → plain text (paragraphs kept), at most `max` characters.
 function plainText(text, max = 600) {
   const s = String(text || '')
     .replace(/<(script|style)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/\{STEAM_CLAN_IMAGE\}\/\S+/g, ' ')
+    .replace(/\{STEAM_CLAN_(?:LOC_)?IMAGE\}\/\S+/g, ' ')
     .replace(/\[img\][\s\S]*?\[\/img\]/gi, ' ')
     .replace(/\[\/?img[^\]]*\]/gi, ' ')
     .replace(/\[(?:previewyoutube|video)[^\]]*\][\s\S]*?\[\/(?:previewyoutube|video)\]/gi, ' ')
@@ -57,40 +44,58 @@ function plainText(text, max = 600) {
   return s.length > max ? s.slice(0, max).replace(/\s+\S*$/, '') + '…' : s;
 }
 
-const isPatch = item =>
-  (Array.isArray(item?.tags) && item.tags.includes('patchnotes')) ||
-  /patch|update|hotfix|обновлени|исправлени/i.test(String(item?.title || ''));
+// Steam's kinds of posts: 12 a small update, 13 an update, 14 a major one, 15 a DLC, 20 a sale.
+const KINDS = { 12: 'patch', 13: 'update', 14: 'major', 15: 'dlc', 20: 'sale' };
+const isNumber = v => /^\d{1,20}$/.test(String(v || ''));
 
-// GetNewsForApp → [{ id, title, url, date (ms), source, patch, text, image }].
-function parseNews(json, appId) {
-  const items = json?.appnews?.newsitems;
-  if (!Array.isArray(items)) throw Error(t('Steam не отдал новости'));
-  return items
-    .filter(x => x && typeof x.title === 'string' && Number(x.date) > 0)
-    .map(x => {
-      // The feed's own links point to steamstore-a.akamaihd.net/news/externalpost/…,
-      // which Nexus does not open; every post (Steam's and the press's) has a page
-      // on the Steam store's news hub.
-      let url = '';
-      if (/^\d{1,20}$/.test(String(x.gid || '')) && /^\d{1,10}$/.test(String(appId)))
-        url = `https://store.steampowered.com/news/app/${appId}/view/${x.gid}`;
-      else
-        try {
-          const u = new URL(String(x.url || ''));
-          if (u.protocol === 'https:') url = u.href;
-        } catch {}
-      return {
-        id: String(x.gid || x.date),
-        appId: Number(appId),
-        title: x.title.slice(0, 200),
-        url,
-        date: Number(x.date) * 1000,
-        source: String(x.feedlabel || x.author || '').slice(0, 80),
-        patch: isPatch(x),
-        text: plainText(x.contents),
-        image: firstImage(x.contents),
-      };
-    });
+function parseData(text) {
+  try {
+    return JSON.parse(text) || {};
+  } catch {
+    return {};
+  }
+}
+// One event of Steam → { id, title, subtitle, url, date (ms), kind, patch, text, body, image, header }.
+function parseEvent(e, appId, lang) {
+  const post = e.announcement_body || {};
+  const data = parseData(e.jsondata);
+  // Texts and pictures come as lists by language; without a translation, the English one.
+  const localized = key => {
+    const list = Array.isArray(data[key]) ? data[key] : [];
+    const v = list[lang] || list[0] || '';
+    return typeof v === 'string' ? v : '';
+  };
+  const picture = key => {
+    const file = localized(key);
+    return /^[\w-]+\.\w+$/.test(file) && isNumber(post.clanid)
+      ? imageUrl(`{STEAM_CLAN_IMAGE}/${post.clanid}/${file}`)
+      : '';
+  };
+  const body = String(post.body || '').slice(0, 60000);
+  const subtitle = localized('localized_subtitle').slice(0, 400);
+  const kind = KINDS[e.event_type] || 'news';
+  return {
+    id: String(e.gid),
+    appId: Number(appId),
+    title: String(post.headline || e.event_name || '').slice(0, 200),
+    subtitle,
+    url: `https://store.steampowered.com/news/app/${appId}/view/${e.gid}`,
+    // An event announced ahead of time is dated by its post.
+    date: Math.min(Number(e.rtime32_start_time) || Infinity, Number(post.posttime) || Infinity) * 1000,
+    kind,
+    patch: ['patch', 'update', 'major'].includes(kind),
+    text: subtitle || localized('localized_summary').slice(0, 400) || plainText(body),
+    body,
+    image: picture('localized_capsule_image') || picture('localized_title_image'),
+    header: picture('localized_title_image'),
+  };
+}
+function parseNews(json, appId, language = 'russian') {
+  if (!Array.isArray(json?.events)) throw Error(t('Steam не отдал новости'));
+  return json.events
+    .filter(e => e && isNumber(e.gid) && !e.hidden && !e.announcement_body?.hidden)
+    .map(e => parseEvent(e, appId, LANGUAGES[language] ?? 0))
+    .filter(x => x.title && Number.isFinite(x.date) && x.date <= Date.now() + 3600 * 1000);
 }
 
 // News of several games, newest first, without duplicates.
@@ -103,4 +108,4 @@ function mergeFeeds(lists, max = 40) {
     .slice(0, max);
 }
 
-module.exports = { newsUrl, parseNews, plainText, firstImage, mergeFeeds, CLAN_IMAGES };
+module.exports = { newsUrl, parseNews, plainText, mergeFeeds };

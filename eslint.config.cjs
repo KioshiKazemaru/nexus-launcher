@@ -41,6 +41,8 @@ const browser = {
   structuredClone: 'readonly',
   // ui/i18n.js, loaded before the other scripts of every page.
   I18N: 'readonly',
+  // ui/steam-news.js: the text of a Steam post.
+  SteamNews: 'readonly',
   t: 'readonly',
   plural: 'readonly',
 };

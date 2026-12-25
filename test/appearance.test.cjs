@@ -170,6 +170,27 @@ test('the override sheet: rules, !important and @media', () => {
   assert.match(css, /@media \(max-width: 900px\)\{\.c\{border-color:#[0-9a-f]{6}\}\}/);
 });
 
+test('Big Picture: solid over the window with a background picture, dark in a light theme', () => {
+  const sheets = [
+    {
+      cssRules: ['.bigpicture', '.panel'].map(selectorText => ({
+        selectorText,
+        style: Object.assign(['background-color'], {
+          getPropertyValue: p => (p === 'background-color' ? '#171d25' : ''),
+          getPropertyPriority: () => '',
+        }),
+      })),
+    },
+  ];
+  const look = { background: { panels: 40 } };
+  const steam = T.buildCss(sheets, T.options(look, { backgroundOn: true }));
+  assert.match(steam, /\.panel\{background-color:rgba\(23, 29, 37, 0\.6\)\}/);
+  assert.doesNotMatch(steam, /bigpicture/);
+  const light = T.buildCss(sheets, T.options({ ...look, theme: 'light' }, { backgroundOn: true }));
+  assert.match(light, /\.panel/);
+  assert.doesNotMatch(light, /bigpicture/);
+});
+
 test('theme files: the look and the picture travel, personal choices do not', () => {
   const a = T.normalize({
     theme: 'violet',

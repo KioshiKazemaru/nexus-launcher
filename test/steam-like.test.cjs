@@ -270,51 +270,102 @@ test('launch options: cleaned, split with quotes, Steam link', () => {
   assert.equal(lo.optionsFor({}, 'a'), '');
 });
 
-test('news: plain text, the first picture, patch notes, merged feeds', () => {
-  const json = {
-    appnews: {
-      newsitems: [
-        {
-          gid: '1',
-          title: 'Patch 1.2',
-          url: 'https://steamstore-a.akamaihd.net/news/externalpost/x/1',
-          feedlabel: 'Community Announcements',
-          date: 1700000000,
-          contents:
-            '{STEAM_CLAN_IMAGE}/123/abc.png [h1]Изменения[/h1][list][*]Быстрее[*]Меньше ошибок[/list]<script>x</script> &amp; ещё',
-          tags: ['patchnotes'],
-        },
-        {
-          gid: 'x2',
-          title: 'Скидка',
-          url: 'javascript:alert(1)',
-          date: 1700001000,
-          contents: '[img]https://evil.test/a.png[/img]Текст',
-        },
-        { title: 'без даты' },
-      ],
+test('news: posts of Steam in the chosen language, kinds, pictures, merged feeds', () => {
+  const at = 1700000000;
+  const event = (gid, more = {}, post = {}, data = {}) => ({
+    gid,
+    event_type: 13,
+    event_name: 'Patch ' + gid,
+    rtime32_start_time: at + Number(gid),
+    jsondata: JSON.stringify(data),
+    announcement_body: {
+      clanid: '77',
+      headline: 'Обновление ' + gid,
+      body: '[p]Быстрее[/p]',
+      posttime: at + 9,
+      ...post,
     },
+    ...more,
+  });
+  const list = [];
+  list[0] = 'en.png';
+  list[8] = 'ru.png';
+  const json = {
+    events: [
+      event(
+        '1',
+        {},
+        {},
+        {
+          localized_capsule_image: list,
+          localized_title_image: ['../../evil.png'],
+          localized_subtitle: ['Sub'],
+        }
+      ),
+      event('2', { event_type: 28 }, { headline: '' }),
+      event('3', { hidden: 1 }),
+      event('4', { rtime32_start_time: 9e9 }, { posttime: 9e9 }),
+      event('x'),
+    ],
   };
-  const items = news.parseNews(json, 570);
-  assert.equal(items.length, 2);
-  assert.equal(items[0].image, news.CLAN_IMAGES + '123/abc.png');
-  assert.equal(items[0].patch, true);
-  assert.match(items[0].text, /Изменения\n+• Быстрее\n• Меньше ошибок/);
-  assert.doesNotMatch(items[0].text, /<|\[/);
-  assert.match(items[0].text, /& ещё/);
-  assert.equal(
-    items[0].url,
-    'https://store.steampowered.com/news/app/570/view/1',
-    'the store news page, not the akamaihd link Nexus does not open'
+  const items = news.parseNews(json, 570, 'russian');
+  assert.deepEqual(
+    items.map(x => x.id),
+    ['1', '2'],
+    'hidden, future and broken posts are left out'
   );
-  assert.equal(items[1].url, '', 'only https links');
-  assert.equal(items[1].image, '', 'pictures only from Steam');
-  assert.equal(news.plainText('слово '.repeat(200), 50).length <= 51, true);
+  assert.equal(items[0].title, 'Обновление 1');
+  assert.equal(items[0].image, 'https://clan.akamai.steamstatic.com/images/77/ru.png');
+  assert.equal(items[0].header, '');
+  assert.equal(news.parseNews(json, 570, 'english')[0].image.split('/').pop(), 'en.png');
+  assert.equal(items[0].subtitle, 'Sub', 'no translation: the English one');
+  assert.equal(items[0].patch, true);
+  assert.deepEqual(
+    [items[1].kind, items[1].patch, items[1].title, items[1].text],
+    ['news', false, 'Patch 2', 'Быстрее']
+  );
+  assert.equal(items[0].url, 'https://store.steampowered.com/news/app/570/view/1');
+  assert.match(news.newsUrl(570, 4, 'russian'), /appid=570&.*count_after=4&lang_list=8_0$/);
+  assert.match(news.newsUrl(570, 4, 'english'), /lang_list=0$/);
+  assert.ok(news.plainText('слово '.repeat(200), 50).length <= 51);
   assert.deepEqual(
     news.mergeFeeds([items, [items[1]]]).map(x => x.id),
-    ['x2', '1']
+    ['2', '1']
   );
   assert.throws(() => news.parseNews({}), /не отдал/);
+});
+
+test('the text of a Steam post: known marks become elements, everything else stays text', () => {
+  const { toHtml } = require('../ui/steam-news.js');
+  assert.equal(toHtml('[h2]A[/h2]\n[b]x[/b] <script>'), '<h3>A</h3><b>x</b> &lt;script&gt;');
+  assert.equal(toHtml('Fixed a crash [RytoEX] [/b][constructor]'), 'Fixed a crash [RytoEX] [constructor]');
+  assert.equal(toHtml('[list][*]a\n[*]b[/list]'), '<ul><li>a</li><li>b</li></ul>');
+  assert.equal(toHtml('[b][i]x[/b]y'), '<b><i>x</i></b>y', 'always closed in order');
+  assert.equal(toHtml('a[hr]b[hr][/hr]c'), 'a<hr>b<hr>c');
+  assert.match(
+    toHtml('[img]{STEAM_CLAN_IMAGE}/1/a.png[/img]'),
+    /^<img src="https:\/\/clan\.akamai\.steamstatic\.com\/images\/1\/a\.png"/
+  );
+  assert.match(toHtml('[img src="{STEAM_CLAN_IMAGE}/1/a.png"][/img]'), /images\/1\/a\.png/);
+  assert.equal(toHtml('[img]https://evil.test/a.png[/img]'), '');
+  assert.match(
+    toHtml('[url=https://a.test/?q="x]go[/url]'),
+    /data-news-link="https:\/\/a\.test\/\?q=%22x">go<\/button>/
+  );
+  assert.equal(toHtml('[url=javascript:alert(1)]go[/url]'), 'go');
+  assert.match(
+    toHtml('See https://a.test/b.'),
+    /^See <button[^>]*data-news-link="https:\/\/a\.test\/b">https:\/\/a\.test\/b<\/button>\.$/
+  );
+  assert.match(toHtml('[url]https://a.test/[/url]'), />https:\/\/a\.test\/<\/button>/);
+  assert.match(
+    toHtml('[previewyoutube=hcfQbzCHVvk;full][/previewyoutube]', { video: 'Видео' }),
+    /watch\?v=hcfQbzCHVvk">▶ Видео/
+  );
+  assert.match(
+    toHtml('[dynamiclink href="https://store.steampowered.com/app/1/"][/dynamiclink]'),
+    /data-news-link/
+  );
 });
 
 test('Workshop: installed items of a Steam game with titles and pictures', async () => {

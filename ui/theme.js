@@ -411,14 +411,20 @@
       );
     });
   const LIGHT_PANELS = /store-hover|store-list-preview|data-theme-base=["']light/;
-  function buildCss(sheets, o) {
-    if (!o) return '';
+  function buildCss(sheets, look) {
+    if (!look) return '';
     const out = [];
     const walk = (rules, into) => {
       for (const rule of rules) {
         if (rule.style && rule.selectorText) {
           const decls = [];
           const st = rule.style;
+          // Big Picture covers the whole window: the page must not show through it. Its text
+          // lies on dark pictures, so it stays dark in a light theme, as in Steam. The window
+          // of a post (.news-view) too.
+          const own = /bigpicture|\.bp-|\.news-(?:view|post|video|spoiler)/.test(rule.selectorText);
+          if (own && look.theme.base === 'light') continue;
+          const o = own ? { ...look, panels: 1 } : look;
           const important = p => (st.getPropertyPriority(p) ? ' !important' : '');
           // The room of the window's own buttons keeps its size in the compact density.
           const keepSize = /native-window|mac-window/.test(rule.selectorText);

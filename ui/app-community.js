@@ -289,6 +289,8 @@ function windowCallOf(el) {
   const d = el?.dataset;
   if (!d || el.disabled) return null;
   if (d.openLink) return ['openLinkWindow', d.openLink];
+  if (d.newsUrl) return ['openLinkWindow', d.newsUrl];
+  if (d.newsLink) return ['openLinkWindow', d.newsLink];
   if (d.workshopItem) return ['openWorkshop', { id: d.workshopItem, window: true }];
   if (d.workshopApp) return ['openWorkshop', { appId: d.workshopApp, window: true }];
   if (d.menuAction === 'community') return ['openLinkWindow', COMMUNITY_PAGES[d.section].url];

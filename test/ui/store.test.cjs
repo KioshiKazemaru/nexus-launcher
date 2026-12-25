@@ -358,10 +358,13 @@ function mockStore(options = {}) {
                     title: 'Патч 1.1',
                     url: 'https://store.steampowered.com/news/1',
                     date: Date.now() - 86400000,
-                    source: 'Supergiant',
+                    kind: 'update',
                     patch: true,
                     text: 'Исправления',
+                    subtitle: '',
+                    body: '[h2]Список[/h2][url=https://example.com/]сайт[/url]',
                     image: '',
+                    header: '',
                     game: 'Hades',
                     gameId: 'steam:1145360',
                   },
@@ -1055,6 +1058,37 @@ test(
       assert.equal(await p.evaluate(() => document.activeElement.dataset.bpGame), 'steam:1145360');
       await tap(5);
       assert.match(await bp.locator('.bp-tab.active').textContent(), /Загрузки/);
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.bpTab), 'downloads');
+      // In another window (a game) the same gamepad does nothing here.
+      await p.evaluate(() => (document.hasFocus = () => false));
+      await tap(5);
+      await tap(1);
+      assert.match(await bp.locator('.bp-tab.active').textContent(), /Загрузки/);
+      await p.evaluate(() => delete document.hasFocus);
+      // A download: the game's page can pause it; new data keeps the picture and the focus.
+      const progress = percent =>
+        p.evaluate(percent => {
+          state.progress = {
+            'steam:1145360': { provider: 'steam', state: 'downloading', percent, control: true },
+          };
+          bigPicture.refresh();
+        }, percent);
+      await progress(40);
+      await tap(13);
+      await tap(0);
+      await bp.locator('.bp-progress').waitFor();
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.bpAct), 'pause');
+      await p.evaluate(() => (window.__hero = document.querySelector('.bp-hero')));
+      await progress(41);
+      assert.match(await bp.locator('.bp-progress').textContent(), /41%/);
+      assert.equal(await p.evaluate(() => window.__hero === document.querySelector('.bp-hero')), true);
+      assert.equal(await p.evaluate(() => document.activeElement.dataset.bpAct), 'pause');
+      // A question on top: B answers «Отмена» and the mode stays.
+      await p.evaluate(() => void confirmDialog({ title: 'x' }).then(v => (window.__answer = v)));
+      await tap(1);
+      assert.equal(await p.evaluate(() => window.__answer), false);
+      assert.equal(await bp.locator('.bp-detail').isVisible(), true);
+      await tap(1);
       // Esc leaves the mode; the window left full screen.
       await p.keyboard.press('Escape');
       assert.equal(await bp.isVisible(), false);
@@ -1093,7 +1127,15 @@ test(
       await p.evaluate(() => setPage('news'));
       await p.waitForSelector('.news-item');
       assert.match(await p.locator('.news-item').first().innerText(), /ОБНОВЛЕНИЕ[\s\S]*Патч 1\.1/);
-      await p.click('.news-item [data-open-link]');
+      // The post opens over the page, like in Steam; a link in it leads to its page.
+      await p.click('.news-item [data-news-open]');
+      const post = p.locator('#news-view');
+      assert.match(await post.innerText(), /ОБНОВЛЕНИЕ ОПУБЛИКОВАНО[\s\S]*Патч 1\.1[\s\S]*Список/);
+      await p.keyboard.press('Escape');
+      assert.equal(await post.isVisible(), false);
+      await p.click('.news-item [data-news-open]');
+      await post.locator('.news-post-body [data-news-link]').click();
+      assert.equal(await post.isVisible(), false);
       // Profile: level, statistics, most played.
       await p.evaluate(() => setPage('profile'));
       await p.waitForSelector('.stat-tile');
@@ -1126,7 +1168,7 @@ test(
           .map(c => [c[0], c[1]])
       );
       assert.deepEqual(calls, [
-        ['openLink', 'https://store.steampowered.com/news/1'],
+        ['openLink', 'https://example.com/'],
         ['setLaunchOptions', { id: 'steam:1145360', options: '-novid' }],
         ['openWorkshop', { id: '42' }],
         ['presenceSetting', { name: 'overlayHotkey', value: 'Shift+F1' }],

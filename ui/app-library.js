@@ -1339,6 +1339,7 @@ function render() {
   }
 }
 function showDetail(id, fromLibrary = false) {
+  closeNews();
   hideHover();
   hideLibraryHover();
   // A game of the library opens its library page from the library, its side panel, storage and downloads.
@@ -1798,6 +1799,13 @@ function renderDownloads() {
   if (!el) return;
   const list = Object.entries(state.progress || {});
   if (bar) bar.style.width = '0';
+  // The button's look: at rest, downloading, or waiting (paused, queued, an error).
+  const waiting = ['paused', 'queued', 'scheduled', 'error'];
+  el.closest('.footer-downloads').dataset.state = !list.length
+    ? ''
+    : waiting.includes(list[0][1].state)
+      ? 'waiting'
+      : 'active';
   if (!list.length) {
     el.textContent = t('Нет активных загрузок');
     return;
@@ -1851,6 +1859,7 @@ function lastPage() {
   }
 }
 async function setPage(p) {
+  closeNews();
   rememberPage(p);
   hideHover();
   hideLibraryHover();

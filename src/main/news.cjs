@@ -4,13 +4,14 @@ const { t } = require('../../ui/i18n.js');
 // "Что нового" (games played recently and installed games).
 
 const n = require('../news.cjs');
+const i18n = require('../../ui/i18n.js');
 
 const CACHE_MS = 60 * 60 * 1000;
 
 class NewsService {
   constructor(ctx) {
     this.ctx = ctx;
-    this.cache = new Map(); // app id → { at, list }
+    this.cache = new Map(); // app id and language → { at, list }
   }
   // Steam app id of a library game (Epic-only games have none).
   appId(gameId) {
@@ -19,18 +20,22 @@ class NewsService {
     return /^\d+$/.test(String(id || '')) ? String(id) : '';
   }
   async forApp(appId, count = 10) {
-    const hit = this.cache.get(appId);
+    const language = i18n.steamLanguage();
+    const key = `${appId} ${language}`;
+    const hit = this.cache.get(key);
     if (hit && Date.now() - hit.at < CACHE_MS && hit.list.length >= Math.min(count, hit.count))
       return hit.list;
-    const r = await this.ctx.publicFetch(n.newsUrl(appId, count), { signal: AbortSignal.timeout(30000) });
+    const r = await this.ctx.publicFetch(n.newsUrl(appId, count, language), {
+      signal: AbortSignal.timeout(30000),
+    });
     if (!r.ok)
       throw Error(
         r.status === 429
           ? t('Steam просит подождать с запросами — новости загрузятся чуть позже')
           : `Steam: HTTP ${r.status}`
       );
-    const list = n.parseNews(await r.json(), appId);
-    this.cache.set(appId, { at: Date.now(), list, count });
+    const list = n.parseNews(await r.json(), appId, language);
+    this.cache.set(key, { at: Date.now(), list, count });
     return list;
   }
   async game(gameId) {
