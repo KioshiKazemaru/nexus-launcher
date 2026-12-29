@@ -438,6 +438,7 @@ class ActionsService {
   }
   setHidden({ id, hidden }) {
     collections.setHidden(this.ctx.settings, id, hidden === true);
+    this.ctx.discord?.update(); // a hidden game is not shown to friends
     this.ctx.storage.saveSettings();
     this.ctx.library.rebuild();
   }

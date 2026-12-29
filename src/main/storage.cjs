@@ -59,6 +59,8 @@ const defaults = () => ({
   autoUpdate: true,
   betaUpdates: false,
   hidden: [],
+  privateGames: [], // friends do not see them (main/private-games.cjs)
+  steamPrivate: {}, // Steam account id → its private app ids
   collections: [],
   customPlaytime: {},
   epicPartitions: {},
@@ -88,6 +90,7 @@ const defaults = () => ({
   // Status and notifications (main/presence.cjs), tray, per-game launch options, overlay.
   myStatus: 'online',
   showPlaying: true,
+  showDiscord: true, // the running game in Discord (main/discord.cjs)
   notifyFriendOnline: false,
   notifyFriendGame: true,
   // About whom: 'all' friends or only the 'selected' ones ("steam:<id>", "epic:<id>").

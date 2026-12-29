@@ -10,7 +10,7 @@ let propsDlg = null; // { id, tab }
 const PROPS_TABS = { general: t('Общие'), files: t('Установленные файлы'), dlc: t('Дополнения') };
 
 function propsGeneral(g) {
-  return `<label class="check"><input type="checkbox" data-props-toggle="favorite" ${has('favorites', g.id) ? 'checked' : ''}> ${t('В избранном')}</label><label class="check"><input type="checkbox" data-props-toggle="hide" ${g.hidden ? 'checked' : ''}> ${t('Скрыть игру в библиотеке')}</label>${launchOptionsBox(g)}${trackProcessBox(g)}${collectionsBox(g)}`;
+  return `<label class="check"><input type="checkbox" data-props-toggle="favorite" ${has('favorites', g.id) ? 'checked' : ''}> ${t('В избранном')}</label><label class="check"><input type="checkbox" data-props-toggle="hide" ${g.hidden ? 'checked' : ''}> ${t('Скрыть игру в библиотеке')}</label><label class="check"><input type="checkbox" data-props-toggle="private" ${g.private ? 'checked' : ''} ${demo ? 'disabled' : ''}> ${t('Приватная: друзья не видят, что вы в неё играете')}</label><p class="hint">${g.offers?.some(o => o.provider === 'steam') ? t('Steam скроет от других саму игру, статус «В игре» и время в ней. Если пригласить друга в игру, он увидит, что вы в ней.') : t('Nexus не сообщит об этой игре друзьям.')} ${t('Discord может заметить игру сам — это выключается в его настройках.')}</p>${launchOptionsBox(g)}${trackProcessBox(g)}${collectionsBox(g)}`;
 }
 function propsFiles(g) {
   const sizes = new Map(

@@ -45,7 +45,7 @@ function remapGameIds(settings, games) {
     delete settings.preferred[id];
     changed = true;
   }
-  for (const key of ['hidden']) {
+  for (const key of ['hidden', 'privateGames']) {
     if (!Array.isArray(settings[key])) continue;
     const next = [...new Set(settings[key].map(to))];
     if (next.join('\n') !== settings[key].join('\n')) {

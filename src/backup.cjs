@@ -8,7 +8,7 @@ const theme = require('../ui/theme.js');
 const { customGame } = require('./os.cjs');
 
 const FORMAT = 'nexus-backup';
-const LIST_FIELDS = ['favorites', 'wishlist', 'hidden', 'seenGiveaways', 'splits'];
+const LIST_FIELDS = ['favorites', 'wishlist', 'hidden', 'privateGames', 'seenGiveaways', 'splits'];
 const MAX_BYTES = 32 * 1024 * 1024;
 
 function createBackup(settings, ownedCache, version) {
@@ -20,6 +20,7 @@ function createBackup(settings, ownedCache, version) {
     'purchaseAccount',
     'knownAccounts',
     'steamFavorites',
+    'steamPrivate',
   ])
     delete copy[k];
   return {

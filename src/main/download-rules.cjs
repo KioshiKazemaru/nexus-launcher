@@ -131,4 +131,4 @@ class SteamDownloadRules {
   }
 }
 
-module.exports = { scheduleAllows, waitReason, playingNow, SteamDownloadRules };
+module.exports = { isProgram, scheduleAllows, waitReason, playingNow, SteamDownloadRules };

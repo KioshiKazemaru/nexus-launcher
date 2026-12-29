@@ -121,6 +121,10 @@ function registerLibraryIpc(register, ctx) {
     withState(p => actions.setHidden(p))
   );
   register(
+    'setPrivate',
+    withState(p => ctx.privateGames.set(p))
+  );
+  register(
     'createCollection',
     withState(name => actions.createCollection(name))
   );

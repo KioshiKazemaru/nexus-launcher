@@ -459,6 +459,7 @@ function libraryGameActions(g, owned, preferred, played) {
         : t('Пока не запускалась')
     ) +
     fact(t('ВЫ ИГРАЛИ'), owned.playtime ? hours(owned.playtime) : '—') +
+    (owned.private ? fact(t('ПРИВАТНАЯ'), t('Не видно друзьям')) : '') +
     steamAccountFact(preferred, fact);
   const buttons = `${clientButtons(preferred)}<button class="secondary" id="library-hide" title="${owned.hidden ? t('Показать в библиотеке') : t('Скрыть из библиотеки')}">${owned.hidden ? '👁 ' + t('Показать') : t('Скрыть')}</button><button class="secondary" id="library-favorite" aria-label="${t('Избранное')}">${has('favorites', g.id) ? '★' : '☆'}</button><button class="secondary" id="library-wish" aria-label="${t('Желаемое')}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="secondary" data-props-open="${esc(g.id)}" aria-label="${t('Свойства')}" title="${t('Свойства')}">⚙</button>`;
   return `<div class="library-game-actions">${main}<div class="library-game-launch">${facts}</div>${progressLine(owned)}${installSpaceLine(owned)}<div class="library-game-right">${buttons}</div></div>`;

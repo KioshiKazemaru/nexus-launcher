@@ -41,6 +41,11 @@ function gameMenuHtml(g) {
     gameMenuDir(o) && installed ? item('folder', t('Обзор локальных файлов')) : '',
     installed && o.provider !== 'custom' ? item('verify', t('Проверить целостность файлов')) : '',
     '<hr>',
+    item(
+      'private',
+      g.private ? t('Снова показывать друзьям') : t('Сделать приватной (не видно друзьям)'),
+      demo ? 'disabled' : ''
+    ),
     item('hide', g.hidden ? t('Показать игру') : t('Скрыть игру')),
     installed && o.provider !== 'custom' ? item('uninstall', t('Удалить с устройства')) : '',
   ].join('');
@@ -143,6 +148,21 @@ const GAME_MENU_ACTIONS = {
     document.body.append(el);
     el.click();
     el.remove();
+  },
+  private: async id => {
+    const on = !activeGames().find(v => v.id === id)?.private;
+    try {
+      state = await call('setPrivate', { id, on });
+    } finally {
+      render(); // the tick of «Свойства» goes back when Steam refused
+    }
+    toast(
+      on
+        ? isRunning(id)
+          ? t('Игра приватная. Если друзья ещё видят её, перезапустите игру.')
+          : t('Игра приватная: друзья не увидят, что вы в неё играете')
+        : t('Друзья снова видят эту игру')
+    );
   },
   hide: id => {
     gameMenuSelect(id);

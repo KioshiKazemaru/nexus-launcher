@@ -643,6 +643,7 @@ class LibraryService {
     const hidden = new Set(settings.hidden);
     for (const g of games) {
       g.hidden = hidden.has(g.id) || (g.aliases || []).some(a => hidden.has(a));
+      g.private = this.ctx.privateGames?.shown(g) || undefined;
       g.collections = settings.collections.filter(c => c.games.includes(g.id)).map(c => c.id);
     }
     this.games = games;
@@ -985,6 +986,10 @@ class LibraryService {
           source: 'account',
         };
         this.rebuild();
+        if (provider === 'steam')
+          this.ctx.privateGames
+            ?.refresh({ key, id: accountId })
+            .catch(e => this.ctx.log.warn('private', e.message));
         // A signed-in account: its store wishlist joins "Желаемое" too.
         this.ctx.store?.wishlistSoon(`${provider}:${accountId}`);
         if (provider === 'epic')

@@ -132,6 +132,7 @@ class PresenceService {
     this.connect();
     this.ctx.social?.broadcast({ type: 'my-status', status: this.status() });
     this.ctx.tray?.update();
+    this.ctx.discord?.update(); // «Невидимка» hides the game there too
     this.applyClientStatus(this.status());
     return this.status();
   }
@@ -211,9 +212,7 @@ class PresenceService {
     // Only games Steam does not know about; never over a game of the Steam client.
     const g = this.playing;
     const want =
-      g && g.provider !== 'steam' && status !== 'off' && this.settings().showPlaying !== false
-        ? p.playingName(g.name)
-        : '';
+      g && g.provider !== 'steam' && status !== 'off' && this.tellsAbout(g) ? p.playingName(g.name) : '';
     const had = this.reported.get(accountId) || '';
     if (want === had || client.nexusBlocked) return;
     try {
@@ -229,8 +228,12 @@ class PresenceService {
     const g = this.playing;
     return {
       status: status === 'off' ? 'online' : status,
-      game: g && this.settings().showPlaying !== false ? g.name : '',
+      game: g && this.tellsAbout(g) ? g.name : '',
     };
+  }
+  // «Показывать друзьям, во что я играю», but never a private game.
+  tellsAbout(game) {
+    return this.settings().showPlaying !== false && !this.ctx.privateGames?.is(game.id);
   }
   gameStarted(g) {
     this.playing = { id: g.id, name: g.name, provider: g.provider };

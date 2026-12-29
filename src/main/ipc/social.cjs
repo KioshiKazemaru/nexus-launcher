@@ -11,6 +11,7 @@ const { bool, wrappers } = require('./helpers.cjs');
 // Notifications, tray and overlay switches.
 const PRESENCE_SETTINGS = [
   'showPlaying',
+  'showDiscord',
   'notifyFriendOnline',
   'notifyFriendGame',
   'notifyAchievements',
@@ -155,6 +156,7 @@ function registerSocialIpc(register, ctx) {
         settings[name] = bool(value);
       }
       if (name === 'showPlaying') ctx.presence.applyAll();
+      if (name === 'showDiscord') ctx.discord.update();
       if (name === 'startHidden' && settings.autoStart) setAutoStart(true, bool(value));
       ctx.overlay.reconfigure();
     })

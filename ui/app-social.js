@@ -1314,6 +1314,14 @@ function statusCard() {
       'showPlaying',
       t('Показывать друзьям, во что я играю (игры Epic и добавленные вручную — как «… · Nexus»)')
     ),
+    state.features?.discord
+      ? presenceCheck(
+          'showDiscord',
+          t(
+            'Показывать игру в Discord (кроме скрытых игр и статуса «Невидимка»; Discord должен быть запущен)'
+          )
+        )
+      : '',
     presenceCheck('notifyFriendGame', t('Уведомлять, когда друг начинает играть')),
     presenceCheck('notifyFriendOnline', t('Уведомлять, когда друг заходит в сеть'), false),
     presenceCheck('notifyAchievements', t('Уведомлять о новых достижениях во время игры')),

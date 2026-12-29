@@ -19,6 +19,8 @@ const { t } = i18n;
 //   main/windows.cjs       official store windows, hidden page fetch
 //   main/updater.cjs       automatic updates
 //   main/presence.cjs      my status, friends' status, activity feed, achievement notices
+//   main/private-games.cjs games friends do not see
+//   main/discord.cjs      «Играет в …» in the Discord app on this PC
 //   main/tray.cjs          tray icon (closing the window keeps Nexus running)
 //   main/overlay.cjs       in-game overlay (Shift+Tab) and the FPS corner
 //   main/news.cjs, workshop.cjs, profile.cjs   game news, Steam Workshop, profile page
@@ -108,6 +110,8 @@ const { SteamInstaller } = require('./main/steam-install.cjs');
 const { DiskInfo } = require('./main/disk.cjs');
 const { FriendsService } = require('./main/friends.cjs');
 const { PresenceService } = require('./main/presence.cjs');
+const { PrivateGames } = require('./main/private-games.cjs');
+const { DiscordPresence, appId: discordAppId } = require('./main/discord.cjs');
 const { NexusTray } = require('./main/tray.cjs');
 const { Overlay } = require('./main/overlay.cjs');
 const { NewsService } = require('./main/news.cjs');
@@ -294,7 +298,7 @@ const sections = new Sections();
 //   progress  download progress per game id (always sent, tiny)
 function snapshot(full) {
   const { settings, library, store, accounts, integrations } = ctx;
-  const features = system.features();
+  const features = { ...system.features(), discord: !!discordAppId() };
   const country = settings.storeCountry;
   let visible = null;
   const vis = () => (visible ||= library.visible());
@@ -349,6 +353,7 @@ function snapshot(full) {
       playLog: undefined, // «Итоги Nexus» are computed on request (yearReview)
       knownAccounts: undefined,
       steamFavorites: undefined,
+      steamPrivate: undefined, // game.private says it
       // History is long; the window shows the latest 30 entries.
       priceWatches: settings.priceWatches.map(w => ({
         ...w,
@@ -554,6 +559,8 @@ function createServices() {
   });
   ctx.chat = new ChatService(ctx);
   ctx.presence = new PresenceService(ctx);
+  ctx.privateGames = new PrivateGames(ctx);
+  ctx.discord = new DiscordPresence(ctx);
   ctx.news = new NewsService(ctx);
   ctx.shortcuts = new Shortcuts(ctx, { shell, app });
   ctx.workshop = new WorkshopService(ctx);
@@ -730,6 +737,7 @@ async function start() {
 
   lastOnline = ctx.online();
   watchNetwork();
+  ctx.discord.start(); // before the first look for running games
   ctx.running.start();
   ctx.chat.start();
   ctx.tray.create();
@@ -780,6 +788,7 @@ app.on('before-quit', event => {
         ctx.store?.recFile.flushSync();
         ctx.chat?.stop();
         ctx.presence?.stop();
+        ctx.discord?.stop();
         ctx.overlay?.stop();
         ctx.tray?.destroy();
         ctx.steamInstall?.stop();

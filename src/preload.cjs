@@ -102,6 +102,7 @@ const channels = [
   'linkGames',
   'splitGame',
   'setHidden',
+  'setPrivate',
   'createCollection',
   'deleteCollection',
   'setInCollection',
