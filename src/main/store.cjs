@@ -28,6 +28,7 @@ const { saleNotices } = require('./notices.cjs');
 const wishlist = require('../wishlist.cjs');
 const steamLib = require('../steam-library.cjs');
 const dealsApi = require('../deals.cjs');
+const { BiggestDeals } = require('../biggest-deals.cjs');
 const { LruMap } = require('./hub.cjs');
 const { bestOffer } = require('../compare.cjs');
 const recommend = require('../recommend.cjs');
@@ -53,6 +54,9 @@ const icon = path.join(
   __dirname,
   '../../ui/assets/' + (process.platform === 'win32' ? 'nexus.ico' : 'nexus.png')
 );
+
+const dealsError = (name, e) =>
+  `${name}: ${/HTTP \d+/.exec(e?.message)?.[0] || e?.message || t('нет ответа')}`;
 
 class StoreService {
   constructor(ctx) {
@@ -1194,27 +1198,43 @@ class StoreService {
 
   // ---- discounts ------------------------------------------------------------
 
-  // A page of the games on sale. provider 'all' interleaves Steam and Epic; each store
-  // has its own position (cursor) in its list, null when it has no more.
-  async deals({ provider = 'all', sort = 'popular', steamStart = 0, epicStart = 0 } = {}) {
-    if (!['all', 'steam', 'epic'].includes(provider)) throw Error(t('Неизвестный магазин'));
-    const country = this.country();
-    const key = JSON.stringify([provider, sort, steamStart, epicStart, country]);
-    this.dealsCache ||= new LruMap(40);
-    const old = this.dealsCache.get(key);
-    if (old && Date.now() - old.checkedAt < 600000) return old;
+  biggest() {
+    return (this.biggestList ||= new BiggestDeals(this.ctx.publicFetch, this.epicFetch));
+  }
+  // From the biggest discount down, both stores in one list: its position is steamStart.
+  async biggestDeals(provider, country, start) {
+    const r = await this.biggest().page(provider, country, start);
+    return {
+      cards: r.cards,
+      totals: { steam: 0, epic: 0 },
+      next: { steamStart: r.next, epicStart: null },
+      errors: r.errors.map(([name, e]) => dealsError(name, e)),
+    };
+  }
+  // Epic's popular games are one short list (position 0). The rest of its sales, newest
+  // first, follow only when Epic alone is shown: next to Steam's hits they are unknown games.
+  async epicDealsPage(provider, country, sort, start) {
+    if (sort !== 'popular') return dealsApi.epicDeals(this.epicFetch, country, start, sort);
+    if (start === 0)
+      return {
+        ...(await dealsApi.epicPopularDeals(this.epicFetch, country)),
+        next: provider === 'epic' ? 1 : null,
+      };
+    const r = await dealsApi.epicDeals(this.epicFetch, country, start - 1, 'new');
+    return { ...r, next: r.next === null ? null : r.next + 1 };
+  }
+  // A page of each store in the store's own order, interleaved.
+  async storeDeals(provider, country, sort, steamStart, epicStart) {
     const want = (p, start) => (provider === 'all' || provider === p) && start !== null;
     const [steam, epic] = await Promise.allSettled([
       want('steam', steamStart) ? dealsApi.steamDeals(this.ctx.publicFetch, country, steamStart, sort) : null,
-      want('epic', epicStart) ? dealsApi.epicDeals(this.epicFetch, country, epicStart, sort) : null,
+      want('epic', epicStart) ? this.epicDealsPage(provider, country, sort, epicStart) : null,
     ]);
     const errors = [];
     const empty = { offers: [], total: 0, next: null };
     const part = (r, name) => {
       if (r.status === 'fulfilled') return r.value || empty;
-      errors.push(
-        `${name}: ${/HTTP \d+/.exec(r.reason?.message)?.[0] || r.reason?.message || t('нет ответа')}`
-      );
+      errors.push(dealsError(name, r.reason));
       return empty;
     };
     const s = part(steam, 'Steam'),
@@ -1224,8 +1244,32 @@ class StoreService {
       if (s.offers[i]) ordered.push(s.offers[i]);
       if (e.offers[i]) ordered.push(e.offers[i]);
     }
-    // Each offer is its own card: the same game may be on sale in one store only.
-    const items = ordered.map(o => {
+    const cards =
+      provider === 'all'
+        ? await this.biggest().withDetails(await this.biggest().pair(ordered, country), country)
+        : ordered.map(o => [o]);
+    return {
+      cards,
+      totals: { steam: s.total, epic: e.total },
+      next: { steamStart: s.next, epicStart: e.next },
+      errors,
+    };
+  }
+  // A page of the games on sale. provider 'all' interleaves Steam and Epic; each store
+  // has its own position (cursor) in its list, null when it has no more.
+  async deals({ provider = 'all', sort = 'popular', steamStart = 0, epicStart = 0 } = {}) {
+    if (!['all', 'steam', 'epic'].includes(provider)) throw Error(t('Неизвестный магазин'));
+    const country = this.country();
+    const key = JSON.stringify([provider, sort, steamStart, epicStart, country]);
+    this.dealsCache ||= new LruMap(40);
+    const old = this.dealsCache.get(key);
+    if (old && Date.now() - old.checkedAt < 600000) return old;
+    const { cards, totals, next, errors } =
+      sort === 'discount'
+        ? await this.biggestDeals(provider, country, steamStart)
+        : await this.storeDeals(provider, country, sort, steamStart, epicStart);
+    const items = cards.map(offers => {
+      const o = offers[0]; // Steam's, when the game is on sale in both stores
       const id = o.provider === 'steam' ? `steam:${o.appId}` : `epic:${o.appId}`;
       const previous = this.index.get(id);
       const g = {
@@ -1234,11 +1278,13 @@ class StoreService {
         name: o.name,
         ...(o.provider === 'steam' ? { steam: o.appId } : {}),
         image: o.image || previous?.image || '',
-        tags: previous?.tags?.length ? previous.tags : o.tags || [],
-        desc: previous?.desc || o.desc || '',
+        tags: previous?.tags?.length ? previous.tags : offers.find(x => x.tags?.length)?.tags || [],
+        desc: previous?.desc || offers.find(x => x.desc)?.desc || '',
         storeOffers: [
-          o,
-          ...(previous?.storeOffers || []).filter(x => x.provider !== o.provider && x.country === country),
+          ...offers,
+          ...(previous?.storeOffers || []).filter(
+            x => !offers.some(y => y.provider === x.provider) && x.country === country
+          ),
         ],
         pricesUpdatedAt: Date.now(),
       };
@@ -1248,8 +1294,8 @@ class StoreService {
     const answer = {
       items,
       country,
-      totals: { steam: s.total, epic: e.total },
-      next: { steamStart: s.next, epicStart: e.next },
+      totals,
+      next,
       errors,
       checkedAt: Date.now(),
     };

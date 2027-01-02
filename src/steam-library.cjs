@@ -278,6 +278,7 @@ function parseSaleInfo(json) {
       .map(d => Number(d?.discount_end_date) * 1000)
       .filter(t => Number.isFinite(t) && t > 0);
     out.set(String(item.appid), {
+      ...(typeof item.name === 'string' && item.name ? { name: item.name.slice(0, 200) } : {}),
       discount: Math.max(0, Math.min(100, discount)),
       amount: Number.isFinite(final) ? final / 100 : null,
       originalAmount: Number.isFinite(original) ? original / 100 : null,

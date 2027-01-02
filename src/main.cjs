@@ -102,6 +102,7 @@ const { SteamDownloadRules } = require('./main/download-rules.cjs');
 const { Uninstaller } = require('./main/uninstall.cjs');
 const { KeptSaves } = require('./main/kept-saves.cjs');
 const { Popups } = require('./main/popups.cjs');
+const { GameScreen } = require('./main/game-screen.cjs');
 const { SocialWindows } = require('./main/social.cjs');
 const { NexusBrowser } = require('./main/browser.cjs');
 const { ChatService } = require('./main/chat.cjs');
@@ -572,7 +573,9 @@ function createServices() {
   });
   ctx.themeGallery = new ThemeGallery(ctx);
   ctx.overlay = new Overlay(ctx);
+  ctx.gameScreen = new GameScreen(ctx);
   ctx.popups = new Popups(ctx);
+  ctx.popups.start();
   // A friend / chat notification: the small Nexus popup in the corner, or the
   // Windows notification when «Системные уведомления» is on. True when shown.
   ctx.popup = opts => (ctx.settings.nativeNotifications === true ? false : ctx.popups.show(opts));

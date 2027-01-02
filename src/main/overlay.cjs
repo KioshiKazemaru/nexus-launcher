@@ -5,7 +5,8 @@ const { t } = require('../../ui/i18n.js');
 // the FPS counter switch. A small click-through corner window (the "HUD")
 // shows the FPS and in-game notices (achievements, friends).
 //
-// Limits: a window cannot cover a game in exclusive full screen; games in a
+// Limits: a window cannot cover a game in exclusive full screen, it only throws the
+// player out of it, so the HUD stays hidden there (game-screen.cjs); games in a
 // window or borderless full screen are covered. The hotkey is taken only
 // while a game runs.
 //
@@ -128,6 +129,7 @@ class Overlay {
         nodeIntegration: false,
         sandbox: true,
         backgroundThrottling: false,
+        focusOnNavigation: kind === 'overlay',
       },
     });
     w.setAlwaysOnTop(true, 'screen-saver');
@@ -200,6 +202,16 @@ class Overlay {
     return w;
   }
   sendHud(event) {
+    if (!this.current()) return;
+    const screen = this.ctx.gameScreen;
+    if (!screen) return this.putHud(event);
+    // The counter ticks every second, the screen is looked at less often.
+    screen.state(event.kind === 'fps' ? 30000 : undefined).then(s => {
+      if (s.exclusive) this.win('hud')?.hide();
+      else if (event.kind !== 'fps' || event.error || this.fpsProc) this.putHud(event);
+    });
+  }
+  putHud(event) {
     if (!this.current()) return;
     const w = this.hud();
     const go = () => {

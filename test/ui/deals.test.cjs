@@ -110,7 +110,12 @@ function mockApi() {
       case 'deals': {
         const first = !payload.steamStart && !payload.epicStart;
         return {
-          items: first ? [deal(1, 'steam'), deal(2, 'epic')] : [deal(3, 'steam')],
+          items:
+            payload.sort === 'discount'
+              ? [deal(70, 'steam'), deal(60, 'epic')]
+              : first
+                ? [deal(1, 'steam'), deal(2, 'epic')]
+                : [deal(3, 'steam')],
           totals: { steam: 6413, epic: 812 },
           next: first ? { steamStart: 50, epicStart: null } : { steamStart: null, epicStart: null },
           errors: [],
@@ -206,6 +211,16 @@ test(
         await p.locator('#content .game-card .card-info > strong').first().textContent(),
         'Both Wish'
       );
+      const first = () => p.locator('#content .game-card .card-info > strong').first().textContent();
+      await p.selectOption('#wish-sort', 'discount');
+      assert.equal(await first(), 'Steam Wish');
+      await p.selectOption('#wish-sort', 'price');
+      assert.equal(await first(), 'Nexus Wish');
+      // The lower price is the first one on a card.
+      assert.deepEqual(await card('Both Wish').locator('.card-price-row > span').allTextContents(), [
+        'Epic Games',
+        'Steam',
+      ]);
       // Sync now.
       await p.click('#sync-wishlists');
       await p.waitForTimeout(150);
@@ -243,6 +258,18 @@ test(
         'Both Wish',
       ]);
       const store = p.locator('.deals-block', { hasText: 'Все скидки магазинов' });
+      // The biggest discounts of the whole store come first, in the order they arrived.
+      const asked = () => p.evaluate(() => window.__calls.filter(c => c[0] === 'deals').at(-1)[1]);
+      assert.equal((await asked()).sort, 'discount');
+      assert.deepEqual(await store.locator('.game-card strong').allInnerTexts(), [
+        'Deal steam 70',
+        'Deal epic 60',
+      ]);
+      assert.equal(await p.locator('#deals-size').count(), 0);
+      // Another order asks the stores again, also while the first list is loading.
+      await p.selectOption('#deals-sort', 'price');
+      await p.selectOption('#deals-sort', 'popular');
+      await p.waitForTimeout(200);
       assert.match(await store.innerText(), /Steam: 6\s?413 · Epic Games: 812 игр со скидкой/);
       assert.equal(await store.locator('.game-card').count(), 2);
       assert.match(await store.locator('.game-card').first().innerText(), /−11%[\s\S]*до \d+ [а-я]+/);
@@ -252,11 +279,23 @@ test(
       assert.equal(await store.locator('.game-card').count(), 3);
       assert.equal(await p.locator('#deals-more').count(), 0, 'no more pages');
       const more = await p.evaluate(() => window.__calls.filter(c => c[0] === 'deals').map(c => c[1]));
-      assert.deepEqual(more[1], { provider: 'all', sort: 'popular', steamStart: 50, epicStart: null });
-      // The discount order sorts the loaded games.
-      await p.selectOption('#deals-sort', 'discount');
-      await p.waitForTimeout(100);
-      assert.equal(await store.locator('.game-card strong').first().innerText(), 'Deal steam 3');
+      assert.deepEqual(more.at(-1), { provider: 'all', sort: 'popular', steamStart: 50, epicStart: null });
+      await p.evaluate(() => (saleList.at = 0));
+      await p.evaluate(() => requestSaleList());
+      // Ten minutes later every loaded page is asked for again, and the list is replaced.
+      const count = () => p.evaluate(() => window.__calls.filter(c => c[0] === 'deals').length);
+      const calls = await count();
+      await p.evaluate(() => requestSaleList());
+      assert.equal(await count(), calls, 'a fresh list is left alone');
+      await p.evaluate(() => {
+        saleList.at -= 11 * 60000;
+        saleList.items.push({ ...saleList.items[0], id: 'steam:999', name: 'Ended sale' });
+        return requestSaleList();
+      });
+      assert.equal(await count(), calls + 2);
+      assert.equal(await store.locator('.game-card').count(), 3);
+      assert.equal(await store.locator('.game-card', { hasText: 'Ended sale' }).count(), 0);
+      assert.match(await store.innerText(), /обновлено в \d\d:\d\d/);
       // Another store reloads from its first page.
       await p.click('[data-deals-provider="epic"]');
       await p.waitForTimeout(200);
@@ -266,8 +305,8 @@ test(
       // A store game opens its store page.
       await store.locator('.game-card [data-detail]').first().click();
       await p.waitForTimeout(200);
-      assert.deepEqual(await p.evaluate(() => [page, detailId]), ['game', 'epic:2']);
-      assert.match(await p.locator('#content').innerText(), /Deal epic 2/);
+      assert.deepEqual(await p.evaluate(() => [page, detailId]), ['game', 'steam:1']);
+      assert.match(await p.locator('#content').innerText(), /Deal steam 1/);
       assert.deepEqual(errors, []);
     } finally {
       await browser.close();

@@ -317,6 +317,14 @@ function priceOffers(g) {
     ]),
   ].map(provider => ({ provider }));
 }
+// The lower price first; offers without a price, or in another currency, keep their place after it.
+function cheapestFirst(offers) {
+  const country = state.settings.storeCountry || 'US';
+  const priced = o => Number.isFinite(o.amount) && (!o.country || o.country === country);
+  if (new Set(offers.filter(priced).map(o => o.currency)).size > 1) return offers;
+  const value = o => (priced(o) ? o.amount : Number.MAX_VALUE);
+  return [...offers].sort((a, b) => value(a) - value(b));
+}
 // "Где дешевле": cheapest of comparable offers (same currency, both priced).
 function bestOffer(offers) {
   const priced = (offers || []).filter(
@@ -461,7 +469,7 @@ function ownershipBadge(g) {
 function card(g, extra = '') {
   g = game(g.id) || g;
   return `<article class="game-card" data-price-game="${esc(g.id)}" data-preview="${esc(g.id)}"><button class="heart ${has('wishlist', g.id) ? 'saved' : ''}" data-wish="${esc(g.id)}" aria-label="${t('{0} желаемое: {1}', [has('wishlist', g.id) ? t('Убрать из') : t('Добавить в'), esc(g.name)])}">${has('wishlist', g.id) ? '♥' : '♡'}</button><button class="card-open" data-detail="${esc(g.id)}"><div class="card-art real-cover">${artTag(g)}</div><div class="card-info"><strong title="${esc(g.name)}">${esc(g.name)}</strong><div class="card-tags">${(g.tags || []).slice(0, 3).map(tagText).join(' · ') || reviewLine(g, true)}</div><div class="card-prices">${
-    priceOffers(g)
+    cheapestFirst(priceOffers(g))
       .map(
         o => `<div class="card-price-row"><span>${names[o.provider]}</span><div>${salePrice(o)}</div></div>`
       )

@@ -509,6 +509,7 @@ module.exports = {
   normalize,
   imageUrl,
   steamImage,
+  detectedCurrency,
   parseSteamSearch,
   parseSteamSuggestions,
   parseEpicSearch,

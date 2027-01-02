@@ -1,11 +1,11 @@
 'use strict';
-const i18n = require('../ui/i18n.js');
-const { t } = i18n;
+const { t } = require('../ui/i18n.js');
 // "Скидки": the games on sale in the Steam and Epic Games stores, page by page, with
 // the date each discount ends.
 //   Steam: the store search with "Специальные предложения" (specials=1), most popular
 //          first; prices and the end of each discount from IStoreBrowseService/GetItems.
-//   Epic:  the store catalogue with onSale, the end of the discount from the price
+//   Epic:  popular ones are the store's own collections (top sellers, most played), the
+//          catalogue has no such order; the rest is the store catalogue with onSale, the end of the discount from the price
 //          rules Epic applied (lineOffers.appliedRules.endDate).
 
 const {
@@ -43,14 +43,16 @@ async function steamDeals(fetcher, country, start = 0, sort = 'popular') {
     count: String(STEAM_PAGE),
     json: '1',
     cc: country,
-    l: i18n.steamLanguage(),
+    l: 'english', // the title Epic has too; the name in the user's language comes from saleInfo
     infinite: '1',
     category1: '998',
     specials: '1',
     ...(STEAM_SORT[sort] ? { sort_by: STEAM_SORT[sort] } : {}),
   });
   const result = parseSteamSearch(await responseJSON(fetcher, u.href), country);
-  let offers = result.offers.filter(o => o.discount > 0);
+  let offers = result.offers
+    .filter(o => o.discount > 0)
+    .map(({ releaseDate, ...o }) => ({ ...o, altName: o.name }));
   // The end of each discount (and the exact price) in one request for the whole page;
   // without it the list still shows the discounts, only without the date.
   try {
@@ -61,6 +63,7 @@ async function steamDeals(fetcher, country, start = 0, sort = 'popular') {
     );
     offers = offers.map(o => {
       const s = sales.get(o.appId);
+      if (s?.name) o = { ...o, name: s.name };
       if (!s?.discount) return o;
       return {
         ...o,
@@ -77,6 +80,40 @@ async function steamDeals(fetcher, country, start = 0, sort = 'popular') {
     offers: offers.map(o => ({ ...o, country, priceStatus: 'ready' })),
     total: result.total,
     next: result.offers.length ? start + STEAM_PAGE : null,
+  };
+}
+
+const EPIC_POPULAR = ['top-sellers', 'most-played', 'most-popular'];
+const EPIC_OFFER = /elements(\{.*\}) paging/.exec(EPIC_BROWSE_QUERY)[1];
+// The locale has to be a variable: written into the query, Epic answers with null.
+const EPIC_COLLECTION_QUERY = `query NexusPopular($slug:String,$locale:String,$country:String!){Storefront{collectionLayout(locale:$locale,slug:$slug){collectionOffers${EPIC_OFFER}}}}`;
+async function epicCollection(fetcher, country, slug) {
+  const u = new URL('https://store.epicgames.com/graphql');
+  u.search = new URLSearchParams({
+    query: EPIC_COLLECTION_QUERY,
+    variables: JSON.stringify({ slug, locale: 'ru', country }),
+  });
+  const elements = (await responseJSON(fetcher, u.href))?.data?.Storefront?.collectionLayout
+    ?.collectionOffers;
+  if (!Array.isArray(elements)) throw Error(t('Epic не вернул список популярных игр'));
+  return parseEpicSearch({ data: { Catalog: { searchStore: { elements } } } }).offers;
+}
+// The popular games of Epic that are on sale now, and how many games are on sale at all.
+async function epicPopularDeals(fetcher, country) {
+  const [all, ...lists] = await Promise.allSettled([
+    epicDeals(fetcher, country, 0, 'new'),
+    ...EPIC_POPULAR.map(slug => epicCollection(fetcher, country, slug)),
+  ]);
+  const ready = lists.filter(r => r.status === 'fulfilled');
+  if (!ready.length) throw lists[0].reason;
+  const offers = ready.flatMap(r => r.value).filter(o => o.type === 'game' && !o.tba && o.discount > 0);
+  return {
+    offers: [...new Map(offers.map(o => [o.appId, o])).values()].map(o => ({
+      ...o,
+      country,
+      priceStatus: o.price ? 'ready' : 'unavailable',
+    })),
+    total: all.value?.total || 0,
   };
 }
 
@@ -105,4 +142,4 @@ async function epicDeals(fetcher, country, start = 0, sort = 'popular', now = Da
   };
 }
 
-module.exports = { steamDeals, epicDeals, STEAM_PAGE, EPIC_PAGE };
+module.exports = { steamDeals, epicDeals, epicPopularDeals, STEAM_PAGE, EPIC_PAGE };

@@ -3,6 +3,10 @@
 // a friend's avatar, name and «Играет в …», gone after a few seconds. Up to three
 // stack up; they never take the focus. The Windows notifications stay as a setting
 // («Системные уведомления»), and are used when a popup window cannot be made.
+//
+// In a game (game-screen.cjs) a popup lets the clicks through: a shot at the corner of the
+// screen must not open a chat. Over an exclusive full screen none is shown at all, it would
+// throw the player out of the game; messages and achievements come when the game ends.
 
 const path = require('node:path');
 const { BrowserWindow, ipcMain, screen } = require('electron');
@@ -20,6 +24,19 @@ class Popups {
     this.ctx = ctx;
     this.items = []; // { win, onClick, timer }
     this.ready = false;
+    this.held = []; // what came while a game owned the screen
+  }
+  start() {
+    this.ctx.gameEvents?.on('stop', () => {
+      const timer = setTimeout(() => this.release(), 3000);
+      timer.unref?.();
+    });
+  }
+  // Another game, or a program such as OBS, may still be running: only the screen matters.
+  async release() {
+    const s = this.held.length ? await this.ctx.gameScreen.state(0) : null;
+    if (!s || s.exclusive) return;
+    for (const opts of this.held.splice(0)) this.open(opts, s.inGame);
   }
   listen() {
     if (this.ready) return;
@@ -42,8 +59,18 @@ class Popups {
     });
   }
   // { title, body, avatar, kind: 'game' | 'online' | 'message' | 'info', onClick }
-  show({ title, body, avatar = '', kind = 'info', onClick } = {}) {
+  show(opts = {}) {
     if (process.env.NEXUS_TEST === '1') return false;
+    const screen = this.ctx.gameScreen;
+    if (!screen?.playing()) return this.open(opts);
+    screen.state().then(s => {
+      if (!s.exclusive) this.open(opts, s.inGame);
+      // «В сети» and «Играет в …» are old news by then.
+      else if (!['online', 'game'].includes(opts.kind)) this.held = [...this.held, opts].slice(-MAX);
+    });
+    return true;
+  }
+  open({ title, body, avatar = '', kind = 'info', onClick } = {}, clickThrough = false) {
     this.listen();
     while (this.items.length >= MAX) this.close(this.items[0]);
     let win;
@@ -69,6 +96,7 @@ class Popups {
           contextIsolation: true,
           nodeIntegration: false,
           sandbox: true,
+          focusOnNavigation: false,
         },
       });
     } catch (e) {
@@ -76,6 +104,7 @@ class Popups {
       return false;
     }
     win.setAlwaysOnTop(true, 'screen-saver');
+    if (clickThrough) win.setIgnoreMouseEvents(true);
     win.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
     win.webContents.on('will-navigate', e => e.preventDefault());
     const item = { win, onClick, timer: null };

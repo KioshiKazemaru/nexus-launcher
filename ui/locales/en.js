@@ -1155,6 +1155,8 @@
     "Discord может заметить игру сам — это выключается в его настройках.": "Discord may notice the game on its own; you can turn that off in its settings.",
     "ПРИВАТНАЯ": "PRIVATE",
     "Не видно друзьям": "Hidden from friends",
+    "обновлено в {0}": "updated at {0}",
+    "Epic не вернул список популярных игр": "Epic did not return the list of popular games",
     "Показывать окно входа при запуске": "Show the sign-in window at startup",
     "Покинь московское метро и отправься через постапокалиптическую Россию на «Авроре».": "Leave the Moscow metro and travel across post-apocalyptic Russia aboard the Aurora.",
     "Политика конфиденциальности": "Privacy policy",

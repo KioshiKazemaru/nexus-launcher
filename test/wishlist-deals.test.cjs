@@ -293,7 +293,8 @@ test('Steam store cards: the full header instead of the small search capsule', (
     'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5175310/abc/header.jpg?t=1'
   );
   assert.equal(sales.get('6').image, undefined, 'an outside address is ignored');
-  const capsule = 'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5/f0/capsule_231x87.jpg?t=2';
+  const capsule =
+    'https://shared.akamai.steamstatic.com/store_item_assets/steam/apps/5/f0/capsule_231x87.jpg?t=2';
   const r = parseSteamSearch({
     results_html: `<a class="search_result_row" href="https://store.steampowered.com/app/5/X/"><div class="search_capsule"><img src="${capsule}"></div><span class="title">X</span></a>`,
   });
@@ -396,6 +397,196 @@ test('Steam sales: one search page, the end of every discount in one request', a
   await assert.rejects(steamDeals(fetcher, 'RU', 0, 'random'), /порядок/);
 });
 
+test('biggest discounts: both stores in one list from the biggest down, smaller ones when reached', async () => {
+  const { BiggestDeals } = require('../src/biggest-deals.cjs');
+  const asked = [];
+  // 150 games with 95–90%, 30 with 80%, one with 10%; popular first, not by the discount.
+  const games = [
+    ...Array.from({ length: 150 }, (_, i) => [i + 1, 90 + (i % 6)]),
+    ...Array.from({ length: 30 }, (_, i) => [i + 201, 80]),
+    [301, 10],
+  ];
+  const steam = async url => {
+    const input = JSON.parse(new URL(url).searchParams.get('input_json'));
+    if (url.includes('GetItems')) return response({ response: { store_items: [] } });
+    const min = input.query.filters.price_filters.min_discount_percent;
+    asked.push(min);
+    assert.equal(input.context.country_code, 'KZ');
+    const store_items = games
+      .filter(([, d]) => d >= min)
+      .map(([appid, discount_pct]) => ({
+        appid,
+        name: 'Steam ' + appid,
+        best_purchase_option: {
+          final_price_in_cents: '48000',
+          original_price_in_cents: '480000',
+          formatted_final_price: '480₸',
+          discount_pct,
+        },
+      }));
+    store_items.push(
+      { ...store_items[0], appid: 900, content_descriptorids: [1, 3] }, // adults only
+      { ...store_items[0], appid: 901, best_purchase_option: { discount_pct: 0 } } // another edition
+    );
+    return response({ response: { metadata: { total_matching_records: store_items.length }, store_items } });
+  };
+  const starts = [];
+  let epicDown = false;
+  const epic = async url => {
+    if (epicDown) return { ok: false, status: 403 };
+    const { start } = JSON.parse(new URL(url).searchParams.get('variables'));
+    starts.push(start);
+    const totalPrice = {
+      currencyCode: 'KZT',
+      originalPrice: 1000,
+      discountPrice: start === 80 ? 0 : 150,
+      fmtPrice: { discountPrice: '1 ₸' },
+    };
+    const element = {
+      id: 'e' + start,
+      namespace: 'ns',
+      title: 'Epic ' + start,
+      categories: [{ path: 'games/edition/base' }],
+      keyImages: [],
+      price: { totalPrice },
+    };
+    return response({ data: { Catalog: { searchStore: { elements: [element], paging: { total: 90 } } } } });
+  };
+  const deals = new BiggestDeals(steam, epic);
+  const first = await deals.page('all', 'KZ');
+  // (1 is the list of popular games the offers of Epic are matched with.)
+  assert.deepEqual(asked, [90, 1], 'smaller discounts are not asked for yet');
+  assert.deepEqual(starts, [0, 40, 80]);
+  assert.equal(first.cards[0][0].appId, 'e80', 'a free game of Epic is the biggest discount');
+  const second = await deals.page('all', 'KZ', first.next);
+  assert.deepEqual(asked, [90, 1, 75, 50, 1]);
+  const all = [...first.cards, ...second.cards].flat();
+  assert.equal(second.next, null);
+  assert.equal(all.length, 150 + 30 + 1 + 3);
+  assert.equal(new Set(all.map(o => o.appId)).size, all.length);
+  const order = all.map(o => o.discount);
+  assert.deepEqual(
+    order,
+    [...order].sort((a, b) => b - a)
+  );
+  assert.deepEqual([order[0], order.at(-1)], [100, 10]);
+  const equal = new BiggestDeals(steam, epic);
+  games.push([401, 85], [402, 85], [403, 85]);
+  const list = [(await equal.page('all', 'KZ')).cards, (await equal.page('all', 'KZ', 100)).cards].flat(2);
+  assert.deepEqual(
+    list.filter(o => o.discount === 85).map(o => o.appId),
+    ['401', 'e0', '402', 'e40', '403'],
+    'the stores take turns among equal discounts'
+  );
+  // A store that does not answer: the other one is shown, and it is asked again next time.
+  epicDown = true;
+  const other = new BiggestDeals(steam, epic);
+  const alone = await other.page('all', 'KZ');
+  assert.equal(alone.cards.length, 100);
+  assert.equal(alone.errors[0][0], 'Epic Games');
+  epicDown = false;
+  assert.equal((await other.page('epic', 'KZ')).cards.length, 3);
+});
+
+test('a game on sale in both stores is one card, matched by its full English title', async () => {
+  const { BiggestDeals } = require('../src/biggest-deals.cjs');
+  const steamItem = (appid, name, discount_pct, cents) => ({
+    appid,
+    name,
+    best_purchase_option: { final_price_in_cents: cents, formatted_final_price: '1₸', discount_pct },
+  });
+  const steam = async url => {
+    const input = JSON.parse(new URL(url).searchParams.get('input_json'));
+    if (url.includes('GetItems'))
+      return response({ response: { store_items: [steamItem(1, 'Хогвартс. Наследие', 90, '229900')] } });
+    assert.equal(input.context.language, 'english');
+    const min = input.query.filters.price_filters.min_discount_percent;
+    const store_items = [
+      steamItem(1, 'Hogwarts Legacy', 90, '229900'),
+      steamItem(2, 'Cyberpunk 2077', 70, '539900'),
+      steamItem(3, 'Dying Light 2', 60, '100000'),
+    ].filter(x => x.best_purchase_option.discount_pct >= min);
+    return response({ response: { metadata: { total_matching_records: store_items.length }, store_items } });
+  };
+  const el = (id, title, discountPrice) => ({
+    id,
+    namespace: 'ns',
+    title,
+    categories: [{ path: 'games/edition/base' }],
+    keyImages: [],
+    price: {
+      totalPrice: {
+        currencyCode: 'KZT',
+        originalPrice: 1000,
+        discountPrice,
+        fmtPrice: { discountPrice: '1 ₸' },
+      },
+    },
+  });
+  const elements = [
+    el('c', 'Cyberpunk 2077™', 50), // −95%, its Steam offer is far below
+    el('h', 'Hogwarts Legacy', 200),
+    el('d', 'Dying Light 2 Deluxe Edition', 300),
+    el('h2', 'Hogwarts Legacy', 250), // a second offer of the same title stays apart
+  ];
+  const epic = async () =>
+    response({ data: { Catalog: { searchStore: { elements, paging: { total: 4 } } } } });
+  const r = await new BiggestDeals(steam, epic).page('all', 'KZ');
+  assert.deepEqual(
+    r.cards.map(c => c.map(o => o.provider + ':' + o.appId).join('+')),
+    ['steam:2+epic:c', 'steam:1+epic:h', 'epic:h2', 'epic:d', 'steam:3']
+  );
+  assert.equal(r.cards[1][0].name, 'Хогвартс. Наследие', "shown in the user's language");
+  const one = await new BiggestDeals(steam, epic).page('steam', 'KZ');
+  assert.ok(one.cards.every(c => c.length === 1));
+});
+
+test('popular Epic sales: the store collections, only the games on sale, each once', async () => {
+  const { epicPopularDeals } = require('../src/deals.cjs');
+  const el = (id, discountPrice) => ({
+    id,
+    namespace: 'ns',
+    title: 'Epic ' + id,
+    categories: [{ path: 'games/edition/base' }],
+    keyImages: [],
+    price: {
+      totalPrice: {
+        currencyCode: 'KZT',
+        originalPrice: 1000,
+        discountPrice,
+        fmtPrice: { discountPrice: '1 ₸' },
+      },
+    },
+  });
+  const lists = {
+    'top-sellers': [el('hit', 400), el('full', 1000)],
+    'most-played': [el('hit', 400), el('b', 500)],
+  };
+  let down = false;
+  const fetcher = async url => {
+    const { slug, locale } = JSON.parse(new URL(url).searchParams.get('variables'));
+    if (slug) assert.equal(locale, 'ru');
+    if (!slug)
+      return response({
+        data: { Catalog: { searchStore: { elements: [el('new', 900)], paging: { total: 2444 } } } },
+      });
+    return response({
+      data: { Storefront: { collectionLayout: { collectionOffers: down ? null : lists[slug] || null } } },
+    });
+  };
+  const r = await epicPopularDeals(fetcher, 'KZ');
+  assert.deepEqual(
+    r.offers.map(o => [o.appId, o.discount]),
+    [
+      ['hit', 60],
+      ['b', 50],
+    ]
+  );
+  assert.equal(r.total, 2444);
+  down = true;
+  await assert.rejects(epicPopularDeals(fetcher, 'KZ'), /популярных/);
+});
+
 test('Epic sales: the sale list of the catalogue page by page, games only', async () => {
   const { epicDeals } = require('../src/deals.cjs');
   let variables;
@@ -466,26 +657,23 @@ test('discounts: both stores interleaved, each with its own cursor; a failed sto
   assert.deepEqual(r.next, { steamStart: 50, epicStart: null });
   assert.equal(store.index.get('steam:1').storeOffers[0].discount, 50, 'opens as a store page');
   // A failed answer is not cached: the next request asks again.
+  const elements = [
+    {
+      id: 'e',
+      namespace: 'ns',
+      title: 'Epic e',
+      categories: [{ path: 'games/edition/base' }],
+      keyImages: [],
+      price: {
+        totalPrice: { currencyCode: 'RUB', originalPrice: 1000, discountPrice: 500, fmtPrice: {} },
+      },
+    },
+  ];
   store.epicFetch = async () =>
     response({
       data: {
-        Catalog: {
-          searchStore: {
-            elements: [
-              {
-                id: 'e',
-                namespace: 'ns',
-                title: 'Epic e',
-                categories: [{ path: 'games/edition/base' }],
-                keyImages: [],
-                price: {
-                  totalPrice: { currencyCode: 'RUB', originalPrice: 1000, discountPrice: 500, fmtPrice: {} },
-                },
-              },
-            ],
-            paging: { total: 1 },
-          },
-        },
+        Catalog: { searchStore: { elements, paging: { total: 1 } } },
+        Storefront: { collectionLayout: { collectionOffers: elements } },
       },
     });
   const again = await store.deals({ provider: 'all' });
@@ -494,6 +682,11 @@ test('discounts: both stores interleaved, each with its own cursor; a failed sto
     ['steam:1', 'epic:e', 'steam:2']
   );
   assert.deepEqual(again.errors, []);
+  // Next to Steam only the popular games of Epic are shown; alone its other sales follow.
+  assert.equal(again.next.epicStart, null);
+  const alone = await store.deals({ provider: 'epic' });
+  assert.equal(alone.next.epicStart, 1);
+  assert.equal((await store.deals({ provider: 'epic', epicStart: 1 })).items[0].id, 'epic:e');
   // Only Epic; a store with no more pages is not asked.
   const epicOnly = await store.deals({ provider: 'epic', steamStart: 0, epicStart: null });
   assert.deepEqual(epicOnly.items, []);

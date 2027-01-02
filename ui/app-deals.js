@@ -7,10 +7,10 @@
 let wishFilter = 'all'; // all | steam | epic | nexus | sale
 let wishSort = 'added'; // added | discount | price | ends | name
 let dealsProvider = 'all'; // all | steam | epic
-let dealsSort = 'popular'; // popular | price (the stores' order) | discount | ends (loaded games)
+let dealsSort = 'discount'; // discount | popular | price (the whole store) | ends (loaded games)
 // Store pages of discounts; the loaded games live in browseState under 'deals', so the
 // store page of a game opens from them like from any store list.
-let saleList = { key: '', items: [], next: null, totals: {}, errors: [], loading: false };
+let saleList = { key: '', items: [], next: null, totals: {}, errors: [], pages: 0, at: 0, loading: false };
 
 const SALE_MONTH = { day: 'numeric', month: 'long' };
 // «до 18 ноября», with the year when it is not this year; the last day in hours.
@@ -166,49 +166,78 @@ function wishlistPage() {
 
 // ---- Скидки -------------------------------------------------------------------
 
+// «Скоро закончится» sorts the loaded popular games; the other orders are made for the
+// whole store (main/store.cjs, deals).
+const dealsOrder = () => (dealsSort === 'ends' ? 'popular' : dealsSort);
 function dealsKey() {
-  return [
-    state.settings.storeCountry || 'US',
-    dealsProvider,
-    dealsSort === 'price' ? 'price' : 'popular',
-  ].join(':');
+  return [state.settings.storeCountry || 'US', dealsProvider, dealsOrder()].join(':');
 }
-// The first page, or the next one ("Показать ещё").
+// The first page, the next one («Показать ещё»), or — once the list is ten minutes old —
+// every loaded page again: new sales come in and ended ones go, without a click.
+const DEALS_FRESH_MS = 600000;
+const emptySaleList = () => ({ key: '', items: [], next: null, totals: {}, errors: [], pages: 0, at: 0 });
+const SALES_START = { steamStart: 0, epicStart: 0 };
+const noMoreSales = next => !next || (next.steamStart === null && next.epicStart === null);
+// Adds this many pages to the list.
+async function loadSales(list, cursor, pages, key) {
+  while (pages-- > 0 && !noMoreSales(cursor)) {
+    const r = await call('deals', { provider: dealsProvider, sort: dealsOrder(), ...cursor });
+    if (dealsKey() !== key) break;
+    // A game of both stores is one card: its other offer does not come as a second one.
+    const keys = g => [g.id, ...(g.storeOffers || []).map(o => o.provider + ':' + o.appId)];
+    const seen = new Set(list.items.flatMap(keys));
+    // A store did not answer: «Показать ещё» asks for the same place again.
+    if (!r.errors.length) cursor = r.next;
+    list = {
+      items: [...list.items, ...r.items.filter(g => !seen.has(g.id))],
+      next: cursor,
+      totals: r.totals,
+      errors: r.errors,
+      pages: list.pages + 1,
+    };
+    if (r.errors.length) break;
+  }
+  return list;
+}
 async function requestSaleList(more = false) {
   if (!api?.deals || demo || saleList.loading) return;
   const key = dealsKey();
-  if (!more && saleList.key === key && (saleList.items.length || saleList.errors.length)) return;
-  const fresh = !more || saleList.key !== key;
-  const cursor = fresh ? { steamStart: 0, epicStart: 0 } : saleList.next;
-  if (!cursor || (cursor.steamStart === null && cursor.epicStart === null)) return;
-  saleList = { ...(fresh ? { items: [], totals: {}, errors: [] } : saleList), key, loading: true };
-  if (page === 'tracking') render();
+  const same = saleList.key === key;
+  const shown = same && (saleList.items.length > 0 || saleList.errors.length > 0);
+  if (!more && shown && Date.now() - saleList.at < DEALS_FRESH_MS) return;
+  const next = more && same;
+  if (next && noMoreSales(saleList.next)) return;
+  const refresh = !more && shown;
+  const before = same ? saleList : emptySaleList();
+  saleList = { ...before, key, loading: true, refresh };
+  if (page === 'tracking' && !refresh) render();
+  let list = next ? { ...before } : emptySaleList();
   try {
-    const r = await call('deals', {
-      provider: dealsProvider,
-      sort: dealsSort === 'price' ? 'price' : 'popular',
-      ...cursor,
-    });
-    if (dealsKey() !== key) return;
-    const seen = new Set(saleList.items.map(g => g.id));
-    saleList = {
-      key,
-      items: [...saleList.items, ...r.items.filter(g => !seen.has(g.id))],
-      next: r.next,
-      totals: r.totals,
-      errors: r.errors,
-      loading: false,
-    };
+    const pages = refresh ? Math.max(1, before.pages) : 1;
+    list = await loadSales(list, next ? before.next : SALES_START, pages, key);
   } catch (e) {
-    saleList = { ...saleList, loading: false, errors: [e.message] };
+    list = { ...list, errors: [e.message] };
   }
+  if (dealsKey() !== key) {
+    // Another store, order or size was chosen meanwhile: that list is asked for.
+    saleList = emptySaleList();
+    return requestSaleList();
+  }
+  // A failed refresh leaves the list as it was.
+  if (refresh && list.errors.length && before.items.length) list = before;
+  saleList = { ...list, key, at: next ? before.at : Date.now(), loading: false };
   browseState.set('deals', { items: saleList.items });
   if (page === 'tracking') render();
 }
+setInterval(() => {
+  // Not under an open drop-down: a redraw would close it.
+  if (page === 'tracking' && !document.hidden && document.activeElement?.tagName !== 'SELECT')
+    requestSaleList();
+}, 60000);
 const DEAL_SORTS = {
   popular: null,
   price: null,
-  discount: (a, b) => (bestSale(b)?.discount || 0) - (bestSale(a)?.discount || 0),
+  discount: null,
   ends: (a, b) => soonestEnd(a) - soonestEnd(b),
 };
 function wishDealsBlock() {
@@ -232,9 +261,9 @@ function storeDealsBlock() {
     )
     .join('');
   const sorts = [
+    ['discount', t('Больше скидка')],
     ['popular', t('Популярные')],
     ['price', t('Дешевле')],
-    ['discount', t('Больше скидка')],
     ['ends', t('Скоро закончится')],
   ]
     .map(([v, n]) => `<option value="${v}" ${dealsSort === v ? 'selected' : ''}>${n}</option>`)
@@ -252,10 +281,10 @@ function storeDealsBlock() {
   const next = saleList.next;
   const more = next && (next.steamStart !== null || next.epicStart !== null);
   const sortNote =
-    dealsSort === 'discount' || dealsSort === 'ends'
+    dealsSort === 'ends'
       ? `<p class="hint">${t('Порядок применяется к загруженным играм. «Показать ещё» добавляет следующие.')}</p>`
       : '';
-  return `<section class="deals-block"><div class="shelf-title"><h2>${t('Все скидки магазинов')}</h2><span>${total ? esc(total) + (' ' + t('игр со скидкой')) : ''}</span></div><div class="wish-tools"><div class="library-platforms">${tabs}</div><label class="library-sort">${t('Порядок')} <select id="deals-sort">${sorts}</select></label></div>${sortNote}${saleList.errors.length ? `<div class="notice warning">${saleList.errors.map(esc).join('<br>')}</div>` : ''}${list.length ? `<div class="grid">${list.map(g => card(g)).join('')}</div>` : saleList.loading ? '' : `<p class="hint">${t('Скидок не найдено.')}</p>`}${saleList.loading ? `<p class="hint">${t('Загружаем скидки…')}</p>` : more ? `<div class="load-more"><button class="secondary" id="deals-more">${t('Показать ещё')}</button></div>` : ''}</section>`;
+  return `<section class="deals-block"><div class="shelf-title"><h2>${t('Все скидки магазинов')}</h2><span>${total ? esc(total) + (' ' + t('игр со скидкой')) : ''}${saleList.at ? `${total ? ' · ' : ''}${t('обновлено в {0}', [new Date(saleList.at).toLocaleTimeString(I18N.locale(), { hour: '2-digit', minute: '2-digit' })])}` : ''}</span></div><div class="wish-tools"><div class="library-platforms">${tabs}</div><label class="library-sort">${t('Порядок')} <select id="deals-sort">${sorts}</select></label></div>${sortNote}${saleList.errors.length ? `<div class="notice warning">${saleList.errors.map(esc).join('<br>')}</div>` : ''}${list.length ? `<div class="grid">${list.map(g => card(g)).join('')}</div>` : saleList.loading ? '' : `<p class="hint">${t('Скидок не найдено.')}</p>`}${saleList.loading && !saleList.refresh ? `<p class="hint">${t('Загружаем скидки…')}</p>` : more ? `<div class="load-more"><button class="secondary" id="deals-more">${t('Показать ещё')}</button></div>` : ''}</section>`;
 }
 function watchesBlock() {
   const watches = (state.settings.priceWatches || []).filter(w =>
